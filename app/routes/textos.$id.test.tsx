@@ -64,8 +64,21 @@ test("a locked text shows its versions and no editor", () => {
     title: "Chuva",
     body: "Choveu.",
     state: { status: "locked", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
-    prompt: { id: 1, theme: "Um guarda-chuva.", constraints: ["Sem diálogo."], wordRange: { min: 1, max: 9 } },
-    versions: [{ number: 1, title: "Chuva", body: "Choveu.\nMuito.", checks: [], createdAt: locksAt }],
+    prompt: {
+      id: 1,
+      theme: "Um guarda-chuva.",
+      constraints: ["Entre 1 e 9 palavras.", "Sem diálogo."],
+      wordRange: { min: 1, max: 9 },
+    },
+    versions: [
+      {
+        number: 1,
+        title: "Chuva",
+        body: "Choveu.\nMuito.",
+        checks: [{ kind: "word_range", passed: true, detail: "o texto tem 2 palavras" }],
+        createdAt: locksAt,
+      },
+    ],
     freeLeft: 3,
     paidLeft: 5,
     credits: 1,
@@ -88,13 +101,17 @@ test("a locked text shows its versions and no editor", () => {
   const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
   const html = renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
 
-  expect(html).toContain('<div class="quem">1 crédito</div>');
+  expect(html).toContain('<div class="quem"><span>1 crédito</span></div>');
   expect(html).toContain("<p>Travado desde 22/12/2026, 12:00</p>");
   expect(html).toContain("<h3>Versão 1: Chuva</h3>");
-  expect(html).toContain('<p class="whitespace-pre-wrap">Choveu.\nMuito.</p>');
+  expect(html).toContain('<p class="corpo">Choveu.\nMuito.</p>');
   expect(html).not.toContain("<form");
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
-  expect(html).toContain("Sem diálogo. não cumprida: Tem fala.<q>Choveu.</q>");
+  expect(html).toContain('<li class="sim">1<span class="sr-only">, cumprida</span></li>');
+  expect(html).toContain('<li class="nao">2<span class="sr-only">, não cumprida</span></li>');
+  expect(html).toContain("<strong>1 de 2 cumpridas.</strong>");
+  expect(html).toContain('<p class="ev">O texto tem 2 palavras.</p>');
+  expect(html).toContain('Sem diálogo. <span class="st">não cumprida</span></p><p class="ev">Tem fala. <q>Choveu.</q></p>');
 });
 
 test("an open text offers the Opus roast per version, disabled without credits", () => {
@@ -116,6 +133,6 @@ test("an open text offers the Opus roast per version, disabled without credits",
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
   };
 
-  expect(page(2)).toContain('<button type="submit" value="roast-opus" name="intent">Roast com Opus · 1 crédito</button>');
-  expect(page(0)).toContain('<button type="submit" value="roast-opus" disabled="" name="intent">Sem créditos</button>');
+  expect(page(2)).toContain('<button type="submit" value="roast-opus" class="btn" name="intent">Roast com Opus · 1 crédito</button>');
+  expect(page(0)).toContain('<button type="submit" value="roast-opus" disabled="" class="btn" name="intent">Sem créditos</button>');
 });

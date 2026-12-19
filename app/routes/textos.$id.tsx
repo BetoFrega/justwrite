@@ -6,7 +6,7 @@ import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { isRoastIntent, listRoasts, roastIntent } from "~/roast/roast.server";
 import { RoastView } from "~/roast/roast-view";
-import { Constraints, credits, Editor, formatDate, stateLabel } from "~/texts/editor";
+import { Constraints, credits, Editor, formatDate, PromptPlane, stateLabel } from "~/texts/editor";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
@@ -51,63 +51,79 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
   const editorOutcome = actionData?.intent === "roast" ? undefined : actionData;
   return (
     <>
-      <SiteHeader nav>{credits(balance)}</SiteHeader>
+      <SiteHeader nav>
+        <span>{credits(balance)}</span>
+      </SiteHeader>
       <main>
-      {state.status === "locked" ? (
-        <>
-          <h1>{loaderData.title || "Sem título"}</h1>
-          <p>{stateLabel(state)}</p>
-          <Constraints constraints={prompt.constraints} />
-        </>
-      ) : (
-        <Editor
-          key={loaderData.id}
-          prompt={prompt}
-          draft={loaderData}
-          outcome={editorOutcome}
-          status={<p>{stateLabel(state)}</p>}
-        />
-      )}
-      {actionData?.intent === "roast" && "error" in actionData.outcome && (
-        <p role="alert">{actionData.outcome.error}</p>
-      )}
-      <h2>Versões</h2>
-      {versions.length === 0 && <p>Nenhuma versão enviada.</p>}
-      {versions.map((version) => (
-        <article key={version.number}>
-          <h3>
-            Versão {version.number}: {version.title}
-          </h3>
-          <p>Enviada em {formatDate(version.createdAt)}</p>
-          <p className="whitespace-pre-wrap">{version.body}</p>
-          {state.status === "open" && freeLeft > 0 && (
-            <Form method="post">
-              <input type="hidden" name="version" value={version.number} />
-              <button type="submit" name="intent" value="roast">
-                Pedir roast grátis ({freeLeft} restantes)
-              </button>
-            </Form>
+        {state.status === "locked" ? (
+          <PromptPlane prompt={prompt}>
+            <h2 className="titulo">{loaderData.title || "Sem título"}</h2>
+            <div className="estado">
+              <p>{stateLabel(state)}</p>
+            </div>
+            <Constraints constraints={prompt.constraints} />
+          </PromptPlane>
+        ) : (
+          <Editor
+            key={loaderData.id}
+            prompt={prompt}
+            draft={loaderData}
+            outcome={editorOutcome}
+            status={<p>{stateLabel(state)}</p>}
+          />
+        )}
+        <section className="versoes" aria-labelledby="versoes">
+          <h2 id="versoes">Versões</h2>
+          {actionData?.intent === "roast" && "error" in actionData.outcome && (
+            <p role="alert">{actionData.outcome.error}</p>
           )}
-          {state.status === "open" && paidLeft > 0 && (
-            <Form method="post">
-              <input type="hidden" name="version" value={version.number} />
-              <button type="submit" name="intent" value="roast-opus" disabled={balance < 1}>
-                {balance < 1 ? "Sem créditos" : "Roast com Opus · 1 crédito"}
-              </button>
-            </Form>
-          )}
-          {roasts
-            .filter((r) => r.versionNumber === version.number)
-            .map((r) => (
-              <article key={r.id}>
-                <h4>
-                  Roast {r.tier === "paid" ? "com Opus " : ""}de {formatDate(r.createdAt)}
-                </h4>
-                <RoastView roast={r.roast} constraints={prompt.constraints} checks={version.checks} />
-              </article>
-            ))}
-        </article>
-      ))}
+          {versions.length === 0 && <p>Nenhuma versão enviada.</p>}
+          {versions.map((version) => (
+            <article key={version.number}>
+              <div className="versao">
+                <div>
+                  <h3>
+                    Versão {version.number}: {version.title}
+                  </h3>
+                  <p>Enviada em {formatDate(version.createdAt)}</p>
+                  <details>
+                    <summary>Ler a versão enviada</summary>
+                    <p className="corpo">{version.body}</p>
+                  </details>
+                </div>
+                <div className="acoes">
+                  {state.status === "open" && freeLeft > 0 && (
+                    <Form method="post">
+                      <input type="hidden" name="version" value={version.number} />
+                      <button type="submit" name="intent" value="roast" className="btn vazado">
+                        Pedir roast grátis ({freeLeft} restantes)
+                      </button>
+                    </Form>
+                  )}
+                  {state.status === "open" && paidLeft > 0 && (
+                    <Form method="post">
+                      <input type="hidden" name="version" value={version.number} />
+                      <button type="submit" name="intent" value="roast-opus" disabled={balance < 1} className="btn">
+                        {balance < 1 ? "Sem créditos" : "Roast com Opus · 1 crédito"}
+                      </button>
+                    </Form>
+                  )}
+                </div>
+              </div>
+              {roasts
+                .filter((r) => r.versionNumber === version.number)
+                .map((r) => (
+                  <RoastView
+                    key={r.id}
+                    heading={`Roast ${r.tier === "paid" ? "com Opus " : ""}de ${formatDate(r.createdAt)}`}
+                    roast={r.roast}
+                    constraints={prompt.constraints}
+                    checks={version.checks}
+                  />
+                ))}
+            </article>
+          ))}
+        </section>
       </main>
     </>
   );

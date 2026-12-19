@@ -460,6 +460,203 @@ a {
   outline-offset: 12px;
 }
 
+/* versions and roasts: the teacher speaks from the plane; verdicts as large squares */
+.versoes > h2 {
+  padding: 40px var(--margem) 16px;
+  font-size: 22px;
+  font-weight: 650;
+  font-stretch: 112%;
+  border-top: 2px solid var(--tinta);
+}
+.versoes > p {
+  padding: 0 var(--margem) 16px;
+}
+.versao {
+  display: grid;
+  grid-template-columns: 6fr 14px 6fr;
+  padding: 20px var(--margem) 28px;
+  border-top: 1px solid var(--fio);
+  font-size: 15px;
+  color: var(--cinza);
+}
+.versao h3 {
+  font: 600 26px/1.2 var(--texto);
+  color: var(--tinta);
+  margin-bottom: 4px;
+}
+.versao summary {
+  list-style: none;
+  margin-top: 10px;
+  color: var(--tinta);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.corpo {
+  margin-top: 12px;
+  max-width: 64ch;
+  white-space: pre-wrap;
+  font: 400 18px/1.6 var(--texto);
+  color: var(--tinta);
+}
+.versao .acoes {
+  grid-column: 3;
+  align-self: start;
+  flex-wrap: wrap;
+  padding-left: 26px;
+}
+.roast {
+  border-top: 2px solid var(--tinta);
+}
+.prof strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  font-stretch: 112%;
+}
+.prof span {
+  display: block;
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--sobre-amarelo);
+}
+.fala {
+  font-size: 23px;
+  line-height: 1.42;
+  font-weight: 450;
+  max-width: 30em;
+  white-space: pre-wrap;
+}
+.roast .plano {
+  justify-content: flex-start;
+  gap: 18px;
+}
+.placar {
+  align-self: end;
+}
+.placar h4 {
+  font: 700 20px/1.2 var(--ui);
+  font-stretch: 112%;
+}
+.vereditos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0 16px;
+}
+.vereditos li {
+  width: 72px;
+  height: 72px;
+  padding: 6px 8px;
+  border: 2px solid var(--tinta);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1;
+  background: var(--tinta);
+  color: var(--amarelo);
+}
+.vereditos .nao,
+.checks .nao::before {
+  background: transparent;
+  border-color: var(--azul);
+  color: var(--azul);
+  background-image: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--azul) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+}
+.placar p {
+  font-size: 17px;
+  padding-top: 14px;
+  border-top: 2px solid var(--tinta);
+}
+.checks {
+  padding: 32px var(--margem) 48px;
+}
+.checks li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  column-gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--fio);
+}
+.checks li::before {
+  content: "";
+  grid-row: span 2;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 2px solid var(--tinta);
+  background: var(--tinta);
+}
+.checks .r {
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 560;
+}
+.st {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--azul);
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.ev {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--cinza);
+}
+q {
+  quotes: none;
+  font-family: var(--texto);
+  font-style: italic;
+  color: var(--tinta);
+}
+.critica {
+  grid-column: 3;
+  padding: 32px var(--margem) 56px 40px;
+}
+.critica h5 {
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 18px;
+}
+.sugestoes {
+  counter-reset: s;
+  display: grid;
+  gap: 22px;
+  max-width: 40em;
+}
+.sugestoes li {
+  counter-increment: s;
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  column-gap: 8px;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.sugestoes li::before {
+  content: counter(s);
+  grid-row: span 2;
+  font-weight: 750;
+  font-stretch: 112%;
+  font-size: 24px;
+  line-height: 1.1;
+}
+.sugestoes q {
+  background: var(--amarelo-suave);
+  padding: 1px 3px;
+}
+.fecho {
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 2px solid var(--tinta);
+  font-size: 28px;
+  font-weight: 650;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  max-width: 22ch;
+}
+
 @media (max-width: 900px) {
   :root {
     --margem: 20px;
@@ -590,6 +787,43 @@ a {
     font-size: 19px;
     line-height: 1.65;
     min-height: 50vh;
+  }
+  .versao {
+    grid-template-columns: 1fr;
+  }
+  .versao .acoes {
+    grid-column: 1;
+    padding: 16px 0 0;
+  }
+  .roast .plano {
+    order: 3;
+  }
+  .roast .borda {
+    order: 2;
+  }
+  .vereditos li {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+    padding: 4px 6px;
+  }
+  .fala {
+    font-size: 19px;
+  }
+  .checks {
+    padding: 22px var(--margem) 26px;
+    border-bottom: 2px solid var(--tinta);
+  }
+  .critica {
+    grid-column: 1;
+    padding: 22px var(--margem) 36px;
+  }
+  .sugestoes li {
+    grid-template-columns: 28px 1fr;
+    font-size: 16.5px;
+  }
+  .fecho {
+    font-size: 23px;
   }
 }
 
