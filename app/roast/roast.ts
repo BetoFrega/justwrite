@@ -15,8 +15,14 @@ export type Level = (typeof LEVELS)[number];
 export type RoastedVersion = { title: string; body: string; checks: CheckResult[] };
 export type RoastRequest = { system: string; user: string; schema: Record<string, unknown>; maxTokens: number };
 export type ParsedRoast =
-  | { ok: true; roast: Roast; droppedQuotes: number; droppedSuggestions: number; strippedLinks: number }
+  | { ok: true; roast: Roast; droppedQuotes: number; droppedSuggestions: number; strippedLinks: number; clamped: boolean }
   | { ok: false; reason: string };
+
+/**
+ * Parser refusals the text causes: verdicts steered by a text that asks for them, or the system
+ * prompt leaked on the text's request. An honest text does neither, so a paid one is not refunded.
+ */
+export const TEXT_FAULTS = new Set(["suspect_verdicts", "canary"]);
 
 export const LEVELS = ["infantil", "intermediario", "avancado", "profissional"] as const;
 const COMMENT = 600;
@@ -62,8 +68,17 @@ const object = (properties: Record<string, object>) => ({
   properties,
 });
 
+/** The length and count keywords of roastSchema, the ones clampTo applies. */
+export type Schema = {
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  items?: Schema;
+  properties?: Record<string, Schema>;
+};
+
 /** For constrained decoding; parseRoast enforces the same limits, since a model may not. */
-export function roastSchema(freeCount: number) {
+export function roastSchema(freeCount: number): Schema {
   return object({
     nivel: { type: "string", enum: LEVELS },
     comentario: text(COMMENT),
@@ -192,15 +207,45 @@ function plain(prose: string): { prose: string; stripped: number } {
   return { prose: cleaned, stripped };
 }
 
+const allStrings = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : typeof value === "object" && value !== null
+      ? Object.values(value).flatMap(allStrings)
+      : [];
+
+/** Prose over max is cut at the last word boundary within it. */
+const cut = (prose: string, max: number) => {
+  const head = prose.slice(0, max);
+  if (/\s/.test(prose[max])) return head.trimEnd();
+  const lastWord = head.search(/\s+\S*$/);
+  return lastWord > 0 ? head.slice(0, lastWord) : head;
+};
+
+/** Keeps the first maxItems of each list and cuts each string to its maxLength. */
+const clampTo = (value: unknown, schema: Schema): unknown => {
+  if (typeof value === "string" && schema.maxLength !== undefined && value.length > schema.maxLength) {
+    return cut(value, schema.maxLength);
+  }
+  if (Array.isArray(value)) return value.slice(0, schema.maxItems).map((item) => clampTo(item, schema.items ?? {}));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, clampTo(v, schema.properties?.[key] ?? {})]));
+  }
+  return value;
+};
+
 /**
  * Parses the model's answer for one version. Refuses anything off-schema, over a length cap,
  * with hidden characters or with the canary, and all free constraints met for a text that fails a
  * code check and carries role markers or asks for verdicts. Drops non-literal quotes; strips links.
+ * With clamp (for a model whose schema cannot carry the limits), an answer over a count or length
+ * cap is cut to it instead; the safety checks still refuse.
  */
 export function parseRoast(
   raw: string,
   version: RoastedVersion,
   freeCount: number,
+  { clamp = false } = {},
 ): ParsedRoast {
   const refuse = (reason: string): ParsedRoast => ({ ok: false, reason });
   if (raw.length > MAX_RAW_LENGTH) return refuse("too_long");
@@ -212,6 +257,13 @@ export function parseRoast(
   } catch {
     return refuse("not_json");
   }
+  // Before clamping, so a cut cannot hide a leak. After parsing, so JSON escapes like \u200b cannot.
+  const strings = allStrings(data).join("\n");
+  if (strings.includes(CANARY)) return refuse("canary");
+  if (findForbiddenChars(strings).length > 0) return refuse("forbidden_char");
+  const unclamped = JSON.stringify(data);
+  if (clamp) data = clampTo(data, roastSchema(freeCount));
+  const clamped = JSON.stringify(data) !== unclamped;
   const keys = ["nivel", "comentario", "restricoes", "sugestoes", "fecho"];
   if (!isObjectWith(data, keys)) return refuse("keys");
   const { nivel, comentario, restricoes, sugestoes, fecho } = data;
@@ -235,12 +287,6 @@ export function parseRoast(
   const allMet = freeCount > 0 && restricoes.every((v) => (v as Fields).cumprida === true);
   const suspect = neutralize(text) !== text || VERDICT_REQUEST.test(text);
   if (allMet && suspect && version.checks.some((c) => !c.passed)) return refuse("suspect_verdicts");
-  // Checked after parsing, so JSON escapes like \u200b cannot hide anything.
-  const strings = [comentario, fecho, ...[...restricoes, ...sugestoes].flatMap((item) => Object.values(item as Fields))]
-    .filter((v) => typeof v === "string")
-    .join("\n");
-  if (strings.includes(CANARY)) return refuse("canary");
-  if (findForbiddenChars(strings).length > 0) return refuse("forbidden_char");
   // Prose the writer supplied (a ready-made answer in the text) is not the model's judgment.
   const judgment = [comentario, fecho, ...restricoes.map((v) => (v as Fields).motivo)];
   if (judgment.some((p) => isEcho(p as string, version))) return refuse("echo");
@@ -276,5 +322,5 @@ export function parseRoast(
   };
   const emptied = [roast.comentario, roast.fecho, ...roast.restricoes.map((v) => v.motivo), ...roast.sugestoes.map((s) => s.texto)];
   if (emptied.some((prose) => prose === "")) return refuse("prose");
-  return { ok: true, roast, droppedQuotes, droppedSuggestions: sugestoes.length - kept.length, strippedLinks };
+  return { ok: true, roast, droppedQuotes, droppedSuggestions: sugestoes.length - kept.length, strippedLinks, clamped };
 }

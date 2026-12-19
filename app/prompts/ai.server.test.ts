@@ -30,7 +30,7 @@ test("calls Opus through the gateway, returns only the text and logs token usage
         messages: [{ role: "user", content: "U" }],
         output_config: { effort: "medium" },
       },
-      { gateway: { id: "default" } },
+      { gateway: { id: "default", collectLog: true } },
     ],
   ]);
   expect(JSON.parse(log.mock.calls[0][0])).toEqual({
