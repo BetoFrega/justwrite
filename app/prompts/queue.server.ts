@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import { prompt } from "~/db/schema";
@@ -51,16 +51,15 @@ function toPrompt(row: Row): Prompt | undefined {
 
 const firstValid = (rows: Row[]) => rows.map(toPrompt).find((p) => p !== undefined);
 
-const spentFor = (db: ReturnType<typeof drizzle>, day: string) =>
-  db.select().from(prompt).where(eq(prompt.spentDay, day));
-
-// "generated" sorts before "reserve": the reserve bank is used only when no generated prompt is queued.
-const queued = (db: ReturnType<typeof drizzle>) =>
+// One statement, so a concurrent spend can't land between reading today's row and the queue.
+// Today's spent prompt first; then queued ones, "generated" before "reserve", so the reserve
+// bank is used only when no generated prompt is queued.
+const todaysCandidates = (db: ReturnType<typeof drizzle>, day: string) =>
   db
     .select()
     .from(prompt)
-    .where(eq(prompt.status, "queued"))
-    .orderBy(asc(prompt.source), asc(prompt.id));
+    .where(or(eq(prompt.spentDay, day), eq(prompt.status, "queued")))
+    .orderBy(sql`${prompt.spentDay} IS NULL`, asc(prompt.source), asc(prompt.id));
 
 function exhausted(): never {
   console.error(JSON.stringify({ event: "prompt_bank_exhausted" }));
@@ -70,9 +69,7 @@ function exhausted(): never {
 /** Today's prompt: the one spent today, else the next queued one. Showing it spends nothing. */
 export async function getTodaysPrompt(d1: D1Database, now: Date): Promise<Prompt> {
   const db = drizzle(d1);
-  return (
-    firstValid(await spentFor(db, saoPauloDay(now))) ?? firstValid(await queued(db)) ?? exhausted()
-  );
+  return firstValid(await todaysCandidates(db, saoPauloDay(now))) ?? exhausted();
 }
 
 /**
