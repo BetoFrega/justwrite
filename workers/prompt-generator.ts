@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { opusThroughGateway } from "~/prompts/ai.server";
 import { runGenerationCycle } from "~/prompts/generation.server";
 
-/** Has no fetch handler, so nothing on the internet reaches it: only RPC from this Worker. */
+/** Unreachable from the internet: only code holding the PROMPT_GENERATOR binding can address it. */
 export class PromptGenerator extends DurableObject<Env> {
   private running: Promise<void> | undefined;
 
