@@ -112,6 +112,8 @@ export const generationRound = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     day: text("day").notNull(),
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    // Prompts the round enqueued; null until it finishes, so a crashed round counts as failed.
+    enqueued: integer("enqueued"),
   },
   (t) => [index("generation_round_day_idx").on(t.day)],
 );
