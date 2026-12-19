@@ -1,10 +1,12 @@
-import { data, Link } from "react-router";
+import { data, Form, Link } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { constraintTexts } from "~/domain/prompt";
+import { listRoasts, roastIntent } from "~/roast/roast.server";
+import { RoastView } from "~/roast/roast-view";
 import { Editor, formatDate, PromptDetails, stateLabel } from "~/texts/editor";
-import { editorAction } from "~/texts/editor.server";
+import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import type { Route } from "./+types/textos.$id";
 
@@ -17,13 +19,27 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   const text = await getText(env.DB, user.id, { textId: Number(params.id) }, new Date());
   if (!text) throw data("Texto não encontrado.", { status: 404 });
   const { prompt, ...rest } = text;
-  return { ...rest, prompt: { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt) } };
+  return {
+    ...rest,
+    ...(await listRoasts(env.DB, user.id, text.id)),
+    prompt: { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt) },
+  };
 }
 
-export const action = editorAction;
+export async function action({ request, context, params }: Route.ActionArgs) {
+  const env = context.get(envContext);
+  requireSameOrigin(request, env);
+  const user = await requireUser(request, env);
+  const fields = await readForm(request);
+  if (fields.intent !== "roast") return runEditorForm(context, user.id, parseEditorForm(fields));
+  const outcome = await roastIntent(context, user.id, params.id, fields);
+  if (!outcome) throw data("Texto não encontrado.", { status: 404 });
+  return { intent: "roast" as const, outcome };
+}
 
 export default function TextPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { prompt, state, versions } = loaderData;
+  const { prompt, state, versions, roasts, freeLeft } = loaderData;
+  const editorOutcome = actionData?.intent === "roast" ? undefined : actionData;
   return (
     <main>
       <p>
@@ -33,7 +49,10 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
       <p>{stateLabel(state)}</p>
       <PromptDetails {...prompt} />
       {state.status !== "locked" && (
-        <Editor key={loaderData.id} promptId={prompt.id} draft={loaderData} outcome={actionData} />
+        <Editor key={loaderData.id} promptId={prompt.id} draft={loaderData} outcome={editorOutcome} />
+      )}
+      {actionData?.intent === "roast" && "error" in actionData.outcome && (
+        <p role="alert">{actionData.outcome.error}</p>
       )}
       <h2>Versões</h2>
       {versions.length === 0 && <p>Nenhuma versão enviada.</p>}
@@ -44,6 +63,22 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
           </h3>
           <p>Enviada em {formatDate(version.createdAt)}</p>
           <p className="whitespace-pre-wrap">{version.body}</p>
+          {state.status === "open" && freeLeft > 0 && (
+            <Form method="post">
+              <input type="hidden" name="version" value={version.number} />
+              <button type="submit" name="intent" value="roast">
+                Pedir roast grátis ({freeLeft} restantes)
+              </button>
+            </Form>
+          )}
+          {roasts
+            .filter((r) => r.versionNumber === version.number)
+            .map((r) => (
+              <article key={r.id}>
+                <h4>Roast de {formatDate(r.createdAt)}</h4>
+                <RoastView roast={r.roast} constraints={prompt.constraints} checks={version.checks} />
+              </article>
+            ))}
         </article>
       ))}
     </main>
