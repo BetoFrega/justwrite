@@ -5,7 +5,7 @@ import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { gemmaOnWorkersAi, type RoastModel } from "./gemma";
 import { OPUS_ROAST_TIMEOUT_MS, opusRoast } from "./opus";
-import { roastSchema } from "./roast";
+import { CANARY, roastSchema } from "./roast";
 import { listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
@@ -211,7 +211,7 @@ const give = (userId: string, credits: number) =>
   db
     .prepare(
       `INSERT INTO credit_entry (user_id, delta, reason, github_account_id, bonus_month, created_at)
-       VALUES (?1, ?2, 'bonus', ?1 || '-' || ?2, '2026-12', 0)`,
+       VALUES (?1, ?2, 'bonus', ?1 || '-' || hex(randomblob(8)), '2026-12', 0)`,
     )
     .bind(userId, credits)
     .run();
@@ -246,25 +246,120 @@ test("a double click spends one credit for one Opus roast; only the author's tex
   expect(await settleCredits(db, "bia", at(1))).toBe(1);
 });
 
-test("a failed or rejected Opus call refunds the credit; five paid attempts per text", async () => {
-  await give("ana", 10);
+test("a failed or rejected Opus call refunds the credit, twice per 24h; five paid attempts per text", async () => {
+  await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const down: RoastModel = async () => {
-    throw new Error("roast: stop_reason refusal");
+    throw new Error("roast: stop_reason max_tokens");
   };
   const rejected = answering(ANSWER.replace('"nivel":"infantil"', '"nivel":"genio"'));
+  const debit = { reason: "roast", delta: -1 };
+  const refund = { reason: "refund", delta: 1 };
   const outcomes = [];
-  for (const model of [down, rejected, rejected, rejected, rejected, rejected]) outcomes.push(await paid(model));
+  for (const model of [down, rejected, rejected, rejected]) outcomes.push(await paid(model));
 
-  expect(outcomes).toEqual([
-    ...Array(5).fill({ error: TRY_AGAIN }),
+  expect(outcomes).toEqual([...Array(3).fill({ error: TRY_AGAIN }), { error: "Você não tem créditos para o roast com Opus." }]);
+  expect(await ledger("ana")).toEqual([debit, refund, debit, refund, debit]);
+  // A day later the cap has room again, but the third failure stays spent.
+  await db.prepare("UPDATE text SET locks_at = ?1").bind(at(48).getTime()).run();
+  await give("ana", 1);
+  expect([await paid(rejected, at(26)), await paid(rejected, at(26)), await paid(rejected, at(26))]).toEqual([
+    { error: TRY_AGAIN },
+    { error: TRY_AGAIN },
     { error: "Este texto já teve todos os roasts com Opus possíveis." },
   ]);
-  expect(await ledger("ana")).toEqual(
-    Array.from({ length: 5 }, () => [{ reason: "roast", delta: -1 }, { reason: "refund", delta: 1 }]).flat(),
-  );
-  expect(await settleCredits(db, "ana", at(1))).toBe(10);
+  expect(await settleCredits(db, "ana", at(30))).toBe(1);
+  const spent = await db
+    .prepare(
+      `SELECT created_at AS at FROM roast r WHERE r.tier = 'paid'
+         AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'refund')`,
+    )
+    .all();
+  expect(spent.results).toEqual([{ at: at(1).getTime() }]);
   expect(log.mock.calls.join("\n")).not.toContain("chave");
+  log.mockRestore();
+});
+
+test("three failures settled together still get two refunds", async () => {
+  const failed = await db
+    .prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3)
+       INSERT INTO roast (text_version_id, model, tier, status, created_at)
+       SELECT v.id, 'm', 'paid', 'failed', ?2 FROM n, text_version v WHERE v.text_id = ?1 RETURNING id`,
+    )
+    .bind(textId, at(1).getTime())
+    .all<{ id: number }>();
+  const debit = db.prepare(
+    `INSERT INTO credit_entry (user_id, delta, reason, roast_id, created_at) VALUES ('ana', -1, 'roast', ?1, 0)`,
+  );
+  await db.batch(failed.results.map(({ id }) => debit.bind(id)));
+
+  const balances = [];
+  for (let i = 0; i < 4; i++) balances.push(await settleCredits(db, "ana", at(1)));
+  expect(balances).toEqual([-2, -1, -1, -1]);
+});
+
+test("an Opus answer over a count cap is cut to it, so the credit buys a roast", async () => {
+  await give("ana", 1);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const seven = JSON.parse(ANSWER);
+  seven.sugestoes = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ texto: `Sugestão ${n}.`, trecho: "" }));
+
+  const outcome = await paid(answering(JSON.stringify(seven)));
+  expect(outcome && "roasted" in outcome && outcome.roasted.roast.sugestoes.map((s) => s.texto)).toEqual(
+    [1, 2, 3, 4, 5, 6].map((n) => `Sugestão ${n}.`),
+  );
+  expect(JSON.parse(log.mock.calls.at(-1)![0])).toMatchObject({ event: "roast_done", clamped: true });
+  expect(await settleCredits(db, "ana", at(1))).toBe(0);
+  log.mockRestore();
+});
+
+test("a roast the text causes spends the credit: Opus refusing it, or a leaked prompt", async () => {
+  await give("ana", 3);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const refusing = opusRoast({
+    run: async () => ({ content: [], stop_reason: "refusal", usage: {} }),
+  } as unknown as Ai);
+  const leaked = answering(ANSWER.replace("Boa tentativa.", `Boa tentativa. ${CANARY}`));
+  const outcomes = [];
+  for (const model of [refusing, leaked, refusing, refusing]) outcomes.push(await paid(model));
+
+  expect(outcomes).toEqual([
+    ...Array(3).fill({ error: "O Opus recusou este texto, e o crédito foi gasto." }),
+    { error: "Você não tem créditos para o roast com Opus." },
+  ]);
+  expect(await settleCredits(db, "ana", at(2))).toBe(0);
+  expect(await ledger("ana")).toEqual(Array(3).fill({ reason: "roast", delta: -1 }));
+  log.mockRestore();
+});
+
+test("a hundred paid roasts per São Paulo day across all users, then Opus waits for tomorrow", async () => {
+  await give("ana", 2);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const { promptId } = (await db
+    .prepare("SELECT prompt_id AS promptId FROM text WHERE id = ?1")
+    .bind(textId)
+    .first<{ promptId: number }>())!;
+  await sendVersion(db, "bia", promptId, { title: "Outro", body: "Um texto de outra pessoa." }, T0);
+  const others = (createdAt: Date, count: number) =>
+    db
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+         INSERT INTO roast (text_version_id, model, tier, status, created_at)
+         SELECT v.id, 'm', 'paid', 'failed', ?1 FROM n, text_version v JOIN text t ON t.id = v.text_id
+         WHERE t.user_id = 'bia'`,
+      )
+      .bind(createdAt.getTime(), count)
+      .run();
+  // 02:59 UTC is still yesterday in São Paulo: those do not count today.
+  await others(new Date("2026-12-21T02:59:59Z"), 100);
+  expect(await paid(answering(ANSWER))).toMatchObject({ roasted: { roast: { nivel: "infantil" } } });
+  await others(T0, 99);
+  const model = vi.fn(answering(ANSWER));
+
+  expect(await paid(model)).toEqual({ error: "O roast com Opus chegou ao limite de hoje. Tente de novo amanhã." });
+  expect(model).not.toHaveBeenCalled();
+  expect(await settleCredits(db, "ana", at(1))).toBe(1);
   log.mockRestore();
 });
 
@@ -310,6 +405,10 @@ test("Opus gets the roast prompt with a schema it accepts, low effort and a 4,00
   expect(body.output_config).toMatchObject({ effort: "low", format: { type: "json_schema" } });
   expect(sent).toContain('"enum":["infantil","intermediario","avancado","profissional"]');
   expect(sent).not.toMatch(/minLength|maxLength|minItems|maxItems/);
+  const { content } = (body as unknown as { messages: [{ content: string }] }).messages[0];
+  expect(content).toMatch(/^U\n\nLimites exatos do JSON:\n- comentario: até 600 caracteres\n/);
+  expect(content).toContain("\n- restricoes: exatamente 1 itens\n- restricoes[].motivo: até 200 caracteres\n");
+  expect(content).toContain("\n- sugestoes: de 3 a 6 itens\n");
   expect(JSON.stringify(schema)).toMatch(/maxLength/);
   log.mockRestore();
 });

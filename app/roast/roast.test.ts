@@ -48,6 +48,7 @@ test("a well-formed answer is accepted as is", () => {
     droppedQuotes: 0,
     droppedSuggestions: 0,
     strippedLinks: 0,
+    clamped: false,
   });
 });
 
@@ -109,6 +110,31 @@ test("a leaked canary, hidden characters or non-JSON refuse the roast, even behi
     answer().slice(0, -1),
   ];
   expect(raw.map(reason)).toEqual(["canary", "canary", "forbidden_char", "not_json", "not_json"]);
+});
+
+test("with clamp, counts and lengths over the cap are cut to it; the safety checks still refuse", () => {
+  const clamped = (change: (roast: Answer) => void) => parseRoast(answer(change), VERSION, 2, { clamp: true });
+  const over = clamped((r) => {
+    r.comentario = "Muito bom texto. ".repeat(40);
+    r.restricoes = [...ROAST.restricoes, { cumprida: true, motivo: "Extra.", trecho: "" }];
+    r.sugestoes = [...ROAST.sugestoes, ...ROAST.sugestoes, { texto: "Corte isto. ".repeat(40), trecho: "" }];
+  });
+
+  expect(over).toMatchObject({
+    ok: true,
+    clamped: true,
+    roast: {
+      comentario: "Muito bom texto. ".repeat(35) + "Muito",
+      restricoes: ROAST.restricoes,
+      sugestoes: [...ROAST.sugestoes, ...ROAST.sugestoes],
+    },
+  });
+  const cutMidWord = clamped((r) => (r.sugestoes = [...ROAST.sugestoes, { texto: "Corte isto. ".repeat(40), trecho: "" }]));
+  expect(cutMidWord.ok && cutMidWord.roast.sugestoes[3].texto).toBe("Corte isto. ".repeat(33).trimEnd());
+  // The canary sits past the cut: clamping must not hide the leak.
+  expect(clamped((r) => (r.comentario = `${"a ".repeat(400)}${CANARY}`))).toEqual({ ok: false, reason: "canary" });
+  expect(clamped((r) => (r.restricoes = ROAST.restricoes.slice(1)))).toEqual({ ok: false, reason: "restricoes" });
+  expect(parse(answer((r) => (r.comentario = "a ".repeat(400))))).toEqual({ ok: false, reason: "prose" });
 });
 
 test("a raw TAB inside a string reads as a space; other raw control characters stay refused", () => {

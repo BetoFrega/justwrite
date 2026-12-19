@@ -37,8 +37,15 @@ const grantBonus = (d1: D1Database, userId: string, now: Date) => {
 };
 
 /**
- * Refunds every debited paid roast of the user that failed, or stayed pending past
+/** Refunds a user gets in any 24 hours: a text that keeps failing cannot replay one credit. */
+export const REFUNDS_PER_DAY = 2;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Refunds the user's oldest debited paid roast that failed, or stayed pending past
  * STALE_PENDING_MS (its Worker died; finish will not settle it). Idempotent: one refund per roast.
+ * Only while the user has fewer than REFUNDS_PER_DAY refunds dated from 24h before that roast on,
+ * so a failure past the cap stays spent for good. One row per call keeps the cap exact.
  */
 const refundFailedRoasts = (d1: D1Database, userId: string, now: Date) =>
   d1
@@ -49,9 +56,12 @@ const refundFailedRoasts = (d1: D1Database, userId: string, now: Date) =>
        WHERE t.user_id = ?1 AND r.tier = 'paid'
          AND (r.status = 'failed' OR (r.status = 'pending' AND r.created_at <= ?2 - ?3))
          AND EXISTS (SELECT 1 FROM credit_entry d WHERE d.roast_id = r.id AND d.reason = 'roast')
-         AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'refund')`,
+         AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'refund')
+         AND (SELECT count(*) FROM credit_entry e
+              WHERE e.user_id = ?1 AND e.reason = 'refund' AND e.created_at > r.created_at - ?4) < ?5
+       ORDER BY r.id LIMIT 1`,
     )
-    .bind(userId, now.getTime(), STALE_PENDING_MS);
+    .bind(userId, now.getTime(), STALE_PENDING_MS, DAY_MS, REFUNDS_PER_DAY);
 
 const balance = (d1: D1Database, userId: string) =>
   d1.prepare(`SELECT coalesce(sum(delta), 0) AS credits FROM credit_entry WHERE user_id = ?1`).bind(userId);
