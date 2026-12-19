@@ -2,6 +2,8 @@ import { createRequestHandler, RouterContextProvider } from "react-router";
 
 import { envContext } from "~/context";
 
+export { PromptGenerator } from "./prompt-generator";
+
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
   import.meta.env.MODE,

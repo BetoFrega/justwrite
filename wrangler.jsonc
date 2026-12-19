@@ -21,6 +21,13 @@
 			"database_id": "00000000-0000-0000-0000-000000000000"
 		}
 	],
+	// Opus runs through AI Gateway with Unified Billing: no provider API key.
+	"ai": { "binding": "AI" },
+	// Serializes prompt generation rounds. No route reaches it: only RPC from this Worker.
+	"durable_objects": {
+		"bindings": [{ "name": "PROMPT_GENERATOR", "class_name": "PromptGenerator" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PromptGenerator"] }],
 	// Per client IP (IPv6: per /64), in each Cloudflare location. Not a Cloudflare
 	// resource: namespace_id is any account-unique integer we pick.
 	"ratelimits": [

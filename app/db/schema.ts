@@ -104,3 +104,14 @@ export const prompt = sqliteTable(
     ),
   ],
 );
+
+// One row per generation round, claimed before calling the model: caps rounds per day.
+export const generationRound = sqliteTable(
+  "generation_round",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    day: text("day").notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("generation_round_day_idx").on(t.day)],
+);
