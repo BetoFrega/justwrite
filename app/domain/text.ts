@@ -80,7 +80,7 @@ const invalid = (error: string, forbidden: ForbiddenChar[] = []): Invalid => ({
   forbidden,
 });
 
-const countCodePoints = (text: string) => Array.from(text).length;
+export const countCodePoints = (text: string) => Array.from(text).length;
 const countGraphemes = (text: string) =>
   Array.from(new Intl.Segmenter("pt-BR", { granularity: "grapheme" }).segment(text)).length;
 

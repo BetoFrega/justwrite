@@ -175,7 +175,8 @@ export const roast = sqliteTable(
       .references(() => textVersion.id, { onDelete: "cascade" }),
     model: text("model").notNull(),
     tier: text("tier", { enum: ["free", "paid"] }).notNull(),
-    status: text("status", { enum: ["pending", "done", "failed"] }).notNull(),
+    // failed: a paid one is refunded; refused: the text caused it (see TEXT_FAULTS), never refunded.
+    status: text("status", { enum: ["pending", "done", "failed", "refused"] }).notNull(),
     result: text("result", { mode: "json" }).$type<Roast>(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -188,8 +189,8 @@ export const roast = sqliteTable(
 // The credit ledger: append-only, a user's balance is the sum of their entries. A bonus carries
 // the GitHub account id (unique: once per GitHub account, even after delete and re-signup) and
 // the São Paulo month it counts against; a roast debit and its refund carry the paid roast id
-// (unique per reason: one debit and at most one refund per roast). No cascade from user: deleting
-// a user with entries fails until that feature decides what happens to the ledger.
+// (unique per reason: one debit and at most one refund per roast). No cascade from user or roast:
+// deleting a user, or a text with paid roasts, fails until that feature decides what happens to the ledger.
 export const creditEntry = sqliteTable(
   "credit_entry",
   {
@@ -201,7 +202,7 @@ export const creditEntry = sqliteTable(
     reason: text("reason", { enum: ["bonus", "roast", "refund"] }).notNull(),
     githubAccountId: text("github_account_id").unique(),
     bonusMonth: text("bonus_month"),
-    roastId: integer("roast_id"),
+    roastId: integer("roast_id").references(() => roast.id),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [

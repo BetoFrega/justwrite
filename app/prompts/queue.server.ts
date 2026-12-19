@@ -27,6 +27,8 @@ const dayFormat = new Intl.DateTimeFormat("en-CA", {
 });
 /** The day turns at 00:00 in São Paulo for everyone. YYYY-MM-DD. */
 export const saoPauloDay = (now: Date): string => dayFormat.format(now);
+/** The instant a São Paulo day (YYYY-MM-DD) starts. Brazil has kept UTC−3 all year since 2019. */
+export const saoPauloMidnight = (day: string): number => Date.parse(`${day}T00:00:00-03:00`);
 
 type Row = typeof prompt.$inferSelect;
 
