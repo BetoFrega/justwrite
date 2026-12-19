@@ -1,7 +1,7 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 
-import { envContext, executionContext } from "~/context";
-import { withSecurityHeaders } from "./security-headers";
+import { envContext, executionContext, nonceContext } from "~/context";
+import { newNonce, withSecurityHeaders } from "./security-headers";
 
 export { PromptGenerator } from "./prompt-generator";
 
@@ -15,6 +15,8 @@ export default {
     const context = new RouterContextProvider();
     context.set(envContext, env);
     context.set(executionContext, ctx);
-    return withSecurityHeaders(await requestHandler(request, context));
+    const nonce = newNonce();
+    context.set(nonceContext, nonce);
+    return withSecurityHeaders(await requestHandler(request, context), nonce, { dev: import.meta.env.DEV });
   },
 } satisfies ExportedHandler<Env>;
