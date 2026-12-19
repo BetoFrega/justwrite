@@ -2,9 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub, RouterContextProvider } from "react-router";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
-import { envContext } from "~/context";
+import { envContext, executionContext } from "~/context";
 import { startPlatform } from "~/testing/platform";
-import TextPage, { loader } from "./textos.$id";
+import TextPage, { action, loader } from "./textos.$id";
 import type { Route } from "./+types/textos.$id";
 
 vi.mock("~/auth/auth.server", () => ({
@@ -37,6 +37,18 @@ test("another user's text, or a malformed id, is not found", async () => {
     );
 
   expect(await Promise.all(["5", "abc"].map(load))).toEqual([404, 404]);
+
+  context.set(executionContext, { waitUntil: () => {} } as never);
+  const ours = new URL(proxy.env.BETTER_AUTH_URL).origin;
+  const roast = (id: string, extra: Record<string, string> = {}, origin = ours) => {
+    const body = new URLSearchParams({ intent: "roast", version: "1", ...extra });
+    const request = new Request("https://x/", { method: "POST", body, headers: { Origin: origin } });
+    return action({ request, context, params: { id } } as never).catch(
+      (thrown: { init: ResponseInit }) => thrown.init.status,
+    );
+  };
+  const attempts = [roast("5"), roast("abc"), roast("5", { admin: "1" }), roast("5", {}, "https://evil.example")];
+  expect(await Promise.all(attempts)).toEqual([404, 404, 400, 403]);
 });
 
 test("a locked text shows its versions and no editor", () => {
@@ -48,6 +60,21 @@ test("a locked text shows its versions and no editor", () => {
     state: { status: "locked", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
     prompt: { id: 1, theme: "Um guarda-chuva.", constraints: ["Sem diálogo."] },
     versions: [{ number: 1, title: "Chuva", body: "Choveu.\nMuito.", checks: [], createdAt: locksAt }],
+    freeLeft: 3,
+    roasts: [
+      {
+        id: 1,
+        versionNumber: 1,
+        createdAt: locksAt,
+        roast: {
+          nivel: "infantil",
+          comentario: "<script>alert(1)</script>",
+          restricoes: [{ cumprida: false, motivo: "Tem fala.", trecho: "Choveu." }],
+          sugestoes: [{ texto: "Corte.", trecho: "" }],
+          fecho: "Siga!",
+        },
+      },
+    ],
   } as Route.ComponentProps["loaderData"];
   const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
   const html = renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
@@ -56,4 +83,6 @@ test("a locked text shows its versions and no editor", () => {
   expect(html).toContain("<h3>Versão 1: Chuva</h3>");
   expect(html).toContain('<p class="whitespace-pre-wrap">Choveu.\nMuito.</p>');
   expect(html).not.toContain("<form");
+  expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  expect(html).toContain("Sem diálogo. não cumprida: Tem fala.<q>Choveu.</q>");
 });
