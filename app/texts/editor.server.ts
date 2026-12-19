@@ -13,6 +13,7 @@ const PROMPT_ID = /^[1-9]\d{0,9}$/;
 export type EditorForm = { intent: "salvar" | "enviar"; promptId: number; draft: Draft };
 
 const refuse = (status: number, message: string) => data(message, { status });
+const invalid = () => refuse(400, "Pedido inválido.");
 
 /**
  * SameSite=Lax session cookies still ride on POSTs from sibling *.frega.dev sites (same
@@ -44,24 +45,33 @@ async function readBounded(request: Request): Promise<Uint8Array<ArrayBuffer>> {
   return bytes;
 }
 
-/** Exactly the editor's four fields, each once and as a string; anything else is a 400. */
-export async function readEditorForm(request: Request): Promise<EditorForm> {
-  const invalid = refuse(400, "Pedido inválido.");
+/** Each field once, as a string; anything else is a 400. Callers check which fields came. */
+export async function readForm(request: Request): Promise<Record<string, string>> {
   const bytes = await readBounded(request);
   const contentType = request.headers.get("Content-Type") ?? "";
   const form = await new Response(bytes, { headers: { "Content-Type": contentType } })
     .formData()
     .catch(() => {
-      throw invalid;
+      throw invalid();
     });
   const entries = [...form.entries()];
   const fields = Object.fromEntries(entries);
-  const exact =
-    entries.length === FIELDS.length &&
-    FIELDS.every((name) => typeof fields[name] === "string");
-  if (!exact) throw invalid;
-  const { intent, promptId, title, body } = fields as Record<string, string>;
-  if ((intent !== "salvar" && intent !== "enviar") || !PROMPT_ID.test(promptId)) throw invalid;
+  const once = new Set(entries.map(([name]) => name)).size === entries.length;
+  if (!once || entries.some(([, value]) => typeof value !== "string")) throw invalid();
+  return fields as Record<string, string>;
+}
+
+/** Exactly these fields, each once: an extra or missing one is a 400. */
+export function requireFields(fields: Record<string, string>, names: string[]) {
+  const keys = Object.keys(fields);
+  if (keys.length !== names.length || !names.every((name) => keys.includes(name))) throw invalid();
+}
+
+/** Exactly the editor's four fields. */
+export function parseEditorForm(fields: Record<string, string>): EditorForm {
+  requireFields(fields, FIELDS);
+  const { intent, promptId, title, body } = fields;
+  if ((intent !== "salvar" && intent !== "enviar") || !PROMPT_ID.test(promptId)) throw invalid();
   return { intent, promptId: Number(promptId), draft: { title, body } };
 }
 
@@ -70,12 +80,21 @@ export async function editorAction({ request, context }: ActionFunctionArgs) {
   const env = context.get(envContext);
   requireSameOrigin(request, env);
   const user = await requireUser(request, env);
-  const { intent, promptId, draft } = await readEditorForm(request);
+  return runEditorForm(context, user.id, parseEditorForm(await readForm(request)));
+}
+
+/** Saves or sends, for routes that also take other intents. */
+export async function runEditorForm(
+  context: ActionFunctionArgs["context"],
+  userId: string,
+  { intent, promptId, draft }: EditorForm,
+) {
+  const env = context.get(envContext);
   const now = new Date();
   if (intent === "salvar") {
-    return { intent, draft, result: await saveDraft(env.DB, user.id, promptId, draft, now) };
+    return { intent, draft, result: await saveDraft(env.DB, userId, promptId, draft, now) };
   }
-  const result = await sendVersion(env.DB, user.id, promptId, draft, now);
+  const result = await sendVersion(env.DB, userId, promptId, draft, now);
   if ("sent" in result && result.sent.number === 1) {
     refillQueueInBackground(env, context.get(executionContext));
   }
