@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import type { Check, CheckResult } from "~/domain/checks";
+import type { Roast } from "~/roast/roast";
 
 // Better Auth tables (user, session, account, verification). Rate limiting uses the
 // Workers Rate Limiting binding, so no rateLimit table: it would write D1 per request.
@@ -161,4 +162,25 @@ export const textVersion = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [uniqueIndex("text_version_number_unique").on(t.textId, t.number)],
+);
+
+// One row per roast attempt, inserted as pending before the model call so the free quota
+// counts it even while the call runs. result holds the validated roast once done.
+export const roast = sqliteTable(
+  "roast",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    textVersionId: integer("text_version_id")
+      .notNull()
+      .references(() => textVersion.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    tier: text("tier", { enum: ["free", "paid"] }).notNull(),
+    status: text("status", { enum: ["pending", "done", "failed"] }).notNull(),
+    result: text("result", { mode: "json" }).$type<Roast>(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("roast_text_version_idx").on(t.textVersionId),
+    check("roast_result", sql`(${t.status} = 'done') = (${t.result} IS NOT NULL)`),
+  ],
 );
