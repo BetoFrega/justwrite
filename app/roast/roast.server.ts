@@ -2,6 +2,7 @@ import { type ActionFunctionArgs, data } from "react-router";
 
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { countCodePoints } from "~/domain/text";
 import { OPUS } from "~/prompts/ai.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
@@ -23,7 +24,7 @@ const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
 const NO_FREE_LEFT = "Não há mais roasts grátis para este texto.";
 const NO_CREDITS = "Você não tem créditos para o roast com Opus.";
 const NO_PAID_LEFT = "Este texto já teve todos os roasts com Opus possíveis.";
-const TOO_LONG_FOR_OPUS = "O roast com Opus aceita textos de até 6.000 caracteres.";
+const TOO_LONG_FOR_OPUS = `O roast com Opus aceita textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres.`;
 export const TRY_AGAIN = "Não deu para gerar o roast agora. Tente de novo.";
 
 const log = (event: string, data: object) => console.log(JSON.stringify({ event, ...data }));
@@ -160,7 +161,7 @@ export async function runRoast(
   const version = text?.versions.find((v) => v.number === ref.versionNumber);
   if (!text || !version) return undefined;
   const tier = TIERS[tierName];
-  if ([...version.body].length > tier.maxBody) return { error: TOO_LONG_FOR_OPUS };
+  if (countCodePoints(version.body) > tier.maxBody) return { error: TOO_LONG_FOR_OPUS };
   const id = await tier.reserve(d1, userId, text.id, version.number, now);
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) {
