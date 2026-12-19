@@ -1,4 +1,5 @@
 import { saoPauloDay } from "~/prompts/queue.server";
+import { STALE_PENDING_MS } from "~/roast/roast";
 
 export const BONUS_CREDITS = 3;
 /** Total bonuses per calendar month in São Paulo, across all users: bounds what the owner pays. */
@@ -24,11 +25,31 @@ const grantBonus = (d1: D1Database, userId: string, now: Date) =>
     )
     .bind(userId, BONUS_CREDITS, saoPauloDay(now).slice(0, 7), now.getTime(), MIN_GITHUB_AGE_MS, BONUSES_PER_MONTH);
 
+/**
+ * Refunds every paid roast of the user that failed, or stayed pending past STALE_PENDING_MS (its
+ * Worker died; finish will not settle it). Idempotent: one refund per roast.
+ */
+const refundFailedRoasts = (d1: D1Database, userId: string, now: Date) =>
+  d1
+    .prepare(
+      `INSERT INTO credit_entry (user_id, delta, reason, roast_id, created_at)
+       SELECT t.user_id, 1, 'refund', r.id, ?2
+       FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
+       WHERE t.user_id = ?1 AND r.tier = 'paid'
+         AND (r.status = 'failed' OR (r.status = 'pending' AND r.created_at <= ?2 - ?3))
+         AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'refund')`,
+    )
+    .bind(userId, now.getTime(), STALE_PENDING_MS);
+
 const balance = (d1: D1Database, userId: string) =>
   d1.prepare(`SELECT coalesce(sum(delta), 0) AS credits FROM credit_entry WHERE user_id = ?1`).bind(userId);
 
-/** Brings the user's ledger up to date (the bonus, if due) and returns their balance. */
+/** Brings the user's ledger up to date (the bonus if due, refunds) and returns their balance. */
 export async function settleCredits(d1: D1Database, userId: string, now: Date): Promise<number> {
-  const [, read] = await d1.batch<{ credits: number }>([grantBonus(d1, userId, now), balance(d1, userId)]);
+  const [, , read] = await d1.batch<{ credits: number }>([
+    grantBonus(d1, userId, now),
+    refundFailedRoasts(d1, userId, now),
+    balance(d1, userId),
+  ]);
   return read.results[0].credits;
 }

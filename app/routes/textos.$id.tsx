@@ -4,7 +4,7 @@ import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts } from "~/domain/prompt";
-import { listRoasts, roastIntent } from "~/roast/roast.server";
+import { isRoastIntent, listRoasts, roastIntent } from "~/roast/roast.server";
 import { RoastView } from "~/roast/roast-view";
 import { credits, Editor, formatDate, PromptDetails, stateLabel } from "~/texts/editor";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
@@ -34,14 +34,14 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   requireSameOrigin(request, env);
   const user = await requireUser(request, env);
   const fields = await readForm(request);
-  if (fields.intent !== "roast") return runEditorForm(context, user.id, parseEditorForm(fields));
+  if (!isRoastIntent(fields.intent)) return runEditorForm(context, user.id, parseEditorForm(fields));
   const outcome = await roastIntent(context, user.id, params.id, fields);
   if (!outcome) throw data("Texto não encontrado.", { status: 404 });
   return { intent: "roast" as const, outcome };
 }
 
 export default function TextPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { prompt, state, versions, roasts, freeLeft } = loaderData;
+  const { prompt, state, versions, roasts, freeLeft, paidLeft, credits: balance } = loaderData;
   const editorOutcome = actionData?.intent === "roast" ? undefined : actionData;
   return (
     <main>
@@ -74,11 +74,21 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
               </button>
             </Form>
           )}
+          {state.status === "open" && paidLeft > 0 && (
+            <Form method="post">
+              <input type="hidden" name="version" value={version.number} />
+              <button type="submit" name="intent" value="roast-opus" disabled={balance < 1}>
+                {balance < 1 ? "Sem créditos" : "Roast com Opus · 1 crédito"}
+              </button>
+            </Form>
+          )}
           {roasts
             .filter((r) => r.versionNumber === version.number)
             .map((r) => (
               <article key={r.id}>
-                <h4>Roast de {formatDate(r.createdAt)}</h4>
+                <h4>
+                  Roast {r.tier === "paid" ? "com Opus " : ""}de {formatDate(r.createdAt)}
+                </h4>
                 <RoastView roast={r.roast} constraints={prompt.constraints} checks={version.checks} />
               </article>
             ))}

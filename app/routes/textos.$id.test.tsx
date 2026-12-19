@@ -47,8 +47,14 @@ test("another user's text, or a malformed id, is not found", async () => {
       (thrown: { init: ResponseInit }) => thrown.init.status,
     );
   };
-  const attempts = [roast("5"), roast("abc"), roast("5", { admin: "1" }), roast("5", {}, "https://evil.example")];
-  expect(await Promise.all(attempts)).toEqual([404, 404, 400, 403]);
+  const attempts = [
+    roast("5"),
+    roast("5", { intent: "roast-opus" }),
+    roast("abc"),
+    roast("5", { admin: "1" }),
+    roast("5", {}, "https://evil.example"),
+  ];
+  expect(await Promise.all(attempts)).toEqual([404, 404, 404, 400, 403]);
 });
 
 test("a locked text shows its versions and no editor", () => {
@@ -61,11 +67,13 @@ test("a locked text shows its versions and no editor", () => {
     prompt: { id: 1, theme: "Um guarda-chuva.", constraints: ["Sem diálogo."] },
     versions: [{ number: 1, title: "Chuva", body: "Choveu.\nMuito.", checks: [], createdAt: locksAt }],
     freeLeft: 3,
+    paidLeft: 5,
     credits: 1,
     roasts: [
       {
         id: 1,
         versionNumber: 1,
+        tier: "free",
         createdAt: locksAt,
         roast: {
           nivel: "infantil",
@@ -87,4 +95,27 @@ test("a locked text shows its versions and no editor", () => {
   expect(html).not.toContain("<form");
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).toContain("Sem diálogo. não cumprida: Tem fala.<q>Choveu.</q>");
+});
+
+test("an open text offers the Opus roast per version, disabled without credits", () => {
+  const locksAt = new Date("2026-12-22T15:00:00Z");
+  const page = (credits: number) => {
+    const loaderData = {
+      id: 5,
+      title: "Chuva",
+      body: "Choveu.",
+      state: { status: "open", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
+      prompt: { id: 1, theme: "Um guarda-chuva.", constraints: [] },
+      versions: [{ number: 1, title: "Chuva", body: "Choveu.", checks: [], createdAt: locksAt }],
+      freeLeft: 0,
+      paidLeft: 5,
+      credits,
+      roasts: [],
+    } as Route.ComponentProps["loaderData"];
+    const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
+    return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
+  };
+
+  expect(page(2)).toContain('<button type="submit" value="roast-opus" name="intent">Roast com Opus · 1 crédito</button>');
+  expect(page(0)).toContain('<button type="submit" value="roast-opus" disabled="" name="intent">Sem créditos</button>');
 });
