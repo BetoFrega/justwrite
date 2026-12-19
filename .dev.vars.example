@@ -1,0 +1,7 @@
+# Copy to .dev.vars (gitignored) and fill in. Never commit real values.
+BETTER_AUTH_URL=http://localhost:5173
+# At least 32 characters, e.g. the output of: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+# GitHub OAuth app with callback URL http://localhost:5173/api/auth/callback/github
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=

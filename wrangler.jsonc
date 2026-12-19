@@ -7,6 +7,12 @@
 		"enabled": true
 	},
 	"upload_source_maps": true,
+	"vars": {
+		"BETTER_AUTH_URL": "https://justwrite.frega.dev"
+	},
+	"secrets": {
+		"required": ["BETTER_AUTH_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",
