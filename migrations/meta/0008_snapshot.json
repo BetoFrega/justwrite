@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "040ee132-da09-40de-b2f9-9f6ccebdfd4f",
+  "id": "b71d1e57-c826-4c18-8290-c451bdb21790",
   "prevId": "2b4008d7-1c5c-4127-8b44-1350077baa39",
   "tables": {
     "account": {
@@ -233,6 +233,19 @@
           "tableTo": "user",
           "columnsFrom": [
             "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "credit_entry_roast_id_roast_id_fk": {
+          "name": "credit_entry_roast_id_roast_id_fk",
+          "tableFrom": "credit_entry",
+          "tableTo": "roast",
+          "columnsFrom": [
+            "roast_id"
           ],
           "columnsTo": [
             "id"
