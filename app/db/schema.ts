@@ -1,4 +1,7 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+import type { Check } from "~/domain/checks";
 
 // Better Auth tables (user, session, account, verification). Rate limiting uses the
 // Workers Rate Limiting binding, so no rateLimit table: it would write D1 per request.
@@ -72,4 +75,32 @@ export const verification = sqliteTable(
     ...timestamps,
   },
   (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+// The daily prompt queue. A prompt is queued until the first submission of a day spends
+// it: then it is that day's prompt and accepts texts until closes_at (72h later).
+export const prompt = sqliteTable(
+  "prompt",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    theme: text("theme").notNull(),
+    checks: text("checks", { mode: "json" }).$type<Check[]>().notNull(),
+    freeConstraints: text("free_constraints", { mode: "json" }).$type<string[]>().notNull(),
+    // Reserve prompts are seeded by hand and used only when no generated one is queued.
+    source: text("source", { enum: ["generated", "reserve"] }).notNull(),
+    status: text("status", { enum: ["queued", "spent"] }).notNull(),
+    // The America/Sao_Paulo day (YYYY-MM-DD) it was spent for; unique: one prompt a day.
+    spentDay: text("spent_day").unique(),
+    firstSubmissionAt: integer("first_submission_at", { mode: "timestamp_ms" }),
+    closesAt: integer("closes_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("prompt_status_idx").on(t.status, t.source, t.id),
+    check(
+      "prompt_state",
+      sql`(${t.status} = 'queued' AND ${t.spentDay} IS NULL AND ${t.firstSubmissionAt} IS NULL AND ${t.closesAt} IS NULL)
+        OR (${t.status} = 'spent' AND ${t.spentDay} IS NOT NULL AND ${t.firstSubmissionAt} IS NOT NULL AND ${t.closesAt} IS NOT NULL)`,
+    ),
+  ],
 );

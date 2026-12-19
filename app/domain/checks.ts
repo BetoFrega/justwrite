@@ -109,6 +109,28 @@ const RUNNERS: { [K in Kind]: Runner<K> } = {
   },
 };
 
+const DESCRIPTIONS: { [K in Kind]: (check: Extract<Check, { kind: K }>) => string } = {
+  word_range: ({ min, max }) => `Entre ${min} e ${max} palavras, sem contar o título.`,
+  forbidden_words: ({ words }) => `Palavras proibidas: ${quoted(words)}.`,
+  required_words: ({ words }) => `Palavras obrigatórias: ${quoted(words)}.`,
+  paragraph_count: ({ min, max }) => {
+    if (min !== undefined && min === max) return `Exatamente ${plural(min, "parágrafo", "parágrafos")}.`;
+    if (min !== undefined && max !== undefined) return `Entre ${min} e ${max} parágrafos.`;
+    if (min !== undefined) return `Pelo menos ${plural(min, "parágrafo", "parágrafos")}.`;
+    return `No máximo ${plural(max!, "parágrafo", "parágrafos")}.`;
+  },
+  first_sentence_is_question: () => "A primeira frase deve ser uma pergunta.",
+  last_sentence_is_question: () => "A última frase deve ser uma pergunta.",
+  last_sentence_max_words: ({ max }) =>
+    `A última frase deve ter no máximo ${plural(max, "palavra", "palavras")}.`,
+  title_max_words: ({ max }) => `O título deve ter no máximo ${plural(max, "palavra", "palavras")}.`,
+};
+
+/** The pt-BR text users see for a check, so the text can never disagree with what runs. */
+export function describeCheck(check: Check): string {
+  return (DESCRIPTIONS[check.kind] as (check: Check) => string)(check);
+}
+
 /** Details never quote user text beyond matched words, since they reach the LLM as facts. */
 export function runChecks(title: string, body: string, checks: Check[]): CheckResult[] {
   return checks.map((check) => {

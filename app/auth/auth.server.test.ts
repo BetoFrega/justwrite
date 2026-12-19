@@ -1,28 +1,18 @@
 import { RouterContextProvider } from "react-router";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { getPlatformProxy } from "wrangler";
 
 import { envContext } from "~/context";
 import { action, loader } from "~/routes/api.auth";
+import { startPlatform } from "~/testing/platform";
 import { createAuth, requireUser } from "./auth.server";
 
 const ORIGIN = "http://localhost:5173";
-const migrations = import.meta.glob<string>("/migrations/*.sql", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
 
-let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let env: Env;
 
 beforeAll(async () => {
-  proxy = await getPlatformProxy<Env>({ persist: false });
-  for (const sql of Object.values(migrations)) {
-    for (const statement of sql.split("--> statement-breakpoint")) {
-      await proxy.env.DB.prepare(statement).run();
-    }
-  }
+  proxy = await startPlatform();
   env = {
     ...proxy.env,
     BETTER_AUTH_URL: ORIGIN,
