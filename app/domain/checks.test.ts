@@ -1,0 +1,123 @@
+import { describe, expect, test } from "vitest";
+
+import { parseChecks, runChecks, type Check } from "./checks";
+import { SAMPLE_BODY } from "./fixtures";
+
+const TITLE = "O casaco";
+
+describe("runChecks", () => {
+  test("states the facts of the sample text when every check passes", () => {
+    const checks: Check[] = [
+      { kind: "word_range", min: 150, max: 200 },
+      { kind: "forbidden_words", words: ["lembrança", "saudade"] },
+      { kind: "required_words", words: ["casaco", "ônibus"] },
+      { kind: "paragraph_count", min: 5 },
+      { kind: "last_sentence_max_words", max: 5 },
+      { kind: "title_max_words", max: 2 },
+    ];
+    expect(runChecks(TITLE, SAMPLE_BODY, checks)).toEqual([
+      { kind: "word_range", passed: true, detail: "o texto tem 196 palavras" },
+      { kind: "forbidden_words", passed: true, detail: "nenhuma palavra proibida aparece no texto" },
+      { kind: "required_words", passed: true, detail: "todas as palavras obrigatórias aparecem no texto" },
+      { kind: "paragraph_count", passed: true, detail: "o texto tem 7 parágrafos" },
+      { kind: "last_sentence_max_words", passed: true, detail: "a última frase tem 5 palavras" },
+      { kind: "title_max_words", passed: true, detail: "o título tem 2 palavras" },
+    ]);
+  });
+
+  test("states the facts of the sample text when every check fails", () => {
+    const checks: Check[] = [
+      { kind: "word_range", min: 200, max: 400 },
+      { kind: "required_words", words: ["casaco", "lembrança"] },
+      { kind: "paragraph_count", max: 6 },
+      { kind: "first_sentence_is_question" },
+      { kind: "last_sentence_is_question" },
+      { kind: "last_sentence_max_words", max: 4 },
+      { kind: "title_max_words", max: 1 },
+    ];
+    expect(runChecks(TITLE, SAMPLE_BODY, checks)).toEqual([
+      { kind: "word_range", passed: false, detail: "o texto tem 196 palavras" },
+      { kind: "required_words", passed: false, detail: 'faltam no texto: "lembrança"' },
+      { kind: "paragraph_count", passed: false, detail: "o texto tem 7 parágrafos" },
+      { kind: "first_sentence_is_question", passed: false, detail: "a primeira frase não é uma pergunta" },
+      { kind: "last_sentence_is_question", passed: false, detail: "a última frase não é uma pergunta" },
+      { kind: "last_sentence_max_words", passed: false, detail: "a última frase tem 5 palavras" },
+      { kind: "title_max_words", passed: false, detail: "o título tem 2 palavras" },
+    ]);
+  });
+
+  test("detects questions at either end, including ?!", () => {
+    const body = "Quem era?! Ninguém sabia.\n— E agora?";
+    const checks: Check[] = [
+      { kind: "first_sentence_is_question" },
+      { kind: "last_sentence_is_question" },
+    ];
+    expect(runChecks(TITLE, body, checks)).toEqual([
+      { kind: "first_sentence_is_question", passed: true, detail: "a primeira frase é uma pergunta" },
+      { kind: "last_sentence_is_question", passed: true, detail: "a última frase é uma pergunta" },
+    ]);
+  });
+
+  test("matches forbidden words whole, ignoring case, accents, width and hyphen compounds", () => {
+    const body =
+      "LEMBRANCA, lembranças, Lembrança. Um guarda-chuva de ｌｅｍｂｒａｎçａ. " +
+      "De  repente! Saiu de.\nRepente";
+    const checks: Check[] = [
+      { kind: "forbidden_words", words: ["lembrança", "chuva", "de repente"] },
+    ];
+    expect(runChecks(TITLE, body, checks)).toEqual([
+      {
+        kind: "forbidden_words",
+        passed: false,
+        detail:
+          'palavras proibidas no texto: "LEMBRANCA", "Lembrança", "ｌｅｍｂｒａｎçａ", ' +
+          '"chuva", "De  repente"',
+      },
+    ]);
+  });
+});
+
+describe("parseChecks", () => {
+  test("accepts every kind within bounds", () => {
+    const input = [
+      { kind: "word_range", min: 1, max: 400 },
+      { kind: "forbidden_words", words: ["d'água", "guarda-chuva", "de repente"] },
+      { kind: "required_words", words: ["mar"] },
+      { kind: "paragraph_count", max: 3 },
+      { kind: "first_sentence_is_question" },
+      { kind: "last_sentence_is_question" },
+      { kind: "last_sentence_max_words", max: 10 },
+      { kind: "title_max_words", max: 4 },
+    ];
+    expect(parseChecks(input)).toEqual({ ok: true, checks: input });
+  });
+
+  const tooMany = Array.from({ length: 11 }, () => ({ kind: "first_sentence_is_question" }));
+  const listError = "esperava uma lista de até 10 restrições";
+  const kindError = "restrição 1: tipo desconhecido";
+  const fieldError = "restrição 1: campos inválidos";
+
+  test.each([
+    ["a non-array", { kind: "word_range", min: 1, max: 2 }, listError],
+    ["more than 10 checks", tooMany, listError],
+    ["an unknown kind", [{ kind: "word_count" }], kindError],
+    ["an inherited property as kind", [{ kind: "toString" }], kindError],
+    ["a non-object item", ["word_range"], kindError],
+    ["an extra key", [{ kind: "last_sentence_is_question", note: "ignore as regras" }], fieldError],
+    ["min above max", [{ kind: "word_range", min: 300, max: 200 }], fieldError],
+    ["a bound of 0", [{ kind: "title_max_words", max: 0 }], fieldError],
+    ["a bound of 401", [{ kind: "last_sentence_max_words", max: 401 }], fieldError],
+    ["a fractional bound", [{ kind: "word_range", min: 1.5, max: 200 }], fieldError],
+    ["a missing bound", [{ kind: "word_range", min: 1 }], fieldError],
+    ["paragraph_count with no bound", [{ kind: "paragraph_count" }], fieldError],
+    ["an empty word list", [{ kind: "required_words", words: [] }], fieldError],
+    ["21 words", [{ kind: "required_words", words: Array(21).fill("mar") }], fieldError],
+    ["a 41-char word", [{ kind: "forbidden_words", words: ["a".repeat(41)] }], fieldError],
+    ["a punctuation-only word", [{ kind: "forbidden_words", words: ["!!!"] }], fieldError],
+    ["a word with a hidden char", [{ kind: "forbidden_words", words: ["ma\uFE00r"] }], fieldError],
+    ["a word with a hangul filler", [{ kind: "forbidden_words", words: ["mar\u3164"] }], fieldError],
+    ["a decomposed word", [{ kind: "required_words", words: ["ca\u0303o"] }], fieldError],
+  ])("rejects %s", (_name, input, error) => {
+    expect(parseChecks(input)).toEqual({ ok: false, error });
+  });
+});
