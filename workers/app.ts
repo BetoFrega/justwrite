@@ -1,6 +1,6 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 
-import { envContext } from "~/context";
+import { envContext, executionContext } from "~/context";
 
 export { PromptGenerator } from "./prompt-generator";
 
@@ -10,9 +10,10 @@ const requestHandler = createRequestHandler(
 );
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const context = new RouterContextProvider();
     context.set(envContext, env);
+    context.set(executionContext, ctx);
     return requestHandler(request, context);
   },
 } satisfies ExportedHandler<Env>;
