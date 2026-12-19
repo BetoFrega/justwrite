@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import type { Check } from "~/domain/checks";
+import type { Check, CheckResult } from "~/domain/checks";
 
 // Better Auth tables (user, session, account, verification). Rate limiting uses the
 // Workers Rate Limiting binding, so no rateLimit table: it would write D1 per request.
@@ -116,4 +116,49 @@ export const generationRound = sqliteTable(
     enqueued: integer("enqueued"),
   },
   (t) => [index("generation_round_day_idx").on(t.day)],
+);
+
+// One text per user per prompt. title/body hold the autosaved draft. The first send sets
+// first_sent_at and locks_at (24h later); after locks_at the text is read-only.
+export const userText = sqliteTable(
+  "text",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    promptId: integer("prompt_id")
+      .notNull()
+      .references(() => prompt.id),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    firstSentAt: integer("first_sent_at", { mode: "timestamp_ms" }),
+    locksAt: integer("locks_at", { mode: "timestamp_ms" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("text_user_prompt_unique").on(t.userId, t.promptId),
+    check(
+      "text_lock_state",
+      sql`(${t.firstSentAt} IS NULL AND ${t.locksAt} IS NULL) OR (${t.firstSentAt} IS NOT NULL AND ${t.locksAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+// Each "Enviar" freezes a version; number 1 is the submission. checks holds the prompt's
+// mechanical check results for this version, so the roast reads them as facts.
+export const textVersion = sqliteTable(
+  "text_version",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    textId: integer("text_id")
+      .notNull()
+      .references(() => userText.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    checks: text("checks", { mode: "json" }).$type<CheckResult[]>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [uniqueIndex("text_version_number_unique").on(t.textId, t.number)],
 );

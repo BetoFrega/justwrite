@@ -1,0 +1,182 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+
+import { getTodaysPrompt } from "~/prompts/queue.server";
+import { startPlatform } from "~/testing/platform";
+import { getText, listMyTexts, MAX_VERSIONS, saveDraft, sendVersion } from "./texts.server";
+
+let proxy: Awaited<ReturnType<typeof startPlatform>>;
+let db: D1Database;
+
+const HOUR = 60 * 60 * 1000;
+const T0 = new Date("2026-12-21T12:00:00Z");
+const at = (hours: number, ms = 0) => new Date(T0.getTime() + hours * HOUR + ms);
+const CHECKS = JSON.stringify([{ kind: "word_range", min: 1, max: 400 }]);
+const FREE = JSON.stringify(["Em primeira pessoa.", "No presente.", "Sem diálogo.", "Com um cheiro."]);
+const POEM = { title: "Chuva", body: "Choveu a noite inteira." };
+
+async function insertPrompt(theme: string, source: "generated" | "reserve") {
+  const result = await db
+    .prepare(
+      `INSERT INTO prompt (theme, checks, free_constraints, source, status, created_at)
+       VALUES (?, ?, ?, ?, 'queued', 0)`,
+    )
+    .bind(theme, CHECKS, FREE, source)
+    .run();
+  return result.meta.last_row_id;
+}
+
+beforeAll(async () => {
+  proxy = await startPlatform();
+  db = proxy.env.DB;
+  for (const id of ["ana", "bia"]) {
+    await db
+      .prepare(
+        `INSERT INTO user (id, name, email, email_verified, github_login, created_at, updated_at)
+         VALUES (?1, ?1, ?1 || '@x.invalid', 0, ?1, 0, 0)`,
+      )
+      .bind(id)
+      .run();
+  }
+});
+afterAll(() => proxy?.dispose());
+
+let today: number;
+beforeEach(async () => {
+  await db.batch([db.prepare("DELETE FROM text"), db.prepare("DELETE FROM prompt")]);
+  today = await insertPrompt("Um guarda-chuva esquecido.", "generated");
+  await insertPrompt("Uma carta sem remetente.", "generated");
+});
+
+const send = (userId: string, now: Date, draft = POEM, promptId = today) =>
+  sendVersion(db, userId, promptId, draft, now);
+const versionNumbers = async () =>
+  (await db.prepare("SELECT number FROM text_version ORDER BY number").all<{ number: number }>())
+    .results.map((r) => r.number);
+
+test("a draft autosaves on today's prompt without a title and spends nothing", async () => {
+  const saved = await saveDraft(db, "ana", today, { title: " ", body: "Comecei\r\nassim" }, T0);
+  const again = await saveDraft(db, "ana", today, { title: "", body: "Comecei de novo" }, at(1));
+
+  expect(again).toEqual(saved);
+  const text = await getText(db, "ana", { promptId: today }, at(1));
+  expect(text).toMatchObject({ title: "", body: "Comecei de novo", state: { status: "draft" }, versions: [] });
+  expect((await getTodaysPrompt(db, at(1))).status).toBe("queued");
+});
+
+test("a draft on a queued prompt that isn't today's gets today's; invalid characters are marked", async () => {
+  expect(await saveDraft(db, "ana", today + 1, POEM, T0)).toMatchObject({ mismatch: { id: today } });
+  expect(await saveDraft(db, "ana", today, { title: "Oi\u200B", body: "" }, T0)).toEqual({
+    error: "Há caracteres invisíveis ou de controle.",
+    field: "title",
+    forbidden: [{ index: 2, codePoint: "U+200B", reason: "caractere invisível" }],
+  });
+});
+
+test("the first send spends today's prompt, freezes version 1 and opens a 24h window", async () => {
+  await saveDraft(db, "ana", today, { title: "", body: "rascunho velho" }, T0);
+  const first = await send("ana", at(1));
+  const second = await send("ana", at(2), { title: "Chuva", body: "Choveu a noite toda, outra vez." });
+
+  const text = (await getText(db, "ana", { promptId: today }, at(2)))!;
+  expect(first).toEqual({ sent: { textId: text.id, number: 1 } });
+  expect(second).toEqual({ sent: { textId: text.id, number: 2 } });
+  expect(text.prompt).toMatchObject({ id: today, status: "spent", firstSubmissionAt: at(1) });
+  expect(text.state).toEqual({ status: "open", firstSentAt: at(1), locksAt: at(25) });
+  expect(text.body).toBe("Choveu a noite toda, outra vez.");
+  expect(text.versions[0]).toEqual({
+    number: 1,
+    ...POEM,
+    checks: [{ kind: "word_range", passed: true, detail: "o texto tem 4 palavras" }],
+    createdAt: at(1),
+  });
+});
+
+test("a send requires a title", async () => {
+  expect(await send("ana", T0, { title: "", body: "Sem título" })).toEqual({
+    error: "O título é obrigatório.",
+    field: "title",
+    forbidden: [],
+  });
+  expect(await versionNumbers()).toEqual([]);
+});
+
+test("a send against a prompt that is no longer today's returns the new one and writes nothing", async () => {
+  await db.prepare("DELETE FROM prompt").run();
+  const reserve = await insertPrompt("Reserva.", "reserve");
+  const seen = (await getTodaysPrompt(db, T0)).id;
+  const generated = await insertPrompt("Gerado depois.", "generated");
+
+  const result = await send("ana", T0, POEM, seen);
+
+  expect(seen).toBe(reserve);
+  expect(result).toMatchObject({ mismatch: { id: generated, status: "queued" } });
+  expect(await getText(db, "ana", { promptId: reserve }, T0)).toBeUndefined();
+});
+
+test("a double click freezes one version; two tabs sending different texts get distinct numbers", async () => {
+  const clicks = await Promise.all([send("ana", T0), send("ana", T0)]);
+  expect(clicks).toEqual([clicks[0], clicks[0]]);
+  expect(await versionNumbers()).toEqual([1]);
+
+  const other = { title: "Chuva", body: "Outra versão." };
+  const tabs = await Promise.all([send("ana", at(1), other), send("ana", at(1), { ...other, body: "E mais." })]);
+  expect(tabs.map((r) => ("sent" in r ? r.sent.number : r)).sort()).toEqual([2, 3]);
+  expect((await getText(db, "ana", { promptId: today }, at(1)))!.state).toMatchObject({ firstSentAt: T0 });
+});
+
+test("the text locks 24h after the first send but stays readable", async () => {
+  await send("ana", T0);
+  const v2 = { title: "Chuva", body: "Quase no limite." };
+
+  expect(await send("ana", at(24, -1), v2)).toMatchObject({ sent: { number: 2 } });
+  const locked = { error: "Este texto já travou: passaram 24h do primeiro envio." };
+  expect(await send("ana", at(24), { ...v2, body: "Tarde demais." })).toEqual(locked);
+  expect(await saveDraft(db, "ana", today, v2, at(24))).toEqual(locked);
+  const text = (await getText(db, "ana", { promptId: today }, at(24)))!;
+  expect(text.state.status).toBe("locked");
+  expect(text.versions.map((v) => v.body)).toEqual([POEM.body, "Quase no limite."]);
+});
+
+test("a prompt takes first sends for 72h after its first submission; sent texts keep their 24h", async () => {
+  await send("bia", T0);
+  await saveDraft(db, "ana", today, POEM, at(1));
+
+  expect(await send("ana", at(71))).toMatchObject({ sent: { number: 1 } });
+  expect(await send("ana", at(80), { ...POEM, body: "Depois do fechamento." })).toMatchObject({
+    sent: { number: 2 },
+  });
+  await db.prepare("DELETE FROM text WHERE user_id = 'ana'").run();
+  const closed = { error: "Este prompt não aceita mais textos." };
+  expect(await saveDraft(db, "ana", today, POEM, at(72))).toEqual(closed);
+  expect(await send("ana", at(72))).toEqual(closed);
+});
+
+test(`a text takes at most ${MAX_VERSIONS} versions`, async () => {
+  for (let i = 1; i <= MAX_VERSIONS; i++) await send("ana", T0, { title: "Chuva", body: `Versão ${i}.` });
+
+  expect(await send("ana", T0, { title: "Chuva", body: "Mais uma." })).toEqual({
+    error: `Este texto já tem ${MAX_VERSIONS} versões, o máximo.`,
+  });
+  expect((await versionNumbers()).at(-1)).toBe(MAX_VERSIONS);
+});
+
+test("users only ever see and change their own texts", async () => {
+  await send("ana", T0);
+  const anas = (await getText(db, "ana", { promptId: today }, T0))!;
+
+  expect(await getText(db, "bia", { textId: anas.id }, T0)).toBeUndefined();
+  expect(await listMyTexts(db, "bia", T0)).toEqual([]);
+  await saveDraft(db, "bia", today, { title: "Meu", body: "Texto da Bia." }, T0);
+  await send("bia", T0, { title: "Meu", body: "Texto da Bia." });
+
+  expect(await getText(db, "ana", { textId: anas.id }, T0)).toEqual(anas);
+  expect(await listMyTexts(db, "ana", at(30))).toEqual([
+    {
+      id: anas.id,
+      title: "Chuva",
+      theme: "Um guarda-chuva esquecido.",
+      versionCount: 1,
+      state: { status: "locked", firstSentAt: T0, locksAt: at(24) },
+    },
+  ]);
+});

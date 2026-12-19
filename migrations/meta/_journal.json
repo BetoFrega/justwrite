@@ -43,6 +43,13 @@
       "when": 1797699510477,
       "tag": "0005_generation_round_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797709072269,
+      "tag": "0006_texts",
+      "breakpoints": true
     }
   ]
 }
