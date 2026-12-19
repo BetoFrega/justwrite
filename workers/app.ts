@@ -1,6 +1,7 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 
 import { envContext, executionContext } from "~/context";
+import { withSecurityHeaders } from "./security-headers";
 
 export { PromptGenerator } from "./prompt-generator";
 
@@ -14,6 +15,6 @@ export default {
     const context = new RouterContextProvider();
     context.set(envContext, env);
     context.set(executionContext, ctx);
-    return requestHandler(request, context);
+    return withSecurityHeaders(await requestHandler(request, context));
   },
 } satisfies ExportedHandler<Env>;

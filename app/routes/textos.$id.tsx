@@ -1,4 +1,4 @@
-import { data, Form, Link } from "react-router";
+import { data, Form } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
@@ -9,6 +9,7 @@ import { RoastView } from "~/roast/roast-view";
 import { credits, Editor, formatDate, PromptDetails, stateLabel } from "~/texts/editor";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
+import { SiteHeader } from "~/ui/site-header";
 import type { Route } from "./+types/textos.$id";
 
 export const meta = () => [{ title: "Texto · justwrite" }];
@@ -44,10 +45,9 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
   const { prompt, state, versions, roasts, freeLeft, paidLeft, credits: balance } = loaderData;
   const editorOutcome = actionData?.intent === "roast" ? undefined : actionData;
   return (
-    <main>
-      <p>
-        <Link to="/textos">Meus textos</Link> · {credits(loaderData.credits)}
-      </p>
+    <>
+      <SiteHeader nav>{credits(balance)}</SiteHeader>
+      <main>
       <h1>{loaderData.title || "Sem título"}</h1>
       <p>{stateLabel(state)}</p>
       <PromptDetails {...prompt} />
@@ -94,6 +94,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
             ))}
         </article>
       ))}
-    </main>
+      </main>
+    </>
   );
 }

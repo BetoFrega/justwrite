@@ -1,10 +1,281 @@
 @import "tailwindcss" source(".");
 
-html,
-body {
-  @apply bg-white dark:bg-gray-950;
+/* Plano: color as a plane, not a box. The yellow plane carries the prompt's (and the
+   teacher's) voice; its cobalt edge returns only as "where you are" and "what is missing". */
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/archivo.woff2") format("woff2");
+  font-weight: 400 800;
+  font-stretch: 100% 125%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/source-serif-4.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/source-serif-4-italic.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: italic;
+  font-display: swap;
+}
 
-  @media (prefers-color-scheme: dark) {
-    color-scheme: dark;
+:root {
+  --papel: #f4f4f2;
+  --tinta: #141414;
+  --cinza: #5c5c58;
+  --fio: #cfcfca;
+  --amarelo: #f2c200;
+  --amarelo-suave: #fbe9a6;
+  --sobre-amarelo: #3d3300;
+  --azul: #2340b8;
+  --ui: "Archivo", system-ui, sans-serif;
+  --texto: "Source Serif 4", Georgia, serif;
+  --margem: 48px;
+  color-scheme: light;
+}
+
+html {
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--ui);
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--amarelo);
+  color: var(--tinta);
+}
+:focus-visible {
+  outline: 3px solid var(--azul);
+  outline-offset: 3px;
+}
+a {
+  text-underline-offset: 4px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* header: "just" inside the plane, "write" across the blue edge */
+.topo {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  padding: 14px var(--margem);
+  border-bottom: 2px solid var(--tinta);
+}
+.marca {
+  display: inline-flex;
+  font: 760 20px/1 var(--ui);
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  color: var(--tinta);
+}
+.marca span:first-child {
+  background: var(--amarelo);
+  padding: 6px 10px 6px 8px;
+  border-right: 4px solid var(--azul);
+}
+.marca span:last-child {
+  padding: 6px 0 6px 3px;
+}
+.topo nav {
+  display: flex;
+  gap: 26px;
+  font-size: 16px;
+}
+.topo nav a {
+  text-decoration: none;
+  color: var(--cinza);
+}
+.topo nav a:hover {
+  color: var(--tinta);
+}
+.topo nav a[aria-current="page"] {
+  color: var(--tinta);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.quem {
+  margin-left: auto;
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  font-size: 15px;
+  color: var(--cinza);
+}
+.quem button {
+  color: var(--tinta);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.btn {
+  font: 600 16px var(--ui);
+  padding: 12px 20px;
+  border: 2px solid var(--tinta);
+  background: var(--tinta);
+  color: var(--papel);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--azul);
+  border-color: var(--azul);
+}
+.btn.vazado {
+  background: transparent;
+  color: var(--tinta);
+}
+.btn.vazado:hover {
+  background: var(--amarelo);
+  border-color: var(--tinta);
+}
+.btn:disabled {
+  background: transparent;
+  border-color: var(--cinza);
+  color: var(--cinza);
+  cursor: not-allowed;
+}
+.btn small {
+  font-weight: 400;
+  font-size: 14px;
+  margin-left: 6px;
+}
+
+/* faixa: the plane, its cobalt edge and the paper beside it */
+.faixa {
+  display: grid;
+  grid-template-columns: 6fr 14px 6fr;
+}
+.plano {
+  background: var(--amarelo);
+  padding: 44px var(--margem) 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+}
+.borda {
+  background: var(--azul);
+}
+.tema {
+  font-weight: 620;
+  font-stretch: 112%;
+  font-size: clamp(28px, 2.6vw, 38px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  max-width: 19ch;
+  text-wrap: balance;
+}
+.data {
+  font-size: 15px;
+  color: var(--sobre-amarelo);
+  display: flex;
+  gap: 16px;
+}
+.data b {
+  color: var(--tinta);
+  font-weight: 650;
+}
+.papel {
+  padding: 44px var(--margem) 40px 40px;
+}
+.regras {
+  list-style: none;
+  counter-reset: r;
+}
+.regras li {
+  counter-increment: r;
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--fio);
+  font-size: 17px;
+  line-height: 1.35;
+}
+.regras li:first-child {
+  border-top: 2px solid var(--tinta);
+}
+.regras li::before {
+  content: counter(r);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+[role="alert"] {
+  color: var(--azul);
+  font-weight: 600;
+}
+
+/* error page */
+.erro .plano strong {
+  font-weight: 760;
+  font-stretch: 125%;
+  font-size: clamp(64px, 9vw, 128px);
+  line-height: 1;
+}
+.erro .papel p {
+  font-size: 20px;
+  line-height: 1.5;
+  margin-bottom: 24px;
+}
+.erro pre {
+  font-size: 13px;
+  overflow-x: auto;
+  margin-top: 24px;
+}
+
+@media (max-width: 900px) {
+  :root {
+    --margem: 20px;
+  }
+  .topo {
+    gap: 22px;
+    padding-block: 12px;
+  }
+  .marca {
+    font-size: 18px;
+  }
+  .quem .nome {
+    display: none;
+  }
+  .faixa {
+    grid-template-columns: 1fr;
+  }
+  .borda {
+    height: 10px;
+  }
+  .plano {
+    padding: 24px var(--margem) 20px;
+    gap: 16px;
+  }
+  .tema {
+    font-size: 25px;
+  }
+  .data {
+    font-size: 14px;
+  }
+  .papel {
+    padding: 24px var(--margem) 28px;
+  }
+  .regras li {
+    font-size: 15.5px;
+    padding: 8px 0;
+    grid-template-columns: 24px 1fr;
   }
 }

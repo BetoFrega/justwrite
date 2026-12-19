@@ -8,7 +8,13 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/root";
+import { SiteHeader } from "./ui/site-header";
 import "./app.css";
+
+const font = (file: string) =>
+  ({ rel: "preload", href: `/fonts/${file}`, as: "font", type: "font/woff2", crossOrigin: "anonymous" }) as const;
+
+export const links: Route.LinksFunction = () => [font("archivo.woff2"), font("source-serif-4.woff2")];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -49,14 +55,27 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   }
 
   return (
-    <main className="pt-16 p-4 container mx-auto">
-      <h1>{message}</h1>
-      <p>{details}</p>
-      {stack && (
-        <pre className="w-full p-4 overflow-x-auto">
-          <code>{stack}</code>
-        </pre>
-      )}
-    </main>
+    <>
+      <SiteHeader />
+      <main className="faixa erro">
+        <div className="plano">
+          <h1>
+            <strong>{message}</strong>
+          </h1>
+        </div>
+        <div className="borda" aria-hidden="true" />
+        <div className="papel">
+          <p>{details}</p>
+          <a className="btn vazado" href="/">
+            Voltar para hoje
+          </a>
+          {stack && (
+            <pre>
+              <code>{stack}</code>
+            </pre>
+          )}
+        </div>
+      </main>
+    </>
   );
 }
