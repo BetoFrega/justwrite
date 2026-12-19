@@ -20,5 +20,10 @@
 			// PLACEHOLDER: the deploy PR replaces this with the real D1 database id.
 			"database_id": "00000000-0000-0000-0000-000000000000"
 		}
+	],
+	// Per client IP (IPv6: per /64), in each Cloudflare location. Not a Cloudflare
+	// resource: namespace_id is any account-unique integer we pick.
+	"ratelimits": [
+		{ "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
 	]
 }

@@ -6,16 +6,8 @@ import { redirect } from "react-router";
 import * as schema from "~/db/schema";
 import { githubProfileToUser } from "./github-profile";
 
-// Only these Better Auth endpoints are reachable over HTTP; everything else is 404.
-const PUBLIC_AUTH_PATHS = new Set([
-  "/api/auth/sign-in/social",
-  "/api/auth/callback/github",
-  "/api/auth/sign-out",
-]);
-
-export function isPublicAuthPath(pathname: string): boolean {
-  return PUBLIC_AUTH_PATHS.has(pathname);
-}
+/** Where a failed GitHub sign-in lands; home shows a message for it. */
+export const LOGIN_ERROR_URL = "/?erro=login";
 
 // We never call GitHub on the user's behalf, so provider tokens are not stored.
 const withoutTokens = <T extends object>(account: T) => ({
@@ -46,29 +38,46 @@ export function createAuth(env: Env) {
     user: {
       // Set from the GitHub profile on sign-up. They stay input fields because Better
       // Auth drops `input: false` fields from mapProfileToUser; clients cannot set
-      // them only because /update-user is not in PUBLIC_AUTH_PATHS.
+      // them only because routes/api.auth.ts does not expose /update-user.
       additionalFields: {
         githubLogin: { type: "string", required: true },
         githubCreatedAt: { type: "date", required: false },
       },
+    },
+    account: {
+      // OAuth state lives in an encrypted cookie: starting a sign-in writes nothing to D1.
+      storeStateStrategy: "cookie",
+      // Lets a sign-in adopt a user row a partial sign-up left without its account.
+      // Safe only because the email is synthetic and keyed by the GitHub id.
+      accountLinking: { trustedProviders: ["github"], requireLocalEmailVerified: false },
     },
     databaseHooks: {
       account: {
         create: { before: async (account) => withoutTokens(account) },
         update: { before: async (account) => withoutTokens(account) },
       },
+      // IP address and user agent are personal data we never use, so we do not keep them.
+      session: { create: { before: async (s) => ({ data: { ...s, ipAddress: null, userAgent: null } }) } },
     },
-    rateLimit: { enabled: true, storage: "database" },
+    // Rate limiting is the AUTH_RATE_LIMITER binding in routes/api.auth.ts: no D1 writes.
+    rateLimit: { enabled: false },
+    onAPIError: { errorURL: LOGIN_ERROR_URL },
     advanced: {
       // Better Auth skips origin checks when it detects a test environment; never skip.
       disableOriginCheck: false,
-      useSecureCookies: true,
-      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      // __Host- cookies (Secure, Path=/, no Domain) cannot be planted by a sibling
+      // *.frega.dev site. useSecureCookies would add a second, __Secure- prefix.
+      useSecureCookies: false,
+      cookiePrefix: "__Host-better-auth",
+      defaultCookieAttributes: { secure: true },
     },
     telemetry: { enabled: false },
   });
 }
 
+// githubLogin is display-only: GitHub logins can be renamed and reused, so never
+// authorize with it. Per-GitHub-account rules (such as the signup bonus) must key on
+// the account row's account_id, the stable GitHub id.
 export type AppUser = { id: string; name: string; githubLogin: string };
 
 export async function getUser(request: Request, env: Env): Promise<AppUser | null> {

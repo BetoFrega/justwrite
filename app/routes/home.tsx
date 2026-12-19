@@ -11,7 +11,8 @@ export function meta({}: Route.MetaArgs) {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const user = await getUser(request, context.get(envContext));
-  return { user: user && { name: user.name } };
+  const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
+  return { user: user && { name: user.name }, loginFailed };
 }
 
 async function postAuth(path: string, body: object) {
@@ -25,7 +26,7 @@ async function postAuth(path: string, body: object) {
 }
 
 async function signIn() {
-  const { url } = await postAuth("sign-in/social", { provider: "github", callbackURL: "/" });
+  const { url } = await postAuth("sign-in/social", {});
   if (url) window.location.assign(url);
 }
 
@@ -35,11 +36,16 @@ async function signOut() {
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { user } = loaderData;
+  const { user, loginFailed } = loaderData;
   return (
     <main className="mx-auto max-w-xl p-8">
       <h1 className="text-3xl font-bold">justwrite</h1>
       <p className="mt-2">Treino diário de escrita criativa.</p>
+      {loginFailed && (
+        <p className="mt-4" role="alert">
+          Não deu para entrar com o GitHub. Tente de novo.
+        </p>
+      )}
       {user ? (
         <p className="mt-4">
           {user.name}{" "}

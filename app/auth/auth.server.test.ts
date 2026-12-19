@@ -24,7 +24,7 @@ beforeAll(async () => {
     }
   }
   env = {
-    DB: proxy.env.DB,
+    ...proxy.env,
     BETTER_AUTH_URL: ORIGIN,
     BETTER_AUTH_SECRET: "test-secret-with-at-least-32-characters",
     GITHUB_CLIENT_ID: "test-client-id",
@@ -45,66 +45,64 @@ function callAuthRoute(path: string, init: RequestInit & { ip: string }) {
   return request.method === "GET" ? loader(args) : action(args);
 }
 
-const signInSocial = (ip: string, body: object) =>
-  callAuthRoute("sign-in/social", {
-    method: "POST",
-    ip,
-    headers: { "Content-Type": "application/json", Origin: ORIGIN },
-    body: JSON.stringify(body),
-  });
+// The route must ignore this body: more scopes, a provider parameter, foreign redirects.
+const HOSTILE_BODY = JSON.stringify({
+  provider: "google",
+  callbackURL: "https://evil.example/",
+  errorCallbackURL: "https://evil.example/",
+  scopes: ["repo", "delete_repo"],
+  additionalParams: { login: "victim" },
+});
+const post = (path: string, ip: string, headers: HeadersInit, body?: string) =>
+  callAuthRoute(path, { method: "POST", ip, headers: { Origin: ORIGIN, ...headers }, body });
+const signInSocial = (ip: string) =>
+  post("sign-in/social", ip, { "Content-Type": "application/json" }, HOSTILE_BODY);
+const cookieHeader = (response: Response) =>
+  response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+const count = async (table: string) =>
+  (await env.DB.prepare(`SELECT count(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
 
-test("GitHub sign-in asks only for read:user and sets secure, httpOnly, lax cookies", async () => {
-  const response = await signInSocial("10.0.0.1", { provider: "github", callbackURL: "/" });
+// __Host- (so Secure, Path=/, no Domain): a sibling *.frega.dev site cannot plant them.
+function expectHostCookies(response: Response, names: string[]) {
+  const cookies = response.headers.getSetCookie();
+  expect(cookies.map((c) => c.split("=")[0]).sort()).toEqual(names.map((n) => `__Host-better-auth.${n}`));
+  for (const cookie of cookies) {
+    expect(cookie).toMatch(/^[\w.-]+=[^;]*; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+  }
+}
+
+test("GitHub sign-in ignores the client body, asks only for read:user and writes nothing to D1", async () => {
+  const response = await signInSocial("10.0.0.1");
 
   expect(response.status).toBe(200);
   const url = new URL(((await response.json()) as { url: string }).url);
   expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
   expect(url.searchParams.get("scope")).toBe("read:user");
+  expect(url.searchParams.get("login")).toBeNull();
   expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback/github`);
-  const cookies = response.headers.getSetCookie();
-  expect(cookies.length).toBeGreaterThan(0);
-  for (const cookie of cookies) {
-    expect(cookie).toMatch(/; Secure/i);
-    expect(cookie).toMatch(/; HttpOnly/i);
-    expect(cookie).toMatch(/; SameSite=Lax/i);
-  }
+  expectHostCookies(response, ["oauth_state"]);
+  expect(await count("verification")).toBe(0);
 });
 
-test("refuses other providers, email/password, untrusted origins and foreign callback URLs", async () => {
-  expect((await signInSocial("10.0.0.2", { provider: "google", callbackURL: "/" })).status).toBe(404);
-  const crossSiteSignOut = await callAuthRoute("sign-out", {
-    method: "POST",
-    ip: "10.0.0.3",
-    headers: { Origin: "https://evil.example", Cookie: "__Secure-better-auth.session_token=x" },
-  });
-  expect(crossSiteSignOut.status).toBe(403);
-  expect(
-    (await signInSocial("10.0.0.4", { provider: "github", callbackURL: "https://evil.example/" })).status,
-  ).toBe(403);
-  const signUp = await callAuthRoute("sign-up/email", {
-    method: "POST",
-    ip: "10.0.0.5",
-    headers: { "Content-Type": "application/json", Origin: ORIGIN },
-    body: JSON.stringify({ email: "a@b.com", password: "12345678910", name: "a" }),
-  });
-  expect(signUp.status).toBe(404);
+test("refuses email/password and cross-site sign-out", async () => {
+  const crossSite = { Origin: "https://evil.example", Cookie: "__Host-better-auth.session_token=x" };
+  expect((await post("sign-out", "10.0.0.3", crossSite)).status).toBe(403);
+  const signUp = JSON.stringify({ email: "a@b.com", password: "12345678910", name: "a" });
+  expect((await post("sign-up/email", "10.0.0.5", { "Content-Type": "application/json" }, signUp)).status).toBe(404);
 });
 
-test("rate limits sign-in per IP, with counters kept in D1", async () => {
+test("rate limits auth requests per IPv6 /64", async () => {
   const statuses = [];
-  for (let i = 0; i < 4; i++) {
-    statuses.push((await signInSocial("10.0.0.6", { provider: "github", callbackURL: "/" })).status);
+  for (let i = 1; i <= 11; i++) {
+    statuses.push((await signInSocial(i % 2 ? `2001:db8:1:2::${i}` : `2001:db8:1:2:0:${i}:0:1`)).status);
   }
-  expect(statuses).toEqual([200, 200, 200, 429]);
-  const row = await env.DB.prepare("SELECT count FROM rate_limit WHERE key LIKE ?")
-    .bind("%10.0.0.6%")
-    .first<{ count: number }>();
-  expect(row?.count).toBe(3);
+  expect(statuses).toEqual([...Array(10).fill(200), 429]);
+  expect((await signInSocial("2001:db8:1:3::1")).status).toBe(200);
 });
 
 test("requireUser redirects home without a valid session", async () => {
   const forged = new Request(ORIGIN, {
-    headers: { Cookie: "__Secure-better-auth.session_token=forged.signature" },
+    headers: { Cookie: "__Host-better-auth.session_token=forged.signature" },
   });
   const thrown = await requireUser(forged, env).catch((e: unknown) => e);
   expect(thrown).toBeInstanceOf(Response);
@@ -112,10 +110,10 @@ test("requireUser redirects home without a valid session", async () => {
   expect((thrown as Response).headers.get("Location")).toBe("/");
 });
 
-async function signInWithGithub(ip: string) {
-  const start = await signInSocial(ip, { provider: "github", callbackURL: "/" });
+async function signInWithGithub(ip: string, id: number, login: string, withStateCookie = true) {
+  const start = await signInSocial(ip);
   const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state")!;
-  const stateCookies = start.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const profile = { id, login, name: "Escritora\u200B Teste", email: null, created_at: "2015-03-01T12:00:00Z" };
 
   const realFetch = globalThis.fetch;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -123,50 +121,62 @@ async function signInWithGithub(ip: string) {
     if (url === "https://github.com/login/oauth/access_token") {
       return Response.json({ access_token: "gho_secret", token_type: "bearer", scope: "read:user" });
     }
-    if (url === "https://api.github.com/user") {
-      return Response.json({
-        id: 42,
-        login: "escritora",
-        name: "Escritora\u200B Teste",
-        email: null,
-        created_at: "2015-03-01T12:00:00Z",
-      });
-    }
+    if (url === "https://api.github.com/user") return Response.json(profile);
     if (url.startsWith("https://api.github.com/")) return new Response("Not Found", { status: 404 });
     return realFetch(input, init);
   });
   try {
+    const cookie = withStateCookie ? cookieHeader(start) : "";
     return await callAuthRoute(`callback/github?code=abc&state=${state}`, {
       method: "GET",
       ip,
-      headers: { Cookie: stateCookies },
+      headers: { Cookie: cookie, "User-Agent": "Navegador/1.0", "X-Forwarded-For": ip },
     });
   } finally {
     vi.unstubAllGlobals();
   }
 }
 
-test("a GitHub callback creates the user from the profile, signs in, and never stores tokens", async () => {
-  await signInWithGithub("10.0.0.7");
-  const callback = await signInWithGithub("10.0.0.8");
+test("a GitHub callback signs in one user per GitHub id, adopting an orphan user row", async () => {
+  // A user left without its account by a sign-up interrupted between the two writes.
+  await env.DB.prepare(
+    "INSERT INTO user (id, name, email, email_verified, github_login, created_at, updated_at) VALUES ('orphan', 'Órfã', 'github-42@justwrite.invalid', 0, 'orfa', 1, 1)",
+  ).run();
 
-  expect(callback.status).toBe(302);
-  expect(callback.headers.get("Location")).toBe("/");
-  const sessionCookie = callback.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-  const user = await requireUser(new Request(ORIGIN, { headers: { Cookie: sessionCookie } }), env);
+  const adopted = await signInWithGithub("10.0.0.7", 42, "orfa");
+  const created = await signInWithGithub("10.0.0.8", 43, "escritora");
+
+  expect(created.status).toBe(302);
+  expect(created.headers.get("Location")).toBe("/");
+  expectHostCookies(created, ["oauth_state", "session_token"]);
+  const signedIn = (response: Response) =>
+    requireUser(new Request(ORIGIN, { headers: { Cookie: cookieHeader(response) } }), env);
+  expect((await signedIn(adopted)).id).toBe("orphan");
+  const user = await signedIn(created);
   expect(user).toEqual({ id: expect.any(String), name: "Escritora Teste", githubLogin: "escritora" });
 
   const rows = await env.DB.prepare(
-    "SELECT u.email, u.github_created_at, a.access_token, a.refresh_token FROM user u JOIN account a ON a.user_id = u.id",
+    "SELECT u.id, u.github_created_at, a.account_id, a.access_token, a.refresh_token FROM user u JOIN account a ON a.user_id = u.id ORDER BY a.account_id",
   ).all();
+  const noTokens = { access_token: null, refresh_token: null };
   expect(rows.results).toEqual([
-    {
-      email: "github-42@justwrite.invalid",
-      github_created_at: Date.parse("2015-03-01T12:00:00Z"),
-      access_token: null,
-      refresh_token: null,
-    },
+    { id: "orphan", account_id: "42", github_created_at: null, ...noTokens },
+    { id: user.id, account_id: "43", github_created_at: Date.parse("2015-03-01T12:00:00Z"), ...noTokens },
   ]);
+  const sessions = await env.DB.prepare("SELECT DISTINCT ip_address, user_agent FROM session").all();
+  expect(sessions.results).toEqual([{ ip_address: null, user_agent: null }]);
+
+  const signOut = await post("sign-out", "10.0.0.8", { Cookie: cookieHeader(created) });
+  expect(signOut.status).toBe(200);
+  expectHostCookies(signOut, ["dont_remember", "oauth_state", "session_data", "session_token"]);
+});
+
+test("a failed GitHub sign-in returns home with the error flag", async () => {
+  const noStateCookie = await signInWithGithub("10.0.0.9", 44, "semcookie", false);
+  expect(noStateCookie.headers.get("Location")).toBe("/?erro=login&error=state_mismatch");
+  const badProfile = await signInWithGithub("10.0.0.10", 45, "not a login");
+  expect(badProfile.headers.get("Location")).toBe("/?erro=login");
+  expect(await count("user")).toBe(2);
 });
 
 test("refuses to start with a secret shorter than 32 characters", () => {
