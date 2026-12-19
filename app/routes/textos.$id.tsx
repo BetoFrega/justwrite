@@ -16,12 +16,13 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = await requireUser(request, env);
   // A malformed id (NaN) matches no row; someone else's text is a 404 too, so ids reveal nothing.
-  const text = await getText(env.DB, user.id, { textId: Number(params.id) }, new Date());
+  const now = new Date();
+  const text = await getText(env.DB, user.id, { textId: Number(params.id) }, now);
   if (!text) throw data("Texto não encontrado.", { status: 404 });
   const { prompt, ...rest } = text;
   return {
     ...rest,
-    ...(await listRoasts(env.DB, user.id, text.id)),
+    ...(await listRoasts(env.DB, user.id, text.id, now)),
     prompt: { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt) },
   };
 }

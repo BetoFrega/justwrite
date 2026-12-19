@@ -9,6 +9,8 @@ import { parseRoast, type Roast, roastRequest } from "./roast";
 export const FREE_ROASTS_PER_TEXT = 3;
 /** Failed attempts give the slot back, so this caps what a text that always fails can spend. */
 export const FREE_ATTEMPTS_PER_TEXT = 6;
+/** A pending roast older than this lost its Worker mid-call: it counts as failed. */
+export const STALE_PENDING_MS = 2 * 60 * 1000;
 
 export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: string };
 
@@ -38,20 +40,39 @@ async function reserveFreeRoast(
        SELECT v.id, ?4, 'free', 'pending', ?5
        FROM text_version v JOIN text t ON t.id = v.text_id
        WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
-         AND (SELECT count(*) ${textAttempts} AND r.status <> 'failed') < ?6
+         AND (SELECT count(*) ${textAttempts}
+              AND (r.status = 'done' OR (r.status = 'pending' AND r.created_at > ?5 - ?8))) < ?6
          AND (SELECT count(*) ${textAttempts}) < ?7
        RETURNING id`,
     )
-    .bind(userId, textId, versionNumber, GEMMA, now.getTime(), FREE_ROASTS_PER_TEXT, FREE_ATTEMPTS_PER_TEXT)
+    .bind(
+      userId,
+      textId,
+      versionNumber,
+      GEMMA,
+      now.getTime(),
+      FREE_ROASTS_PER_TEXT,
+      FREE_ATTEMPTS_PER_TEXT,
+      STALE_PENDING_MS,
+    )
     .first<{ id: number }>();
   return row?.id;
 }
 
-const finish = (d1: D1Database, id: number, roast: Roast | null) =>
-  d1
-    .prepare(`UPDATE roast SET status = ?2, result = ?3 WHERE id = ?1 AND status = 'pending'`)
-    .bind(id, roast ? "done" : "failed", roast && JSON.stringify(roast))
+/**
+ * Settles a pending roast. A roast pending longer than STALE_PENDING_MS already counts as failed
+ * and its slot may be taken again, so it is not settled: false when no row changed.
+ */
+async function finish(d1: D1Database, id: number, roast: Roast | null, at: number) {
+  const { meta } = await d1
+    .prepare(
+      `UPDATE roast SET status = ?2, result = ?3
+       WHERE id = ?1 AND status = 'pending' AND created_at > ?4 - ?5`,
+    )
+    .bind(id, roast ? "done" : "failed", roast && JSON.stringify(roast), at, STALE_PENDING_MS)
     .run();
+  return meta.changes === 1;
+}
 
 /**
  * Roasts one sent version of the author's text with the free model. Undefined when the text or
@@ -71,11 +92,14 @@ export async function runFreeRoast(
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) return { error: text.state.status === "open" ? NO_FREE_LEFT : LOCKED };
 
+  // The reservation used `now`; the finish adds the real time the call took.
+  const started = Date.now();
+  const finishedAt = () => now.getTime() + Date.now() - started;
   let raw: string;
   try {
     raw = await model(roastRequest(text.prompt, version));
   } catch (error) {
-    await finish(d1, id, null);
+    await finish(d1, id, null, finishedAt());
     log("roast_failed", {
       roastId: id,
       error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
@@ -84,11 +108,14 @@ export async function runFreeRoast(
   }
   const parsed = parseRoast(raw, version, text.prompt.freeConstraints.length);
   if (!parsed.ok) {
-    await finish(d1, id, null);
+    await finish(d1, id, null, finishedAt());
     log("roast_rejected", { roastId: id, reason: parsed.reason });
     return { error: TRY_AGAIN };
   }
-  await finish(d1, id, parsed.roast);
+  if (!(await finish(d1, id, parsed.roast, finishedAt()))) {
+    log("roast_stale", { roastId: id });
+    return { error: TRY_AGAIN };
+  }
   const { droppedQuotes, droppedSuggestions, strippedLinks } = parsed;
   log("roast_done", { roastId: id, droppedQuotes, droppedSuggestions, strippedLinks });
   return { roasted: { id, roast: parsed.roast } };
@@ -96,8 +123,8 @@ export async function runFreeRoast(
 
 export type ShownRoast = { id: number; versionNumber: number; roast: Roast; createdAt: Date };
 
-/** The text's finished roasts, newest first, and how many free roasts it has left. */
-export async function listRoasts(d1: D1Database, userId: string, textId: number) {
+/** The text's finished roasts, newest first, and how many free roasts it has left at `now`. */
+export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
   const { results } = await d1
     .prepare(
       `SELECT r.id, v.number AS versionNumber, r.tier, r.status, r.result, r.created_at AS createdAt
@@ -114,7 +141,8 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number)
       createdAt: number;
     }>();
   const free = results.filter((r) => r.tier === "free");
-  const used = free.filter((r) => r.status !== "failed").length;
+  const fresh = now.getTime() - STALE_PENDING_MS;
+  const used = free.filter((r) => r.status === "done" || (r.status === "pending" && r.createdAt > fresh)).length;
   const freeLeft = Math.max(0, Math.min(FREE_ROASTS_PER_TEXT - used, FREE_ATTEMPTS_PER_TEXT - free.length));
   const roasts: ShownRoast[] = results
     .filter((r) => r.status === "done")
