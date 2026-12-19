@@ -21,3 +21,7 @@ npm run build
 ```
 
 Depois de mudar `app/db/schema.ts`, gere a migração com `npx drizzle-kit generate` e aplique com o comando acima.
+
+## Deploy
+
+Os passos que só o dono das contas faz para pôr o site no ar (banco D1, OAuth app do GitHub, segredos, créditos e limites do AI Gateway, testes depois do deploy) estão em [docs/deploy.md](docs/deploy.md). Depois do primeiro deploy, os seguintes são `npm run deploy`.
