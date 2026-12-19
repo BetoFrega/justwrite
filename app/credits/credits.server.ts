@@ -37,8 +37,8 @@ const grantBonus = (d1: D1Database, userId: string, now: Date) => {
 };
 
 /**
- * Refunds every paid roast of the user that failed, or stayed pending past STALE_PENDING_MS (its
- * Worker died; finish will not settle it). Idempotent: one refund per roast.
+ * Refunds every debited paid roast of the user that failed, or stayed pending past
+ * STALE_PENDING_MS (its Worker died; finish will not settle it). Idempotent: one refund per roast.
  */
 const refundFailedRoasts = (d1: D1Database, userId: string, now: Date) =>
   d1
@@ -48,6 +48,7 @@ const refundFailedRoasts = (d1: D1Database, userId: string, now: Date) =>
        FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
        WHERE t.user_id = ?1 AND r.tier = 'paid'
          AND (r.status = 'failed' OR (r.status = 'pending' AND r.created_at <= ?2 - ?3))
+         AND EXISTS (SELECT 1 FROM credit_entry d WHERE d.roast_id = r.id AND d.reason = 'roast')
          AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'refund')`,
     )
     .bind(userId, now.getTime(), STALE_PENDING_MS);

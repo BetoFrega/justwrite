@@ -7,6 +7,7 @@ export type TextModel = (request: {
   effort: "low" | "medium";
   /** Structured output: the answer follows this JSON schema (no length or count keywords). */
   schema?: Record<string, unknown>;
+  signal?: AbortSignal;
 }) => Promise<string>;
 
 // Cloudflare's catalog id (Anthropic's own is claude-opus-5-5). Third-party models need a
@@ -19,7 +20,7 @@ const field = (value: unknown, key: string): unknown =>
 
 /** Claude Opus through the AI binding. Every call has max_tokens and logs its token usage. */
 export function opusThroughGateway(ai: Ai): TextModel {
-  return async ({ purpose, system, user, maxTokens, effort, schema }) => {
+  return async ({ purpose, system, user, maxTokens, effort, schema, signal }) => {
     // Anthropic Messages format. Opus 5.5 always thinks; effort sets how much.
     const response = await ai.run(
       OPUS,
@@ -29,7 +30,8 @@ export function opusThroughGateway(ai: Ai): TextModel {
         messages: [{ role: "user", content: user }],
         output_config: { effort, ...(schema && { format: { type: "json_schema", schema } }) },
       },
-      { gateway: { id: GATEWAY_ID } },
+      // A roast carries the writer's private text: the gateway keeps no log of its bodies.
+      { gateway: { id: GATEWAY_ID, collectLog: purpose !== "roast" }, signal },
     );
     const usage = field(response, "usage");
     const stopReason = field(response, "stop_reason");

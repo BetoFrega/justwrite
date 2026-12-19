@@ -4,7 +4,7 @@ import { settleCredits } from "~/credits/credits.server";
 import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { gemmaOnWorkersAi, type RoastModel } from "./gemma";
-import { opusRoast } from "./opus";
+import { OPUS_ROAST_TIMEOUT_MS, opusRoast } from "./opus";
 import { roastSchema } from "./roast";
 import { listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
 
@@ -302,12 +302,67 @@ test("Opus gets the roast prompt with a schema it accepts, low effort and a 4,00
   const schema = roastSchema(1);
 
   expect(await opusRoast(ai)({ system: "S", user: "U", schema, maxTokens: 1500 })).toBe(ANSWER);
-  const [model, body] = calls[0] as [string, { max_tokens: number; output_config: object }];
+  const [model, body, options] = calls[0] as [string, { max_tokens: number; output_config: object }, object];
   expect([model, body.max_tokens]).toEqual(["anthropic/claude-opus-5.5", 4000]);
+  // The writer's text stays out of the gateway's logs.
+  expect(options).toEqual({ gateway: { id: "default", collectLog: false }, signal: expect.any(AbortSignal) });
   const sent = JSON.stringify(body.output_config);
   expect(body.output_config).toMatchObject({ effort: "low", format: { type: "json_schema" } });
   expect(sent).toContain('"enum":["infantil","intermediario","avancado","profissional"]');
   expect(sent).not.toMatch(/minLength|maxLength|minItems|maxItems/);
   expect(JSON.stringify(schema)).toMatch(/maxLength/);
   log.mockRestore();
+});
+
+test("an Opus call still open after 60 seconds is aborted and fails", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let signal!: AbortSignal;
+  const hanging = {
+    run: (_model: string, _body: object, options: { signal: AbortSignal }) => (
+      (signal = options.signal), new Promise(() => {})
+    ),
+  } as unknown as Ai;
+  const call = opusRoast(hanging)({ system: "S", user: "U", schema: roastSchema(1), maxTokens: 1500 });
+  const failed = expect(call).rejects.toThrow("roast: timed out");
+
+  await vi.advanceTimersByTimeAsync(OPUS_ROAST_TIMEOUT_MS - 1);
+  expect(signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await failed;
+  expect(signal.aborted).toBe(true);
+  vi.useRealTimers();
+});
+
+test("Opus takes texts up to 6,000 code points, refused above before any debit", async () => {
+  await give("ana", 2);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const model = vi.fn(answering(ANSWER));
+  const { promptId } = (await db
+    .prepare("SELECT prompt_id AS promptId FROM text WHERE id = ?1")
+    .bind(textId)
+    .first<{ promptId: number }>())!;
+  // Emoji are two UTF-16 units each: the cap counts code points.
+  for (const body of ["😀".repeat(6_000), "😀".repeat(6_001)]) {
+    await sendVersion(db, "ana", promptId, { title: "Bolso", body }, at(1));
+  }
+  const opus = (versionNumber: number) => runRoast(db, model, "paid", "ana", { textId, versionNumber }, at(1));
+
+  expect(await opus(3)).toEqual({ error: "O roast com Opus aceita textos de até 6.000 caracteres." });
+  expect(model).not.toHaveBeenCalled();
+  expect(await settleCredits(db, "ana", at(1))).toBe(2);
+  expect(await opus(2)).toMatchObject({ roasted: { roast: { nivel: "infantil" } } });
+  expect(await settleCredits(db, "ana", at(1))).toBe(1);
+  log.mockRestore();
+});
+
+test("a failed paid roast with no debit is not refunded", async () => {
+  await db
+    .prepare(
+      `INSERT INTO roast (text_version_id, model, tier, status, created_at)
+       SELECT id, 'm', 'paid', 'failed', 0 FROM text_version WHERE text_id = ?1`,
+    )
+    .bind(textId)
+    .run();
+
+  expect(await settleCredits(db, "ana", at(1))).toBe(0);
 });

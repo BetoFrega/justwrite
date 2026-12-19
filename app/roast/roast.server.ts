@@ -14,6 +14,8 @@ export const FREE_ROASTS_PER_TEXT = 3;
 export const FREE_ATTEMPTS_PER_TEXT = 6;
 /** Paid attempts per text, refunded ones included: bounds what a stolen session can spend. */
 export const PAID_ROASTS_PER_TEXT = 5;
+/** Code points of the body a paid roast accepts: bounds the input tokens the owner pays for. */
+export const PAID_MAX_BODY = 6_000;
 
 export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: string };
 
@@ -21,6 +23,7 @@ const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
 const NO_FREE_LEFT = "Não há mais roasts grátis para este texto.";
 const NO_CREDITS = "Você não tem créditos para o roast com Opus.";
 const NO_PAID_LEFT = "Este texto já teve todos os roasts com Opus possíveis.";
+const TOO_LONG_FOR_OPUS = "O roast com Opus aceita textos de até 6.000 caracteres.";
 export const TRY_AGAIN = "Não deu para gerar o roast agora. Tente de novo.";
 
 const log = (event: string, data: object) => console.log(JSON.stringify({ event, ...data }));
@@ -109,6 +112,7 @@ const TIERS = {
     reserve: reserveFreeRoast,
     refusal: async () => NO_FREE_LEFT,
     afterFailure: async () => {},
+    maxBody: Infinity,
   },
   paid: {
     modelOn: opusRoast,
@@ -117,6 +121,7 @@ const TIERS = {
       (await settleCredits(d1, userId, now)) < 1 ? NO_CREDITS : NO_PAID_LEFT,
     // Refunds the credit: a failed or stale paid roast gets its refund entry.
     afterFailure: (d1: D1Database, userId: string, at: Date) => settleCredits(d1, userId, at),
+    maxBody: PAID_MAX_BODY,
   },
 };
 export type Tier = keyof typeof TIERS;
@@ -155,6 +160,7 @@ export async function runRoast(
   const version = text?.versions.find((v) => v.number === ref.versionNumber);
   if (!text || !version) return undefined;
   const tier = TIERS[tierName];
+  if ([...version.body].length > tier.maxBody) return { error: TOO_LONG_FOR_OPUS };
   const id = await tier.reserve(d1, userId, text.id, version.number, now);
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) {
