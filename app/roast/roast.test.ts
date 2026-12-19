@@ -111,6 +111,12 @@ test("a leaked canary, hidden characters or non-JSON refuse the roast, even behi
   expect(raw.map(reason)).toEqual(["canary", "canary", "forbidden_char", "not_json", "not_json"]);
 });
 
+test("a raw TAB inside a string reads as a space; other raw control characters stay refused", () => {
+  const tabbed = parse(answer().replace("Continue escrevendo!", "Continue\tescrevendo!"));
+  expect(tabbed).toMatchObject({ ok: true, roast: { fecho: "Continue escrevendo!" } });
+  expect(reason(answer().replace("Continue escrevendo!", "Continue\u0001escrevendo!"))).toBe("not_json");
+});
+
 test("prose copied from the writer's text (a ready-made answer) is refused", () => {
   const echoed = answer((r) => (r.comentario = "Ninguém falou nada."));
   expect([reason(echoed), reason(answer((r) => (r.fecho = "Ninguém falou.")))]).toEqual(["echo", "accepted"]);

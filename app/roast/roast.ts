@@ -203,7 +203,9 @@ export function parseRoast(
   if (raw.length > MAX_RAW_LENGTH) return refuse("too_long");
   let data: unknown;
   try {
-    data = JSON.parse(raw);
+    // Gemma sometimes writes a raw TAB inside a string (9 of 99 live answers), which JSON forbids.
+    // As a space it is the same prose; every other raw control character still fails the parse.
+    data = JSON.parse(raw.replaceAll("\t", " "));
   } catch {
     return refuse("not_json");
   }
