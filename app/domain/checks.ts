@@ -1,11 +1,4 @@
-import {
-  countWords,
-  findForbiddenChars,
-  firstSentence,
-  lastSentence,
-  normalizeText,
-  paragraphs,
-} from "./text";
+import { countWords, firstSentence, lastSentence, paragraphs } from "./text";
 
 export type Check =
   | { kind: "word_range"; min: number; max: number }
@@ -141,17 +134,14 @@ export function runChecks(title: string, body: string, checks: Check[]): CheckRe
 }
 
 const MAX_CHECKS = 10;
-const TERM = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:[ '’‐-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*$/u;
+/** The letters prompt text may use: ASCII and Latin-1, which covers pt-BR. */
+export const LATIN_LETTERS = "A-Za-zÀ-ÖØ-öø-ÿ";
+const TERM = new RegExp(`^[${LATIN_LETTERS}]+(?:['’‐-][${LATIN_LETTERS}]+)*$`);
 
 type Fields = Record<string, unknown>;
 const isBound = (v: unknown): v is number =>
   Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 400;
-const isTerm = (v: unknown) =>
-  typeof v === "string" &&
-  v.length <= 40 &&
-  TERM.test(v) &&
-  v === normalizeText(v) &&
-  findForbiddenChars(v).length === 0;
+const isTerm = (v: unknown) => typeof v === "string" && v.length <= 40 && TERM.test(v);
 const isTermList = (v: unknown) =>
   Array.isArray(v) && v.length >= 1 && v.length <= 20 && v.every(isTerm);
 const isOrdered = (min: unknown, max: unknown) =>
@@ -188,10 +178,13 @@ export function parseChecks(
   if (!Array.isArray(input) || input.length > MAX_CHECKS) {
     return { ok: false, error: `esperava uma lista de até ${MAX_CHECKS} restrições` };
   }
+  const seen = new Set<unknown>();
   for (const [i, item] of input.entries()) {
     if (!isFields(item) || typeof item.kind !== "string" || !Object.hasOwn(SHAPES, item.kind)) {
       return { ok: false, error: `restrição ${i + 1}: tipo desconhecido` };
     }
+    if (seen.has(item.kind)) return { ok: false, error: `restrição ${i + 1}: tipo repetido` };
+    seen.add(item.kind);
     const shape = SHAPES[item.kind as Kind];
     const hasUnknownKey = Object.keys(item).some(
       (key) => key !== "kind" && !shape.keys.includes(key),
@@ -200,5 +193,14 @@ export function parseChecks(
       return { ok: false, error: `restrição ${i + 1}: campos inválidos` };
     }
   }
-  return { ok: true, checks: input as Check[] };
+  const checks = input as Check[];
+  const forbidden = checks.find((c) => c.kind === "forbidden_words");
+  const required = checks.find((c) => c.kind === "required_words");
+  // Impossible to satisfy: the required words themselves would trip the forbidden check.
+  const clash =
+    forbidden && required && RUNNERS.forbidden_words(forbidden, "", required.words.join(" "));
+  if (clash && !clash.passed) {
+    return { ok: false, error: "palavra obrigatória também proibida" };
+  }
+  return { ok: true, checks };
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import { prompt } from "~/db/schema";
@@ -61,15 +61,48 @@ const todaysCandidates = (db: ReturnType<typeof drizzle>, day: string) =>
     .where(or(eq(prompt.spentDay, day), eq(prompt.status, "queued")))
     .orderBy(sql`${prompt.spentDay} IS NULL`, asc(prompt.source), asc(prompt.id));
 
-function exhausted(): never {
-  console.error(JSON.stringify({ event: "prompt_bank_exhausted" }));
-  throw new Error("No queued prompt left, not even in the reserve bank.");
+const queued = (db: ReturnType<typeof drizzle>) =>
+  db
+    .select()
+    .from(prompt)
+    .where(eq(prompt.status, "queued"))
+    .orderBy(asc(prompt.source), asc(prompt.id));
+
+/** Queues the reserve theme spent longest ago again; concurrent calls still add one copy. */
+async function recycleReserve(db: ReturnType<typeof drizzle>, now: Date): Promise<void> {
+  const latestSpendPerTheme = await db
+    .select()
+    .from(prompt)
+    .where(and(eq(prompt.source, "reserve"), eq(prompt.status, "spent")))
+    .groupBy(prompt.theme)
+    .orderBy(max(prompt.firstSubmissionAt));
+  const oldest = firstValid(latestSpendPerTheme);
+  console.error(JSON.stringify({ event: "prompt_bank_exhausted", recycled: oldest?.id ?? null }));
+  if (!oldest) throw new Error("No queued prompt left, and no reserve prompt to queue again.");
+  const [checks, free] = [JSON.stringify(oldest.checks), JSON.stringify(oldest.freeConstraints)];
+  await db.run(sql`
+    INSERT INTO prompt (theme, checks, free_constraints, source, status, created_at)
+    SELECT ${oldest.theme}, ${checks}, ${free}, 'reserve', 'queued', ${now.getTime()}
+    WHERE NOT EXISTS (SELECT 1 FROM prompt WHERE status = 'queued'
+      AND theme = ${oldest.theme} AND checks = ${checks} AND free_constraints = ${free})`);
 }
 
-/** Today's prompt: the one spent today, else the next queued one. Showing it spends nothing. */
+/** The next valid queued prompt, generated before reserve; undefined when none is queued. */
+export const nextQueued = async (d1: D1Database) => firstValid(await queued(drizzle(d1)));
+
+/**
+ * Today's prompt: the one spent today, else the next queued one. Showing it spends nothing.
+ * With nothing queued, it queues the reserve prompt spent longest ago again.
+ */
 export async function getTodaysPrompt(d1: D1Database, now: Date): Promise<Prompt> {
   const db = drizzle(d1);
-  return firstValid(await todaysCandidates(db, saoPauloDay(now))) ?? exhausted();
+  const day = saoPauloDay(now);
+  const todays = firstValid(await todaysCandidates(db, day));
+  if (todays) return todays;
+  await recycleReserve(db, now);
+  // The recycled copy, an identical one a concurrent call queued first, or what a concurrent
+  // first submission just spent it as.
+  return firstValid(await todaysCandidates(db, day))!;
 }
 
 /**

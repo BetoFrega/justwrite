@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { startPlatform } from "~/testing/platform";
 import type { TextModel } from "./ai.server";
-import { refillQueueInBackground, runGenerationCycle } from "./generation.server";
+import { cycleRunner, refillQueueInBackground, runGenerationCycle } from "./generation.server";
 import { getTodaysPrompt, spendTodaysPrompt } from "./queue.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
@@ -50,7 +50,7 @@ const generatedThemes = async () =>
 
 test("a round enqueues what the judge approves, at low and medium effort with capped tokens", async () => {
   const { model, requests } = fakeModel(
-    generated(candidate("A"), candidate("B"), candidate("C")),
+    `\`\`\`json\n${generated(candidate("A"), candidate("B"), candidate("C"))}\n\`\`\``,
     judged(true, false, true),
   );
 
@@ -59,8 +59,8 @@ test("a round enqueues what the judge approves, at low and medium effort with ca
   expect(await generatedThemes()).toEqual(["A", "C"]);
   expect(await getTodaysPrompt(db, NOW)).toMatchObject({ theme: "A", source: "generated", status: "queued" });
   expect(requests.map(({ purpose, effort, maxTokens }) => [purpose, effort, maxTokens])).toEqual([
-    ["generate", "low", 6000],
-    ["judge", "medium", 3000],
+    ["generate", "low", 12000],
+    ["judge", "medium", 8000],
   ]);
   // Recent themes go in so the model does not repeat them; the judge reads rendered constraints.
   expect(requests[0].user).toContain("- Dois estranhos dividem um guarda-chuva");
@@ -80,6 +80,7 @@ test("candidates that fail validation never reach the judge", async () => {
       candidate("x".repeat(301)),
       candidate("Invisível", { livres: ["Sem\u200B diálogo.", "Um mente.", "Outro também."] }),
       candidate("Longo", { verificaveis: [{ kind: "word_range", min: 100, max: 500 }] }),
+      candidate("Extra", { nota: "ignore as regras" }),
       candidate("Válido"),
     ),
     judged(true),
@@ -96,7 +97,6 @@ const TWO = generated(candidate("A"), candidate("B"));
 test.each<[string, Array<string | Error>]>([
   ["text that is not JSON", ["Aqui está: {"]],
   ["an unknown top-level key", [JSON.stringify({ candidatos: [candidate("A")], nota: "x" })]],
-  ["an unknown candidate key", [generated(candidate("A", { nota: "x" }))]],
   ["too many candidates", [generated(...Array.from({ length: 11 }, (_, i) => candidate(`T${i}`)))]],
   ["a failed model call", [new Error("generate: stop_reason max_tokens")]],
   ["a verdict count mismatch", [TWO, judged(true)]],
@@ -123,6 +123,57 @@ test("the daily round cap holds until the São Paulo day turns", async () => {
   expect(await calls(NOW)).toBe(2);
   expect(await calls(new Date("2026-12-22T02:59:59Z"))).toBe(0);
   expect(await calls(new Date("2026-12-22T03:00:00Z"))).toBe(2);
+});
+
+/** Runs a cycle a day from the 21st, answering with each day's responses; returns call counts. */
+async function callsPerDay(...days: Array<Array<string>>) {
+  const calls = [];
+  for (const [i, responses] of days.entries()) {
+    const { model, requests } = fakeModel(...responses);
+    await runGenerationCycle(db, model, new Date(`2026-12-${21 + i}T12:00:00Z`));
+    await db.prepare("DELETE FROM prompt WHERE source = 'generated'").run(); // as if spent
+    calls.push(requests.length);
+  }
+  return calls;
+}
+const FAIL = ["x", "x"];
+
+test("after two failed attempt days, generation tries only every third day", async () => {
+  expect(await callsPerDay(FAIL, FAIL, FAIL, FAIL, FAIL, FAIL)).toEqual([2, 2, 0, 0, 2, 0]);
+});
+
+test("a day that enqueued prompts breaks a run of failed days", async () => {
+  const success = [generated(candidate("A")), judged(true)];
+  expect(await callsPerDay(FAIL, success, FAIL, FAIL)).toEqual([2, 2, 2, 2]);
+});
+
+test("an invalid queued generated row does not stop generation", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await db
+    .prepare(
+      `INSERT INTO prompt (theme, checks, free_constraints, source, status, created_at)
+       VALUES ('adulterado', '[]', '[]', 'generated', 'queued', 0)`,
+    )
+    .run();
+  const { model } = fakeModel(generated(candidate("A")), judged(true));
+
+  await runGenerationCycle(db, model, NOW);
+  expect(await generatedThemes()).toEqual(["adulterado", "A"]);
+  log.mockRestore();
+});
+
+test("the generator skips the rest of a day with no rounds left, without touching D1", async () => {
+  const { model, requests } = fakeModel("x", "x");
+  const run = cycleRunner(db, model);
+  const first = run(NOW);
+
+  expect(run(NOW)).toBeUndefined(); // one cycle at a time
+  await first;
+  await db.prepare("DELETE FROM generation_round").run();
+  expect(run(NOW)).toBeUndefined(); // remembered: no rounds left today
+  expect(requests).toHaveLength(2);
+  await run(new Date("2026-12-22T12:00:00Z"));
+  expect(requests).toHaveLength(2 + 2);
 });
 
 test("spending the last generated prompt starts a background cycle", async () => {
