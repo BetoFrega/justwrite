@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import { prompt } from "~/db/schema";
@@ -51,10 +51,16 @@ function toPrompt(row: Row): Prompt | undefined {
 
 const firstValid = (rows: Row[]) => rows.map(toPrompt).find((p) => p !== undefined);
 
-const spentFor = (db: ReturnType<typeof drizzle>, day: string) =>
-  db.select().from(prompt).where(eq(prompt.spentDay, day));
+// One statement, so a concurrent spend can't land between reading today's row and the queue.
+// Today's spent prompt first; then queued ones, "generated" before "reserve", so the reserve
+// bank is used only when no generated prompt is queued.
+const todaysCandidates = (db: ReturnType<typeof drizzle>, day: string) =>
+  db
+    .select()
+    .from(prompt)
+    .where(or(eq(prompt.spentDay, day), eq(prompt.status, "queued")))
+    .orderBy(sql`${prompt.spentDay} IS NULL`, asc(prompt.source), asc(prompt.id));
 
-// "generated" sorts before "reserve": the reserve bank is used only when no generated prompt is queued.
 const queued = (db: ReturnType<typeof drizzle>) =>
   db
     .select()
@@ -90,11 +96,13 @@ export const nextQueued = async (d1: D1Database) => firstValid(await queued(driz
  */
 export async function getTodaysPrompt(d1: D1Database, now: Date): Promise<Prompt> {
   const db = drizzle(d1);
-  const todays = firstValid(await spentFor(db, saoPauloDay(now))) ?? (await nextQueued(d1));
+  const day = saoPauloDay(now);
+  const todays = firstValid(await todaysCandidates(db, day));
   if (todays) return todays;
   await recycleReserve(db, now);
-  // The recycled copy, or an identical one a concurrent call queued first.
-  return (await nextQueued(d1))!;
+  // The recycled copy, an identical one a concurrent call queued first, or what a concurrent
+  // first submission just spent it as.
+  return firstValid(await todaysCandidates(db, day))!;
 }
 
 /**
