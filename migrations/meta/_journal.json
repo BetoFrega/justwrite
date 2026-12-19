@@ -15,6 +15,20 @@
       "when": 1797697523597,
       "tag": "0001_account_unique_drop_rate_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797698224582,
+      "tag": "0002_prompt_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797698261675,
+      "tag": "0003_reserve_prompts",
+      "breakpoints": true
     }
   ]
 }
