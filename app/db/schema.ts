@@ -184,3 +184,36 @@ export const roast = sqliteTable(
     check("roast_result", sql`(${t.status} = 'done') = (${t.result} IS NOT NULL)`),
   ],
 );
+
+// The credit ledger: append-only, a user's balance is the sum of their entries. A bonus carries
+// the GitHub account id (unique: once per GitHub account, even after delete and re-signup) and
+// the São Paulo month it counts against; a roast debit and its refund carry the paid roast id
+// (unique per reason: one debit and at most one refund per roast). No cascade from user or roast:
+// deleting a user, or a text with paid roasts, fails until that feature decides what happens to the ledger.
+export const creditEntry = sqliteTable(
+  "credit_entry",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id),
+    delta: integer("delta").notNull(),
+    reason: text("reason", { enum: ["bonus", "roast", "refund"] }).notNull(),
+    githubAccountId: text("github_account_id").unique(),
+    bonusMonth: text("bonus_month"),
+    roastId: integer("roast_id").references(() => roast.id),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("credit_entry_user_idx").on(t.userId),
+    index("credit_entry_bonus_month_idx").on(t.bonusMonth),
+    uniqueIndex("credit_entry_roast_reason_unique").on(t.roastId, t.reason),
+    check(
+      "credit_entry_shape",
+      sql`(${t.reason} = 'bonus' AND ${t.delta} > 0 AND ${t.githubAccountId} IS NOT NULL
+            AND ${t.bonusMonth} IS NOT NULL AND ${t.roastId} IS NULL)
+        OR (${t.reason} IN ('roast', 'refund') AND ${t.delta} = (CASE ${t.reason} WHEN 'roast' THEN -1 ELSE 1 END)
+            AND ${t.roastId} IS NOT NULL AND ${t.githubAccountId} IS NULL AND ${t.bonusMonth} IS NULL)`,
+    ),
+  ],
+);

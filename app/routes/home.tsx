@@ -2,10 +2,11 @@ import { Link } from "react-router";
 
 import { getUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
+import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
-import { Editor, PromptDetails, stateLabel } from "~/texts/editor";
+import { credits, Editor, PromptDetails, stateLabel } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import type { Route } from "./+types/home";
@@ -27,7 +28,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const prompt = await getTodaysPrompt(env.DB, now);
   const text = await getText(env.DB, user.id, { promptId: prompt.id }, now);
   return {
-    user: { name: user.name },
+    user: { name: user.name, credits: await settleCredits(env.DB, user.id, now) },
     loginFailed,
     today: {
       prompt: { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt) },
@@ -71,7 +72,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
       )}
       {user ? (
         <p className="mt-4">
-          {user.name} <Link to="/textos">Meus textos</Link>{" "}
+          {user.name} · {credits(user.credits)} <Link to="/textos">Meus textos</Link>{" "}
           <button type="button" onClick={signOut}>
             Sair
           </button>
