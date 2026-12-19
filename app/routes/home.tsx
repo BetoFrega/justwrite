@@ -1,5 +1,13 @@
+import { Link } from "react-router";
+
 import { getUser } from "~/auth/auth.server";
-import { envContext } from "~/context";
+import { envContext, executionContext } from "~/context";
+import { constraintTexts } from "~/domain/prompt";
+import { refillQueueInBackground } from "~/prompts/generation.server";
+import { getTodaysPrompt } from "~/prompts/queue.server";
+import { Editor, PromptDetails, stateLabel } from "~/texts/editor";
+import { editorAction } from "~/texts/editor.server";
+import { getText } from "~/texts/texts.server";
 import type { Route } from "./+types/home";
 
 export function meta({}: Route.MetaArgs) {
@@ -10,10 +18,25 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
-  const user = await getUser(request, context.get(envContext));
+  const env = context.get(envContext);
+  refillQueueInBackground(env, context.get(executionContext));
+  const user = await getUser(request, env);
   const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
-  return { user: user && { name: user.name }, loginFailed };
+  if (!user) return { user: null, loginFailed, today: null };
+  const now = new Date();
+  const prompt = await getTodaysPrompt(env.DB, now);
+  const text = await getText(env.DB, user.id, { promptId: prompt.id }, now);
+  return {
+    user: { name: user.name },
+    loginFailed,
+    today: {
+      prompt: { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt) },
+      text: text && { id: text.id, title: text.title, body: text.body, state: text.state },
+    },
+  };
 }
+
+export const action = editorAction;
 
 async function postAuth(path: string, body: object) {
   const response = await fetch(`/api/auth/${path}`, {
@@ -35,8 +58,8 @@ async function signOut() {
   window.location.assign("/");
 }
 
-export default function Home({ loaderData }: Route.ComponentProps) {
-  const { user, loginFailed } = loaderData;
+export default function Home({ loaderData, actionData }: Route.ComponentProps) {
+  const { user, loginFailed, today } = loaderData;
   return (
     <main className="mx-auto max-w-xl p-8">
       <h1 className="text-3xl font-bold">justwrite</h1>
@@ -48,7 +71,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       )}
       {user ? (
         <p className="mt-4">
-          {user.name}{" "}
+          {user.name} <Link to="/textos">Meus textos</Link>{" "}
           <button type="button" onClick={signOut}>
             Sair
           </button>
@@ -58,6 +81,25 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           Entrar com GitHub
         </button>
       )}
+      {today && <TodaysPrompt {...today} outcome={actionData} />}
     </main>
+  );
+}
+
+type Today = NonNullable<Route.ComponentProps["loaderData"]["today"]>;
+
+function TodaysPrompt({ prompt, text, outcome }: Today & { outcome: Route.ComponentProps["actionData"] }) {
+  return (
+    <>
+      <PromptDetails {...prompt} />
+      {text && (
+        <p>
+          <Link to={`/textos/${text.id}`}>{stateLabel(text.state)}</Link>
+        </p>
+      )}
+      {text?.state.status !== "locked" && (
+        <Editor key={prompt.id} promptId={prompt.id} draft={text ?? { title: "", body: "" }} outcome={outcome} />
+      )}
+    </>
   );
 }
