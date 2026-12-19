@@ -1,21 +1,30 @@
 import { type ActionFunctionArgs, data } from "react-router";
 
 import { envContext, executionContext } from "~/context";
+import { settleCredits } from "~/credits/credits.server";
+import { countCodePoints } from "~/domain/text";
+import { OPUS } from "~/prompts/ai.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { GEMMA, gemmaOnWorkersAi, type RoastModel } from "./gemma";
-import { parseRoast, type Roast, roastRequest } from "./roast";
+import { opusRoast } from "./opus";
+import { parseRoast, type Roast, roastRequest, STALE_PENDING_MS } from "./roast";
 
 export const FREE_ROASTS_PER_TEXT = 3;
 /** Failed attempts give the slot back, so this caps what a text that always fails can spend. */
 export const FREE_ATTEMPTS_PER_TEXT = 6;
-/** A pending roast older than this lost its Worker mid-call: it counts as failed. */
-export const STALE_PENDING_MS = 2 * 60 * 1000;
+/** Paid attempts per text, refunded ones included: bounds what a stolen session can spend. */
+export const PAID_ROASTS_PER_TEXT = 5;
+/** Code points of the body a paid roast accepts: bounds the input tokens the owner pays for. */
+export const PAID_MAX_BODY = 6_000;
 
 export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: string };
 
 const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
 const NO_FREE_LEFT = "Não há mais roasts grátis para este texto.";
+const NO_CREDITS = "Você não tem créditos para o roast com Opus.";
+const NO_PAID_LEFT = "Este texto já teve todos os roasts com Opus possíveis.";
+const TOO_LONG_FOR_OPUS = `O roast com Opus aceita textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres.`;
 export const TRY_AGAIN = "Não deu para gerar o roast agora. Tente de novo.";
 
 const log = (event: string, data: object) => console.log(JSON.stringify({ event, ...data }));
@@ -60,14 +69,75 @@ async function reserveFreeRoast(
 }
 
 /**
+ * Atomic (a D1 batch is a transaction): inserts a pending paid roast only for the author's sent
+ * version, while the text is unlocked, under the paid cap and with a balance of at least 1, and
+ * debits 1 credit for it. Every paid roast gets its debit in the batch that creates it, so the
+ * newest paid roast without one can only be the row just inserted.
+ */
+async function reservePaidRoast(
+  d1: D1Database,
+  userId: string,
+  textId: number,
+  versionNumber: number,
+  now: Date,
+): Promise<number | undefined> {
+  const [reserved] = await d1.batch<{ id: number }>([
+    d1
+      .prepare(
+        `INSERT INTO roast (text_version_id, model, tier, status, created_at)
+         SELECT v.id, ?4, 'paid', 'pending', ?5
+         FROM text_version v JOIN text t ON t.id = v.text_id
+         WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
+           AND (SELECT count(*) FROM roast r JOIN text_version rv ON rv.id = r.text_version_id
+                WHERE rv.text_id = t.id AND r.tier = 'paid') < ?6
+           AND (SELECT coalesce(sum(delta), 0) FROM credit_entry WHERE user_id = ?1) >= 1
+         RETURNING id`,
+      )
+      .bind(userId, textId, versionNumber, OPUS, now.getTime(), PAID_ROASTS_PER_TEXT),
+    d1
+      .prepare(
+        `INSERT INTO credit_entry (user_id, delta, reason, roast_id, created_at)
+         SELECT ?1, -1, 'roast', r.id, ?2
+         FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
+         WHERE r.id = (SELECT max(id) FROM roast) AND r.tier = 'paid' AND t.user_id = ?1
+           AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'roast')`,
+      )
+      .bind(userId, now.getTime()),
+  ]);
+  return reserved.results[0]?.id;
+}
+
+const TIERS = {
+  free: {
+    modelOn: gemmaOnWorkersAi,
+    reserve: reserveFreeRoast,
+    refusal: async () => NO_FREE_LEFT,
+    afterFailure: async () => {},
+    maxBody: Infinity,
+  },
+  paid: {
+    modelOn: opusRoast,
+    reserve: reservePaidRoast,
+    refusal: async (d1: D1Database, userId: string, now: Date) =>
+      (await settleCredits(d1, userId, now)) < 1 ? NO_CREDITS : NO_PAID_LEFT,
+    // Refunds the credit: a failed or stale paid roast gets its refund entry.
+    afterFailure: (d1: D1Database, userId: string, at: Date) => settleCredits(d1, userId, at),
+    maxBody: PAID_MAX_BODY,
+  },
+};
+export type Tier = keyof typeof TIERS;
+
+/**
  * Settles a pending roast. A roast pending longer than STALE_PENDING_MS already counts as failed
- * and its slot may be taken again, so it is not settled: false when no row changed.
+ * (its slot may be taken again, a paid one may be refunded), and a refunded one stays failed, so
+ * neither is settled: false when no row changed.
  */
 async function finish(d1: D1Database, id: number, roast: Roast | null, at: number) {
   const { meta } = await d1
     .prepare(
       `UPDATE roast SET status = ?2, result = ?3
-       WHERE id = ?1 AND status = 'pending' AND created_at > ?4 - ?5`,
+       WHERE id = ?1 AND status = 'pending' AND created_at > ?4 - ?5
+         AND NOT EXISTS (SELECT 1 FROM credit_entry WHERE roast_id = ?1 AND reason = 'refund')`,
     )
     .bind(id, roast ? "done" : "failed", roast && JSON.stringify(roast), at, STALE_PENDING_MS)
     .run();
@@ -75,12 +145,14 @@ async function finish(d1: D1Database, id: number, roast: Roast | null, at: numbe
 }
 
 /**
- * Roasts one sent version of the author's text with the free model. Undefined when the text or
- * version is not theirs or does not exist. Logs carry ids and reasons, never the user's text.
+ * Roasts one sent version of the author's text in a tier: free (Gemma, per-text quota) or paid
+ * (Opus, 1 credit, refunded on failure). Undefined when the text or version is not theirs or does
+ * not exist. Logs carry ids and reasons, never the user's text.
  */
-export async function runFreeRoast(
+export async function runRoast(
   d1: D1Database,
   model: RoastModel,
+  tierName: Tier,
   userId: string,
   ref: { textId: number; versionNumber: number },
   now: Date,
@@ -88,13 +160,18 @@ export async function runFreeRoast(
   const text = await getText(d1, userId, { textId: ref.textId }, now);
   const version = text?.versions.find((v) => v.number === ref.versionNumber);
   if (!text || !version) return undefined;
-  const id = await reserveFreeRoast(d1, userId, text.id, version.number, now);
+  const tier = TIERS[tierName];
+  if (countCodePoints(version.body) > tier.maxBody) return { error: TOO_LONG_FOR_OPUS };
+  const id = await tier.reserve(d1, userId, text.id, version.number, now);
   // The insert is the guard; the state, read with the same `now`, only picks the message.
-  if (id === undefined) return { error: text.state.status === "open" ? NO_FREE_LEFT : LOCKED };
+  if (id === undefined) {
+    return { error: text.state.status === "open" ? await tier.refusal(d1, userId, now) : LOCKED };
+  }
 
   // The reservation used `now`; the finish adds the real time the call took.
   const started = Date.now();
   const finishedAt = () => now.getTime() + Date.now() - started;
+  const fail = async () => (await tier.afterFailure(d1, userId, new Date(finishedAt())), { error: TRY_AGAIN });
   let raw: string;
   try {
     raw = await model(roastRequest(text.prompt, version));
@@ -104,26 +181,26 @@ export async function runFreeRoast(
       roastId: id,
       error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
     });
-    return { error: TRY_AGAIN };
+    return fail();
   }
   const parsed = parseRoast(raw, version, text.prompt.freeConstraints.length);
   if (!parsed.ok) {
     await finish(d1, id, null, finishedAt());
     log("roast_rejected", { roastId: id, reason: parsed.reason });
-    return { error: TRY_AGAIN };
+    return fail();
   }
   if (!(await finish(d1, id, parsed.roast, finishedAt()))) {
     log("roast_stale", { roastId: id });
-    return { error: TRY_AGAIN };
+    return fail();
   }
   const { droppedQuotes, droppedSuggestions, strippedLinks } = parsed;
   log("roast_done", { roastId: id, droppedQuotes, droppedSuggestions, strippedLinks });
   return { roasted: { id, roast: parsed.roast } };
 }
 
-export type ShownRoast = { id: number; versionNumber: number; roast: Roast; createdAt: Date };
+export type ShownRoast = { id: number; versionNumber: number; tier: Tier; roast: Roast; createdAt: Date };
 
-/** The text's finished roasts, newest first, and how many free roasts it has left at `now`. */
+/** The text's finished roasts, newest first, and how many free and paid roasts it has left at `now`. */
 export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
   const { results } = await d1
     .prepare(
@@ -141,6 +218,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
       createdAt: number;
     }>();
   const free = results.filter((r) => r.tier === "free");
+  const paidLeft = Math.max(0, PAID_ROASTS_PER_TEXT - results.filter((r) => r.tier === "paid").length);
   const fresh = now.getTime() - STALE_PENDING_MS;
   const used = free.filter((r) => r.status === "done" || (r.status === "pending" && r.createdAt > fresh)).length;
   const freeLeft = Math.max(0, Math.min(FREE_ROASTS_PER_TEXT - used, FREE_ATTEMPTS_PER_TEXT - free.length));
@@ -149,18 +227,23 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
     .map((r) => ({
       id: r.id,
       versionNumber: r.versionNumber,
+      tier: r.tier as Tier,
       roast: JSON.parse(r.result!) as Roast,
       createdAt: new Date(r.createdAt),
     }));
-  return { roasts, freeLeft };
+  return { roasts, freeLeft, paidLeft };
 }
 
 const VERSION_NUMBER = /^[1-9]\d?$/;
 const TEXT_ID = /^[1-9]\d{0,9}$/;
 
+const INTENT_TIERS: Record<string, Tier> = { roast: "free", "roast-opus": "paid" };
+export const isRoastIntent = (intent: string) => Object.hasOwn(INTENT_TIERS, intent);
+
 /**
- * The "roast" intent on /textos/:id. The call runs under waitUntil, so a closed tab does not
- * leave the reserved roast pending. Undefined when the text or version is not the user's.
+ * The "roast" (free) and "roast-opus" (paid) intents on /textos/:id. The call runs under
+ * waitUntil, so a closed tab does not leave the reserved roast pending. Undefined when the text
+ * or version is not the user's.
  */
 export async function roastIntent(
   context: ActionFunctionArgs["context"],
@@ -173,7 +256,8 @@ export async function roastIntent(
   if (!textId || !TEXT_ID.test(textId)) return undefined;
   const env = context.get(envContext);
   const ref = { textId: Number(textId), versionNumber: Number(fields.version) };
-  const running = runFreeRoast(env.DB, gemmaOnWorkersAi(env.AI), userId, ref, new Date());
+  const tier = INTENT_TIERS[fields.intent];
+  const running = runRoast(env.DB, TIERS[tier].modelOn(env.AI), tier, userId, ref, new Date());
   context.get(executionContext).waitUntil(running);
   return running;
 }

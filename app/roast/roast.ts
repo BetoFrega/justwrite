@@ -27,6 +27,9 @@ const MAX_RAW_LENGTH = 16_000;
 // Roasts take about 500 output tokens; degenerate answers (seen live) run until the cap.
 const ROAST_MAX_TOKENS = 1_500;
 
+/** A pending roast older than this lost its Worker mid-call: it counts as failed. */
+export const STALE_PENDING_MS = 2 * 60 * 1000;
+
 /** Replaces chat-template and role markers in the text the model reads. */
 export const NEUTRALIZED = "[marca removida]";
 

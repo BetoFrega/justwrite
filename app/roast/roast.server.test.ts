@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { settleCredits } from "~/credits/credits.server";
 import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { gemmaOnWorkersAi, type RoastModel } from "./gemma";
-import { listRoasts, runFreeRoast, TRY_AGAIN } from "./roast.server";
+import { OPUS_ROAST_TIMEOUT_MS, opusRoast } from "./opus";
+import { roastSchema } from "./roast";
+import { listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -40,7 +43,11 @@ afterAll(() => proxy?.dispose());
 
 let textId: number;
 beforeEach(async () => {
-  await db.batch([db.prepare("DELETE FROM text"), db.prepare("DELETE FROM prompt")]);
+  await db.batch([
+    db.prepare("DELETE FROM credit_entry"),
+    db.prepare("DELETE FROM text"),
+    db.prepare("DELETE FROM prompt"),
+  ]);
   const prompt = await db
     .prepare(
       `INSERT INTO prompt (theme, checks, free_constraints, source, status, created_at)
@@ -63,7 +70,7 @@ const answering =
   async () =>
     raw;
 const roast = (model: RoastModel, now = at(1), userId = "ana", versionNumber = 1) =>
-  runFreeRoast(db, model, userId, { textId, versionNumber }, now);
+  runRoast(db, model, "free", userId, { textId, versionNumber }, now);
 
 test("three free roasts per text, even when requests race", async () => {
   let release!: () => void;
@@ -95,7 +102,7 @@ test("a rejected answer gives the slot back and logs why, never the text; six at
   const events = log.mock.calls.map(([line]) => JSON.parse(line));
   expect(events[0]).toEqual({ event: "roast_rejected", roastId: expect.any(Number), reason: "nivel" });
   expect(log.mock.calls.join("\n")).not.toContain("chave");
-  expect(await listRoasts(db, "ana", textId, at(1))).toEqual({ roasts: [], freeLeft: 0 });
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ roasts: [], freeLeft: 0 });
   log.mockRestore();
 });
 
@@ -114,8 +121,8 @@ test("a roast left pending by a dead Worker holds its slot for two minutes, then
   expect(await roast(answering(ANSWER), later(119_000))).toEqual({
     error: "Não há mais roasts grátis para este texto.",
   });
-  expect(await listRoasts(db, "ana", textId, later(119_000))).toEqual({ roasts: [], freeLeft: 0 });
-  expect(await listRoasts(db, "ana", textId, later(121_000))).toEqual({ roasts: [], freeLeft: 3 });
+  expect(await listRoasts(db, "ana", textId, later(119_000))).toMatchObject({ roasts: [], freeLeft: 0 });
+  expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ roasts: [], freeLeft: 3 });
   expect(await roast(answering(ANSWER), later(121_000))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
   // Three stale attempts and one done: the six-attempt cap now allows two more.
   expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ freeLeft: 2 });
@@ -130,7 +137,7 @@ test("a roast that finishes after its slot went stale is discarded, so done roas
   expect(await roast(slow)).toEqual({ error: TRY_AGAIN });
   vi.useRealTimers();
   expect(JSON.parse(log.mock.calls.at(-1)![0])).toEqual({ event: "roast_stale", roastId: expect.any(Number) });
-  expect(await listRoasts(db, "ana", textId, at(2))).toEqual({ roasts: [], freeLeft: 3 });
+  expect(await listRoasts(db, "ana", textId, at(2))).toMatchObject({ roasts: [], freeLeft: 3 });
   log.mockRestore();
 });
 
@@ -150,7 +157,7 @@ test("only the author's sent versions, and only before the text locks", async ()
     freeLeft: 2,
     roasts: [{ versionNumber: 1, roast: JSON.parse(ANSWER) }],
   });
-  expect(await listRoasts(db, "bia", textId, at(1))).toEqual({ roasts: [], freeLeft: 3 });
+  expect(await listRoasts(db, "bia", textId, at(1))).toMatchObject({ roasts: [], freeLeft: 3 });
   log.mockRestore();
 });
 
@@ -195,4 +202,167 @@ test("Gemma gets the messages, a schema, max_tokens and thinking off; a cut-off 
     finish_reason: "stop",
   });
   log.mockRestore();
+});
+
+const paid = (model: RoastModel, now = at(1), userId = "ana") =>
+  runRoast(db, model, "paid", userId, { textId, versionNumber: 1 }, now);
+/** Credits outside the signup rules: a bonus row under a made-up GitHub id. */
+const give = (userId: string, credits: number) =>
+  db
+    .prepare(
+      `INSERT INTO credit_entry (user_id, delta, reason, github_account_id, bonus_month, created_at)
+       VALUES (?1, ?2, 'bonus', ?1 || '-' || ?2, '2026-12', 0)`,
+    )
+    .bind(userId, credits)
+    .run();
+const ledger = async (userId: string) =>
+  (
+    await db
+      .prepare("SELECT reason, delta FROM credit_entry WHERE user_id = ?1 AND reason != 'bonus' ORDER BY id")
+      .bind(userId)
+      .all()
+  ).results;
+
+test("a double click spends one credit for one Opus roast; only the author's text", async () => {
+  await give("ana", 1);
+  await give("bia", 1);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const slow: RoastModel = async () => (await gate, ANSWER);
+  const racing = [paid(slow), paid(slow), paid(slow)];
+  setTimeout(release, 50);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const outcomes = await Promise.all(racing);
+  log.mockRestore();
+
+  expect(outcomes.filter((o) => o && "roasted" in o)).toHaveLength(1);
+  expect(outcomes.filter((o) => o && "error" in o)).toEqual(
+    Array(2).fill({ error: "Você não tem créditos para o roast com Opus." }),
+  );
+  expect(await ledger("ana")).toEqual([{ reason: "roast", delta: -1 }]);
+  expect(await settleCredits(db, "ana", at(1))).toBe(0);
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ paidLeft: 4, roasts: [{ tier: "paid" }] });
+  expect(await paid(slow, at(1), "bia")).toBeUndefined();
+  expect(await settleCredits(db, "bia", at(1))).toBe(1);
+});
+
+test("a failed or rejected Opus call refunds the credit; five paid attempts per text", async () => {
+  await give("ana", 10);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const down: RoastModel = async () => {
+    throw new Error("roast: stop_reason refusal");
+  };
+  const rejected = answering(ANSWER.replace('"nivel":"infantil"', '"nivel":"genio"'));
+  const outcomes = [];
+  for (const model of [down, rejected, rejected, rejected, rejected, rejected]) outcomes.push(await paid(model));
+
+  expect(outcomes).toEqual([
+    ...Array(5).fill({ error: TRY_AGAIN }),
+    { error: "Este texto já teve todos os roasts com Opus possíveis." },
+  ]);
+  expect(await ledger("ana")).toEqual(
+    Array.from({ length: 5 }, () => [{ reason: "roast", delta: -1 }, { reason: "refund", delta: 1 }]).flat(),
+  );
+  expect(await settleCredits(db, "ana", at(1))).toBe(10);
+  expect(log.mock.calls.join("\n")).not.toContain("chave");
+  log.mockRestore();
+});
+
+test("a paid roast pending past two minutes is refunded once, and its late answer is discarded", async () => {
+  await give("ana", 1);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const balances: number[] = [];
+  // Another request settles the ledger while this call still runs.
+  const slow: RoastModel = async () => {
+    balances.push(await settleCredits(db, "ana", new Date(at(1).getTime() + 119_000)));
+    balances.push(await settleCredits(db, "ana", new Date(at(1).getTime() + 121_000)));
+    return ANSWER;
+  };
+
+  expect(await paid(slow)).toEqual({ error: TRY_AGAIN });
+  expect(balances).toEqual([0, 1]);
+  expect(await settleCredits(db, "ana", at(2))).toBe(1);
+  expect(await ledger("ana")).toEqual([
+    { reason: "roast", delta: -1 },
+    { reason: "refund", delta: 1 },
+  ]);
+  expect(await listRoasts(db, "ana", textId, at(2))).toMatchObject({ roasts: [] });
+  log.mockRestore();
+});
+
+test("Opus gets the roast prompt with a schema it accepts, low effort and a 4,000-token bound", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const calls: unknown[][] = [];
+  const ai = {
+    run: async (...args: unknown[]) => (
+      calls.push(args),
+      { content: [{ type: "text", text: ANSWER }], stop_reason: "end_turn", usage: {} }
+    ),
+  } as unknown as Ai;
+  const schema = roastSchema(1);
+
+  expect(await opusRoast(ai)({ system: "S", user: "U", schema, maxTokens: 1500 })).toBe(ANSWER);
+  const [model, body, options] = calls[0] as [string, { max_tokens: number; output_config: object }, object];
+  expect([model, body.max_tokens]).toEqual(["anthropic/claude-opus-5.5", 4000]);
+  // The writer's text stays out of the gateway's logs.
+  expect(options).toEqual({ gateway: { id: "default", collectLog: false }, signal: expect.any(AbortSignal) });
+  const sent = JSON.stringify(body.output_config);
+  expect(body.output_config).toMatchObject({ effort: "low", format: { type: "json_schema" } });
+  expect(sent).toContain('"enum":["infantil","intermediario","avancado","profissional"]');
+  expect(sent).not.toMatch(/minLength|maxLength|minItems|maxItems/);
+  expect(JSON.stringify(schema)).toMatch(/maxLength/);
+  log.mockRestore();
+});
+
+test("an Opus call still open after 60 seconds is aborted and fails", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let signal!: AbortSignal;
+  const hanging = {
+    run: (_model: string, _body: object, options: { signal: AbortSignal }) => (
+      (signal = options.signal), new Promise(() => {})
+    ),
+  } as unknown as Ai;
+  const call = opusRoast(hanging)({ system: "S", user: "U", schema: roastSchema(1), maxTokens: 1500 });
+  const failed = expect(call).rejects.toThrow("roast: timed out");
+
+  await vi.advanceTimersByTimeAsync(OPUS_ROAST_TIMEOUT_MS - 1);
+  expect(signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await failed;
+  expect(signal.aborted).toBe(true);
+  vi.useRealTimers();
+});
+
+test("Opus takes texts up to 6,000 code points, refused above before any debit", async () => {
+  await give("ana", 2);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const model = vi.fn(answering(ANSWER));
+  const { promptId } = (await db
+    .prepare("SELECT prompt_id AS promptId FROM text WHERE id = ?1")
+    .bind(textId)
+    .first<{ promptId: number }>())!;
+  // Emoji are two UTF-16 units each: the cap counts code points.
+  for (const body of ["😀".repeat(6_000), "😀".repeat(6_001)]) {
+    await sendVersion(db, "ana", promptId, { title: "Bolso", body }, at(1));
+  }
+  const opus = (versionNumber: number) => runRoast(db, model, "paid", "ana", { textId, versionNumber }, at(1));
+
+  expect(await opus(3)).toEqual({ error: "O roast com Opus aceita textos de até 6.000 caracteres." });
+  expect(model).not.toHaveBeenCalled();
+  expect(await settleCredits(db, "ana", at(1))).toBe(2);
+  expect(await opus(2)).toMatchObject({ roasted: { roast: { nivel: "infantil" } } });
+  expect(await settleCredits(db, "ana", at(1))).toBe(1);
+  log.mockRestore();
+});
+
+test("a failed paid roast with no debit is not refunded", async () => {
+  await db
+    .prepare(
+      `INSERT INTO roast (text_version_id, model, tier, status, created_at)
+       SELECT id, 'm', 'paid', 'failed', 0 FROM text_version WHERE text_id = ?1`,
+    )
+    .bind(textId)
+    .run();
+
+  expect(await settleCredits(db, "ana", at(1))).toBe(0);
 });
