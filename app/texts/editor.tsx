@@ -13,6 +13,17 @@ const dateTime = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 export const formatDate = (date: Date) => dateTime.format(date);
+const weekday = new Intl.DateTimeFormat("pt-BR", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "America/Sao_Paulo",
+});
+/** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
+export function formatDay(date: Date): string {
+  const part = (type: string) => weekday.formatToParts(date).find((p) => p.type === type)!.value.replace(".", "");
+  return `${part("weekday")}, ${part("day")} ${part("month")}`;
+}
 export const credits = (n: number) => (n === 1 ? "1 crédito" : `${n} créditos`);
 
 export function stateLabel(state: TextState): string {

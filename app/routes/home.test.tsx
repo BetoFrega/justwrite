@@ -13,20 +13,30 @@ function render(loaderData: LoaderData, actionData?: ActionData) {
   const hydrationData = { loaderData: { home: loaderData }, actionData: actionData && { home: actionData } };
   return renderToStaticMarkup(<Stub hydrationData={hydrationData} />);
 }
-const signedOut = (loginFailed = false) => render({ user: null, loginFailed, today: null });
+const PROMPT = {
+  id: 7,
+  theme: "Um guarda-chuva esquecido.",
+  constraints: ["Entre 100 e 200 palavras."],
+  day: new Date("2026-12-19T15:00:00Z"),
+};
+const signedOut = (loginFailed = false) =>
+  render({ user: null, loginFailed, today: { prompt: PROMPT, text: null } });
 
 const TODAY = {
-  prompt: { id: 7, theme: "Um guarda-chuva esquecido.", constraints: ["Entre 100 e 200 palavras."] },
+  prompt: PROMPT,
   text: { id: 3, title: "Chuva", body: "Rascunho salvo.", state: { status: "draft" as const } },
 };
 const signedIn = (actionData?: ActionData) =>
   render({ user: { name: "Ana <b>", credits: 3 }, loginFailed: false, today: TODAY }, actionData);
 
-test("signed out, home shows the app name and the GitHub sign-in button", () => {
+test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
 
-  expect(html).toMatch(/<h1[^>]*>justwrite<\/h1>/);
-  expect(html).toContain("Treino diário de escrita criativa.");
+  expect(html).toContain('aria-label="justwrite"');
+  expect(html).toContain("<h1>Treino diário de escrita criativa.</h1>");
+  expect(html).toContain('<p class="tema">Um guarda-chuva esquecido.</p>');
+  expect(html).toContain("<b>sáb, 19 dez</b>");
+  expect(html).toContain('Restrições de hoje</h2><ol class="regras papel"><li>Entre 100 e 200 palavras.</li></ol>');
   expect(html).toContain("Entrar com GitHub");
   expect(html).not.toContain("Sair");
   expect(html).not.toContain("Não deu para entrar");
@@ -39,10 +49,10 @@ test("after a failed sign-in, home shows a message to try again", () => {
 test("signed in, home shows today's prompt and the editor with the saved draft", () => {
   const html = signedIn();
 
-  expect(html).toContain("Ana &lt;b&gt; · 3 créditos");
+  expect(html).toContain('<span class="nome">Ana &lt;b&gt;</span><span>3 créditos</span>');
   expect(html).toContain("Sair");
   expect(html).not.toContain("Entrar com GitHub");
-  expect(html).toContain('<a href="/textos" data-discover="true">Meus textos</a>');
+  expect(html).toContain('href="/textos" data-discover="true">meus textos</a>');
   expect(html).toContain("<h2>Um guarda-chuva esquecido.</h2><ul><li>Entre 100 e 200 palavras.</li></ul>");
   expect(html).toContain('href="/textos/3" data-discover="true">Rascunho, ainda não enviado</a>');
   expect(html).toContain('<input type="hidden" name="promptId" value="7"/>');
