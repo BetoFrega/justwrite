@@ -175,7 +175,8 @@ export const roast = sqliteTable(
       .references(() => textVersion.id, { onDelete: "cascade" }),
     model: text("model").notNull(),
     tier: text("tier", { enum: ["free", "paid"] }).notNull(),
-    status: text("status", { enum: ["pending", "done", "failed"] }).notNull(),
+    // failed: a paid one is refunded; refused: the text caused it (see TEXT_FAULTS), never refunded.
+    status: text("status", { enum: ["pending", "done", "failed", "refused"] }).notNull(),
     result: text("result", { mode: "json" }).$type<Roast>(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },

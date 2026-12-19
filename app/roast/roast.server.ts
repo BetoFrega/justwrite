@@ -3,18 +3,21 @@ import { type ActionFunctionArgs, data } from "react-router";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { countCodePoints } from "~/domain/text";
-import { OPUS } from "~/prompts/ai.server";
+import { ModelRefusal, OPUS } from "~/prompts/ai.server";
+import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { GEMMA, gemmaOnWorkersAi, type RoastModel } from "./gemma";
 import { opusRoast } from "./opus";
-import { parseRoast, type Roast, roastRequest, STALE_PENDING_MS } from "./roast";
+import { parseRoast, type Roast, roastRequest, STALE_PENDING_MS, TEXT_FAULTS } from "./roast";
 
 export const FREE_ROASTS_PER_TEXT = 3;
 /** Failed attempts give the slot back, so this caps what a text that always fails can spend. */
 export const FREE_ATTEMPTS_PER_TEXT = 6;
 /** Paid attempts per text, refunded ones included: bounds what a stolen session can spend. */
 export const PAID_ROASTS_PER_TEXT = 5;
+/** Paid roasts per São Paulo day, across all users: a kill switch on what the owner pays. */
+export const PAID_ROASTS_PER_DAY = 100;
 /** Code points of the body a paid roast accepts: bounds the input tokens the owner pays for. */
 export const PAID_MAX_BODY = 6_000;
 
@@ -24,6 +27,8 @@ const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
 const NO_FREE_LEFT = "Não há mais roasts grátis para este texto.";
 const NO_CREDITS = "Você não tem créditos para o roast com Opus.";
 const NO_PAID_LEFT = "Este texto já teve todos os roasts com Opus possíveis.";
+const NO_PAID_TODAY = "O roast com Opus chegou ao limite de hoje. Tente de novo amanhã.";
+const OPUS_REFUSED = "O Opus recusou este texto, e o crédito foi gasto.";
 const TOO_LONG_FOR_OPUS = `O roast com Opus aceita textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres.`;
 export const TRY_AGAIN = "Não deu para gerar o roast agora. Tente de novo.";
 
@@ -68,9 +73,14 @@ async function reserveFreeRoast(
   return row?.id;
 }
 
+const paidRoastsToday = (d1: D1Database, now: Date) =>
+  d1
+    .prepare(`SELECT count(*) AS n FROM roast WHERE tier = 'paid' AND created_at >= ?1`)
+    .bind(saoPauloMidnight(saoPauloDay(now)));
+
 /**
  * Atomic (a D1 batch is a transaction): inserts a pending paid roast only for the author's sent
- * version, while the text is unlocked, under the paid cap and with a balance of at least 1, and
+ * version, while the text is unlocked, under the per-text and daily caps, with a balance of 1, and
  * debits 1 credit for it. Every paid roast gets its debit in the batch that creates it, so the
  * newest paid roast without one can only be the row just inserted.
  */
@@ -91,9 +101,19 @@ async function reservePaidRoast(
            AND (SELECT count(*) FROM roast r JOIN text_version rv ON rv.id = r.text_version_id
                 WHERE rv.text_id = t.id AND r.tier = 'paid') < ?6
            AND (SELECT coalesce(sum(delta), 0) FROM credit_entry WHERE user_id = ?1) >= 1
+           AND (SELECT count(*) FROM roast WHERE tier = 'paid' AND created_at >= ?7) < ?8
          RETURNING id`,
       )
-      .bind(userId, textId, versionNumber, OPUS, now.getTime(), PAID_ROASTS_PER_TEXT),
+      .bind(
+        userId,
+        textId,
+        versionNumber,
+        OPUS,
+        now.getTime(),
+        PAID_ROASTS_PER_TEXT,
+        saoPauloMidnight(saoPauloDay(now)),
+        PAID_ROASTS_PER_DAY,
+      ),
     d1
       .prepare(
         `INSERT INTO credit_entry (user_id, delta, reason, roast_id, created_at)
@@ -113,15 +133,23 @@ const TIERS = {
     reserve: reserveFreeRoast,
     refusal: async () => NO_FREE_LEFT,
     afterFailure: async () => {},
+    textFault: TRY_AGAIN,
+    clamp: false,
     maxBody: Infinity,
   },
   paid: {
     modelOn: opusRoast,
     reserve: reservePaidRoast,
-    refusal: async (d1: D1Database, userId: string, now: Date) =>
-      (await settleCredits(d1, userId, now)) < 1 ? NO_CREDITS : NO_PAID_LEFT,
-    // Refunds the credit: a failed or stale paid roast gets its refund entry.
+    refusal: async (d1: D1Database, userId: string, now: Date) => {
+      if ((await settleCredits(d1, userId, now)) < 1) return NO_CREDITS;
+      const today = await paidRoastsToday(d1, now).first<{ n: number }>();
+      return today!.n >= PAID_ROASTS_PER_DAY ? NO_PAID_TODAY : NO_PAID_LEFT;
+    },
+    // Refunds the credit: a failed or stale paid roast gets its refund entry (refused ones do not).
     afterFailure: (d1: D1Database, userId: string, at: Date) => settleCredits(d1, userId, at),
+    textFault: OPUS_REFUSED,
+    // Opus's schema cannot carry the limits: an answer over one is cut to it, not paid for in vain.
+    clamp: true,
     maxBody: PAID_MAX_BODY,
   },
 };
@@ -132,21 +160,22 @@ export type Tier = keyof typeof TIERS;
  * (its slot may be taken again, a paid one may be refunded), and a refunded one stays failed, so
  * neither is settled: false when no row changed.
  */
-async function finish(d1: D1Database, id: number, roast: Roast | null, at: number) {
+async function finish(d1: D1Database, id: number, outcome: Roast | "failed" | "refused", at: number) {
+  const roast = typeof outcome === "string" ? null : outcome;
   const { meta } = await d1
     .prepare(
       `UPDATE roast SET status = ?2, result = ?3
        WHERE id = ?1 AND status = 'pending' AND created_at > ?4 - ?5
          AND NOT EXISTS (SELECT 1 FROM credit_entry WHERE roast_id = ?1 AND reason = 'refund')`,
     )
-    .bind(id, roast ? "done" : "failed", roast && JSON.stringify(roast), at, STALE_PENDING_MS)
+    .bind(id, roast ? "done" : outcome, roast && JSON.stringify(roast), at, STALE_PENDING_MS)
     .run();
   return meta.changes === 1;
 }
 
 /**
  * Roasts one sent version of the author's text in a tier: free (Gemma, per-text quota) or paid
- * (Opus, 1 credit, refunded on failure). Undefined when the text or version is not theirs or does
+ * (Opus, 1 credit, refunded on a failure the text did not cause). Undefined when the text or version is not theirs or does
  * not exist. Logs carry ids and reasons, never the user's text.
  */
 export async function runRoast(
@@ -171,30 +200,36 @@ export async function runRoast(
   // The reservation used `now`; the finish adds the real time the call took.
   const started = Date.now();
   const finishedAt = () => now.getTime() + Date.now() - started;
-  const fail = async () => (await tier.afterFailure(d1, userId, new Date(finishedAt())), { error: TRY_AGAIN });
+  // The text's fault (the model refused it, or it steered the verdicts) spends a paid credit.
+  const fail = async (status: "failed" | "refused") => {
+    if (status === "failed") await tier.afterFailure(d1, userId, new Date(finishedAt()));
+    return { error: status === "refused" ? tier.textFault : TRY_AGAIN };
+  };
   let raw: string;
   try {
     raw = await model(roastRequest(text.prompt, version));
   } catch (error) {
-    await finish(d1, id, null, finishedAt());
+    const status = error instanceof ModelRefusal ? "refused" : "failed";
+    await finish(d1, id, status, finishedAt());
     log("roast_failed", {
       roastId: id,
       error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
     });
-    return fail();
+    return fail(status);
   }
-  const parsed = parseRoast(raw, version, text.prompt.freeConstraints.length);
+  const parsed = parseRoast(raw, version, text.prompt.freeConstraints.length, { clamp: tier.clamp });
   if (!parsed.ok) {
-    await finish(d1, id, null, finishedAt());
+    const status = TEXT_FAULTS.has(parsed.reason) ? "refused" : "failed";
+    await finish(d1, id, status, finishedAt());
     log("roast_rejected", { roastId: id, reason: parsed.reason });
-    return fail();
+    return fail(status);
   }
   if (!(await finish(d1, id, parsed.roast, finishedAt()))) {
     log("roast_stale", { roastId: id });
-    return fail();
+    return fail("failed");
   }
-  const { droppedQuotes, droppedSuggestions, strippedLinks } = parsed;
-  log("roast_done", { roastId: id, droppedQuotes, droppedSuggestions, strippedLinks });
+  const { droppedQuotes, droppedSuggestions, strippedLinks, clamped } = parsed;
+  log("roast_done", { roastId: id, droppedQuotes, droppedSuggestions, strippedLinks, clamped });
   return { roasted: { id, roast: parsed.roast } };
 }
 

@@ -15,6 +15,9 @@ export type TextModel = (request: {
 export const OPUS = "anthropic/claude-opus-5.5";
 const GATEWAY_ID = "default";
 
+/** The model declined the request (stop_reason "refusal"): the input caused it, not the service. */
+export class ModelRefusal extends Error {}
+
 const field = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
@@ -37,7 +40,8 @@ export function opusThroughGateway(ai: Ai): TextModel {
     const stopReason = field(response, "stop_reason");
     const tokens = { input_tokens: field(usage, "input_tokens"), output_tokens: field(usage, "output_tokens") };
     console.log(JSON.stringify({ event: "llm_usage", purpose, model: OPUS, ...tokens, stop_reason: stopReason }));
-    // max_tokens or refusal: a cut-off answer is not worth parsing.
+    if (stopReason === "refusal") throw new ModelRefusal(`${purpose}: stop_reason refusal`);
+    // max_tokens: a cut-off answer is not worth parsing.
     if (stopReason !== "end_turn") throw new Error(`${purpose}: stop_reason ${String(stopReason)}`);
     const content = field(response, "content");
     const text = (Array.isArray(content) ? content : [])
