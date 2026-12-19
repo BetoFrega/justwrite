@@ -131,6 +131,12 @@ export async function spendTodaysPrompt(
     : { mismatch: todays };
 }
 
+/** Any prompt by id, queued or spent; undefined when missing or invalid. */
+export async function getPrompt(d1: D1Database, id: number): Promise<Prompt | undefined> {
+  const row = await drizzle(d1).select().from(prompt).where(eq(prompt.id, id)).get();
+  return row && toPrompt(row);
+}
+
 /** Prompts still accepting new texts, newest first. */
 export async function listOpenPrompts(d1: D1Database, now: Date): Promise<SpentPrompt[]> {
   const rows = await drizzle(d1)
