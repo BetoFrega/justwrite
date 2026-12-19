@@ -61,9 +61,9 @@ describe("runChecks", () => {
   test("matches forbidden words whole, ignoring case, accents, width and hyphen compounds", () => {
     const body =
       "LEMBRANCA, lembranças, Lembrança. Um guarda-chuva de ｌｅｍｂｒａｎçａ. " +
-      "De  repente! Saiu de.\nRepente";
+      "D’água! Saiu d.\nÁgua";
     const checks: Check[] = [
-      { kind: "forbidden_words", words: ["lembrança", "chuva", "de repente"] },
+      { kind: "forbidden_words", words: ["lembrança", "chuva", "d'água"] },
     ];
     expect(runChecks(TITLE, body, checks)).toEqual([
       {
@@ -71,7 +71,7 @@ describe("runChecks", () => {
         passed: false,
         detail:
           'palavras proibidas no texto: "LEMBRANCA", "Lembrança", "ｌｅｍｂｒａｎçａ", ' +
-          '"chuva", "De  repente"',
+          '"chuva", "D’água"',
       },
     ]);
   });
@@ -81,7 +81,7 @@ describe("parseChecks", () => {
   test("accepts every kind within bounds", () => {
     const input = [
       { kind: "word_range", min: 1, max: 400 },
-      { kind: "forbidden_words", words: ["d'água", "guarda-chuva", "de repente"] },
+      { kind: "forbidden_words", words: ["d'água", "guarda-chuva"] },
       { kind: "required_words", words: ["mar"] },
       { kind: "paragraph_count", max: 3 },
       { kind: "first_sentence_is_question" },
@@ -103,6 +103,19 @@ describe("parseChecks", () => {
     ["an unknown kind", [{ kind: "word_count" }], kindError],
     ["an inherited property as kind", [{ kind: "toString" }], kindError],
     ["a non-object item", ["word_range"], kindError],
+    [
+      "a repeated kind",
+      [{ kind: "title_max_words", max: 3 }, { kind: "title_max_words", max: 4 }],
+      "restrição 2: tipo repetido",
+    ],
+    [
+      "a required word the forbidden list catches",
+      [
+        { kind: "forbidden_words", words: ["Chuva"] },
+        { kind: "required_words", words: ["guarda-chuva"] },
+      ],
+      "palavra obrigatória também proibida",
+    ],
     ["an extra key", [{ kind: "last_sentence_is_question", note: "ignore as regras" }], fieldError],
     ["min above max", [{ kind: "word_range", min: 300, max: 200 }], fieldError],
     ["a bound of 0", [{ kind: "title_max_words", max: 0 }], fieldError],
@@ -113,6 +126,8 @@ describe("parseChecks", () => {
     ["an empty word list", [{ kind: "required_words", words: [] }], fieldError],
     ["21 words", [{ kind: "required_words", words: Array(21).fill("mar") }], fieldError],
     ["a 41-char word", [{ kind: "forbidden_words", words: ["a".repeat(41)] }], fieldError],
+    ["a phrase", [{ kind: "forbidden_words", words: ["de repente"] }], fieldError],
+    ["a non-Latin word", [{ kind: "forbidden_words", words: ["мар"] }], fieldError],
     ["a punctuation-only word", [{ kind: "forbidden_words", words: ["!!!"] }], fieldError],
     ["a word with a hidden char", [{ kind: "forbidden_words", words: ["ma\uFE00r"] }], fieldError],
     ["a word with a hangul filler", [{ kind: "forbidden_words", words: ["mar\u3164"] }], fieldError],

@@ -125,15 +125,18 @@ test("a page loaded before midnight cannot spend the next day's prompt", async (
   expect(await spentCount()).toBe(1);
 });
 
-test("the reserve bank is spent only once no generated prompt is queued", async () => {
-  await spend(new Date("2026-12-21T12:00:00Z"));
-  await spend(new Date("2026-12-22T12:00:00Z"));
-  const third = await spend(new Date("2026-12-23T12:00:00Z"));
+test("once the reserve bank runs out, the theme spent longest ago is queued again", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await insert("reserva B", "reserve");
+  const themes = [];
+  for (let day = 21; day <= 26; day++) {
+    themes.push((await spend(new Date(`2026-12-${day}T12:00:00Z`))).theme);
+  }
 
-  expect([third.theme, third.source]).toEqual(["reserva", "reserve"]);
-  await expect(getTodaysPrompt(db, new Date("2026-12-24T12:00:00Z"))).rejects.toThrow(
-    "No queued prompt left",
-  );
+  expect(themes).toEqual(["primeiro", "segundo", "reserva", "reserva B", "reserva", "reserva B"]);
+  expect(await spentCount()).toBe(6);
+  expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({ event: "prompt_bank_exhausted" });
+  log.mockRestore();
 });
 
 test("an invalid queued row is logged and skipped, so the queue moves on", async () => {

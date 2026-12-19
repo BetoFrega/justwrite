@@ -1,5 +1,5 @@
-import { type Check, describeCheck, parseChecks } from "./checks";
-import { findForbiddenChars, normalizeText, sentences } from "./text";
+import { type Check, describeCheck, LATIN_LETTERS, parseChecks } from "./checks";
+import { sentences } from "./text";
 
 /** A daily challenge: a theme plus 5 to 10 constraints, some checked by code, some by the roast. */
 export type PromptContent = { theme: string; checks: Check[]; freeConstraints: string[] };
@@ -8,15 +8,17 @@ const MAX_THEME_LENGTH = 300;
 const MAX_FREE_CONSTRAINT_LENGTH = 200;
 const MIN_CONSTRAINTS = 5;
 const MAX_CONSTRAINTS = 10;
+const MAX_JSON_LENGTH = 1500;
 
+// The roast model reads these next to user text: no markup, code, links or hidden characters.
+const LINE = new RegExp(`^[${LATIN_LETTERS}0-9 .,;:!?()"'“”‘’—–…-]+$`);
+const LOOKS_LIKE_A_DOMAIN = /\.[A-Za-z0-9]/;
 const isLine = (v: unknown, maxLength: number): v is string =>
   typeof v === "string" &&
   v.length <= maxLength &&
   v.trim() === v &&
-  v !== "" &&
-  !v.includes("\n") &&
-  v === normalizeText(v) &&
-  findForbiddenChars(v).length === 0;
+  LINE.test(v) &&
+  !LOOKS_LIKE_A_DOMAIN.test(v);
 
 type Parsed = { ok: true; content: PromptContent } | { ok: false; error: string };
 
@@ -45,7 +47,11 @@ export function parsePromptContent(input: {
   if (total < MIN_CONSTRAINTS || total > MAX_CONSTRAINTS) {
     return { ok: false, error: `esperava de ${MIN_CONSTRAINTS} a ${MAX_CONSTRAINTS} restrições` };
   }
-  return { ok: true, content: { theme, checks: checks.checks, freeConstraints } };
+  const content = { theme, checks: checks.checks, freeConstraints };
+  if (JSON.stringify(content).length > MAX_JSON_LENGTH) {
+    return { ok: false, error: "prompt longo demais" };
+  }
+  return { ok: true, content };
 }
 
 /** Every constraint as the text users read: checked ones first, in a stable order. */
