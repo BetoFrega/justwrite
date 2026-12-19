@@ -1,0 +1,95 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { drizzle } from "drizzle-orm/d1";
+import { redirect } from "react-router";
+
+import * as schema from "~/db/schema";
+import { githubProfileToUser } from "./github-profile";
+
+/** Where a failed GitHub sign-in lands; home shows a message for it. */
+export const LOGIN_ERROR_URL = "/?erro=login";
+
+// We never call GitHub on the user's behalf, so provider tokens are not stored.
+const withoutTokens = <T extends object>(account: T) => ({
+  data: { ...account, accessToken: null, refreshToken: null, idToken: null },
+});
+
+export function createAuth(env: Env) {
+  if ((env.BETTER_AUTH_SECRET ?? "").length < 32) {
+    throw new Error("BETTER_AUTH_SECRET must have at least 32 characters.");
+  }
+  const origin = new URL(env.BETTER_AUTH_URL).origin;
+  return betterAuth({
+    baseURL: origin,
+    basePath: "/api/auth",
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [origin],
+    database: drizzleAdapter(drizzle(env.DB, { schema }), { provider: "sqlite", schema }),
+    emailAndPassword: { enabled: false },
+    socialProviders: {
+      github: {
+        clientId: env.GITHUB_CLIENT_ID,
+        clientSecret: env.GITHUB_CLIENT_SECRET,
+        disableDefaultScope: true,
+        scope: ["read:user"],
+        mapProfileToUser: (profile) => githubProfileToUser(profile as unknown as Record<string, unknown>),
+      },
+    },
+    user: {
+      // Set from the GitHub profile on sign-up. They stay input fields because Better
+      // Auth drops `input: false` fields from mapProfileToUser; clients cannot set
+      // them only because routes/api.auth.ts does not expose /update-user.
+      additionalFields: {
+        githubLogin: { type: "string", required: true },
+        githubCreatedAt: { type: "date", required: false },
+      },
+    },
+    account: {
+      // OAuth state lives in an encrypted cookie: starting a sign-in writes nothing to D1.
+      storeStateStrategy: "cookie",
+      // Lets a sign-in adopt a user row a partial sign-up left without its account.
+      // Safe only because the email is synthetic and keyed by the GitHub id.
+      accountLinking: { trustedProviders: ["github"], requireLocalEmailVerified: false },
+    },
+    databaseHooks: {
+      account: {
+        create: { before: async (account) => withoutTokens(account) },
+        update: { before: async (account) => withoutTokens(account) },
+      },
+      // IP address and user agent are personal data we never use, so we do not keep them.
+      session: { create: { before: async (s) => ({ data: { ...s, ipAddress: null, userAgent: null } }) } },
+    },
+    // Rate limiting is the AUTH_RATE_LIMITER binding in routes/api.auth.ts: no D1 writes.
+    rateLimit: { enabled: false },
+    onAPIError: { errorURL: LOGIN_ERROR_URL },
+    advanced: {
+      // Better Auth skips origin checks when it detects a test environment; never skip.
+      disableOriginCheck: false,
+      // __Host- cookies (Secure, Path=/, no Domain) cannot be planted by a sibling
+      // *.frega.dev site. useSecureCookies would add a second, __Secure- prefix.
+      useSecureCookies: false,
+      cookiePrefix: "__Host-better-auth",
+      defaultCookieAttributes: { secure: true },
+    },
+    telemetry: { enabled: false },
+  });
+}
+
+// githubLogin is display-only: GitHub logins can be renamed and reused, so never
+// authorize with it. Per-GitHub-account rules (such as the signup bonus) must key on
+// the account row's account_id, the stable GitHub id.
+export type AppUser = { id: string; name: string; githubLogin: string };
+
+export async function getUser(request: Request, env: Env): Promise<AppUser | null> {
+  const session = await createAuth(env).api.getSession({ headers: request.headers });
+  if (!session) return null;
+  const { id, name, githubLogin } = session.user;
+  return { id, name, githubLogin };
+}
+
+/** For loaders and actions: the signed-in user, or a redirect to home. */
+export async function requireUser(request: Request, env: Env): Promise<AppUser> {
+  const user = await getUser(request, env);
+  if (!user) throw redirect("/");
+  return user;
+}

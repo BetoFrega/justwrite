@@ -12,6 +12,7 @@ Roda num Cloudflare Worker com React Router. Precisa de Node 22.
 
 ```bash
 npm install
+cp .dev.vars.example .dev.vars                 # preencha com os dados do seu OAuth app do GitHub
 npx wrangler d1 migrations apply DB --local    # cria as tabelas no D1 local
 npm run dev        # servidor local em http://localhost:5173
 npm run typecheck
