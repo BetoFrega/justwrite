@@ -222,6 +222,75 @@ a {
   font-weight: 600;
 }
 
+/* landing */
+.convite h1 {
+  font: 680 46px/1.05 var(--ui);
+  font-stretch: 112%;
+  letter-spacing: -0.025em;
+  max-width: 14ch;
+}
+.convite p {
+  margin-top: 18px;
+  font-size: 18px;
+  line-height: 1.5;
+  max-width: 34em;
+}
+.convite .btn {
+  margin-top: 28px;
+}
+.hoje {
+  border-top: 2px solid var(--tinta);
+}
+.hoje h2 {
+  padding: 40px var(--margem);
+  font-size: 22px;
+  font-weight: 650;
+  font-stretch: 112%;
+}
+.hoje ol {
+  grid-column: 3;
+}
+.hoje .regras li:first-child {
+  border-top: 0;
+}
+
+/* my texts */
+.pagina {
+  padding: 40px var(--margem) 72px;
+}
+.pagina h1 {
+  font: 680 46px/1.05 var(--ui);
+  font-stretch: 112%;
+  letter-spacing: -0.025em;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--tinta);
+}
+.lista li {
+  display: grid;
+  grid-template-columns: 6fr 14px 6fr;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--fio);
+}
+.lista a {
+  font: 600 24px/1.2 var(--texto);
+  color: var(--tinta);
+}
+.lista .sub {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--cinza);
+}
+.lista .estado {
+  grid-column: 3;
+  padding-left: 40px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.vazio {
+  margin-top: 24px;
+  font-size: 18px;
+}
+
 /* error page */
 .erro .plano strong {
   font-weight: 760;
@@ -254,7 +323,8 @@ a {
   .quem .nome {
     display: none;
   }
-  .faixa {
+  .faixa,
+  .lista li {
     grid-template-columns: 1fr;
   }
   .borda {
@@ -267,6 +337,12 @@ a {
   .tema {
     font-size: 25px;
   }
+  .hoje h2 {
+    padding: 24px var(--margem) 0;
+  }
+  .hoje ol {
+    grid-column: auto;
+  }
   .data {
     font-size: 14px;
   }
@@ -277,5 +353,13 @@ a {
     font-size: 15.5px;
     padding: 8px 0;
     grid-template-columns: 24px 1fr;
+  }
+  .convite h1,
+  .pagina h1 {
+    font-size: 32px;
+  }
+  .lista .estado {
+    grid-column: 1;
+    padding: 8px 0 0;
   }
 }
