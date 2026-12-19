@@ -140,7 +140,7 @@ test("spending the last generated prompt starts a background cycle", async () =>
 
   await refill();
   expect(started).toEqual([]);
-  await spendTodaysPrompt(db, NOW);
+  await spendTodaysPrompt(db, NOW, (await getTodaysPrompt(db, NOW)).id);
   await refill();
   expect(started).toEqual(["global"]);
 });
