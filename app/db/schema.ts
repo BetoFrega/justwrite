@@ -1,6 +1,7 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-// Better Auth tables (user, session, account, verification, rateLimit).
+// Better Auth tables (user, session, account, verification). Rate limiting uses the
+// Workers Rate Limiting binding, so no rateLimit table: it would write D1 per request.
 // Column sets follow better-auth 1.7; the user table adds GitHub fields.
 
 const timestamps = {
@@ -54,7 +55,11 @@ export const account = sqliteTable(
     password: text("password"),
     ...timestamps,
   },
-  (t) => [index("account_user_id_idx").on(t.userId)],
+  (t) => [
+    index("account_user_id_idx").on(t.userId),
+    // A GitHub account maps to exactly one user.
+    uniqueIndex("account_provider_account_unique").on(t.providerId, t.accountId),
+  ],
 );
 
 export const verification = sqliteTable(
@@ -68,10 +73,3 @@ export const verification = sqliteTable(
   },
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
-
-export const rateLimit = sqliteTable("rate_limit", {
-  id: text("id").primaryKey(),
-  key: text("key").notNull().unique(),
-  count: integer("count").notNull(),
-  lastRequest: integer("last_request").notNull(),
-});
