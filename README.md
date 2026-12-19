@@ -12,8 +12,11 @@ Roda num Cloudflare Worker com React Router. Precisa de Node 22.
 
 ```bash
 npm install
+npx wrangler d1 migrations apply DB --local    # cria as tabelas no D1 local
 npm run dev        # servidor local em http://localhost:5173
 npm run typecheck
 npm test
 npm run build
 ```
+
+Depois de mudar `app/db/schema.ts`, gere a migração com `npx drizzle-kit generate` e aplique com o comando acima.
