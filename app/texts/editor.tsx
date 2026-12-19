@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Form, useFetcher } from "react-router";
 
+import { countWords } from "~/domain/text";
 import type { editorAction } from "./editor.server";
 import type { Draft, TextState } from "./texts.server";
 
@@ -32,16 +33,77 @@ export function stateLabel(state: TextState): string {
   return `Travado desde ${formatDate(state.locksAt)}`;
 }
 
-export function PromptDetails({ theme, constraints }: { theme: string; constraints: string[] }) {
+type ShownPrompt = {
+  id: number;
+  theme: string;
+  constraints: string[];
+  wordRange: { min: number; max: number };
+  day?: Date;
+};
+
+/** The yellow plane with the theme, its cobalt edge, and the writer's side beside it. */
+export function PromptPlane({ prompt, children }: { prompt: ShownPrompt; children: React.ReactNode }) {
   return (
-    <section>
-      <h2>{theme}</h2>
-      <ul>
+    <section className="faixa">
+      <div className="plano">
+        <h1 className="tema">{prompt.theme}</h1>
+        <p className="data">
+          {prompt.day && <b>{formatDay(prompt.day)}</b>}
+          <span>prompt {prompt.id}</span>
+        </p>
+      </div>
+      <div className="borda" aria-hidden="true" />
+      <div className="papel cabeca">{children}</div>
+    </section>
+  );
+}
+
+/** Always shown beside the text on wide screens; folded under a summary on phones. */
+export function Constraints({ constraints }: { constraints: string[] }) {
+  return (
+    <details className="restricoes">
+      <summary>{constraints.length === 1 ? "1 restrição" : `${constraints.length} restrições`}</summary>
+      <ol className="regras" aria-label="Restrições">
         {constraints.map((constraint) => (
           <li key={constraint}>{constraint}</li>
         ))}
-      </ul>
-    </section>
+      </ol>
+    </details>
+  );
+}
+
+/** The plane's bottom edge: a scale up to 1.6x the maximum, the asked range in yellow, the count in cobalt. */
+function Ruler({ words, range, children }: { words: number; range: ShownPrompt["wordRange"]; children: React.ReactNode }) {
+  const { min, max } = range;
+  const end = Math.ceil((max * 1.6) / 50) * 50;
+  const at = (n: number) => `${(Math.min(n, end) / end) * 100}%`;
+  const where = words < min ? "abaixo da" : words > max ? "acima da" : "dentro da";
+  return (
+    <div className="regua">
+      <div className="escala" aria-hidden="true">
+        <div className="faixa-ok" style={{ left: at(min), width: `calc(${at(max)} - ${at(min)})` }} />
+        {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+          <span key={i} className="tick" style={{ left: `${i * 12.5}%` }} />
+        ))}
+        {[min, max].map((n) => (
+          <Fragment key={n}>
+            <span className="tick maior" style={{ left: at(n) }} />
+            <span className="rot" style={{ left: at(n) }}>
+              {n}
+            </span>
+          </Fragment>
+        ))}
+        <span className="rot fim">{end}</span>
+        <div className="marcador" style={{ left: at(words) }} />
+        <span className="agora" style={{ left: `clamp(3.5em, ${at(words)}, calc(100% - 3.5em))` }}>
+          {words} {words === 1 ? "palavra" : "palavras"}
+        </span>
+      </div>
+      <p className="sr-only">
+        {words} {words === 1 ? "palavra" : "palavras"}, {where} faixa de {min} a {max}.
+      </p>
+      <div className="acoes">{children}</div>
+    </div>
   );
 }
 
@@ -76,10 +138,12 @@ function OutcomeMessage({ outcome }: { outcome: Outcome | undefined }) {
 /**
  * Title and body with "Salvar rascunho" and "Enviar versão". While it changes, the draft
  * autosaves every few seconds; across tabs the last save wins. After a refused send the
- * page keeps what the user typed, also without JavaScript.
+ * page keeps what the user typed, also without JavaScript. The ruler counts words with the
+ * server's countWords, so it agrees with the check.
  */
-export function Editor(props: { promptId: number; draft: Draft; outcome: Outcome | undefined }) {
-  const { promptId, outcome } = props;
+export function Editor(props: { prompt: ShownPrompt; draft: Draft; outcome: Outcome | undefined; status: React.ReactNode }) {
+  const { prompt, outcome } = props;
+  const promptId = prompt.id;
   const [title, setTitle] = useState(outcome?.draft.title ?? props.draft.title);
   const [body, setBody] = useState(outcome?.draft.body ?? props.draft.body);
   const autosave = useFetcher<typeof editorAction>();
@@ -105,25 +169,38 @@ export function Editor(props: { promptId: number; draft: Draft; outcome: Outcome
   return (
     <Form method="post" encType="multipart/form-data">
       <input type="hidden" name="promptId" value={promptId} />
-      <p>
+      <PromptPlane prompt={prompt}>
         <label>
-          Título <input name="title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <span className="sr-only">Título</span>
+          <input
+            className="titulo"
+            name="title"
+            placeholder="Título"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
         </label>
-      </p>
-      <p>
-        <label>
-          Texto
-          <textarea name="body" rows={16} value={body} onChange={(e) => setBody(e.target.value)} />
+        <div className="estado">
+          {props.status}
+          <OutcomeMessage outcome={outcome} />
+          <OutcomeMessage outcome={autosave.data} />
+        </div>
+      </PromptPlane>
+      <Ruler words={countWords(body)} range={prompt.wordRange}>
+        <button type="submit" name="intent" value="salvar" className="btn vazado">
+          Salvar<span className="so-largo"> rascunho</span>
+        </button>
+        <button type="submit" name="intent" value="enviar" className="btn">
+          Enviar versão
+        </button>
+      </Ruler>
+      <div className="mesa">
+        <Constraints constraints={prompt.constraints} />
+        <label className="escrita">
+          <span className="sr-only">Texto</span>
+          <textarea className="texto" name="body" rows={16} value={body} onChange={(e) => setBody(e.target.value)} />
         </label>
-      </p>
-      <button type="submit" name="intent" value="salvar">
-        Salvar rascunho
-      </button>
-      <button type="submit" name="intent" value="enviar">
-        Enviar versão
-      </button>
-      <OutcomeMessage outcome={outcome} />
-      <OutcomeMessage outcome={autosave.data} />
+      </div>
     </Form>
   );
 }

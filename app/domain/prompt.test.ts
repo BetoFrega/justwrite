@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { constraintTexts, parsePromptContent } from "./prompt";
+import { constraintTexts, parsePromptContent, wordRange } from "./prompt";
 
 const VALID = {
   theme: "Dois estranhos dividem um guarda-chuva. O ônibus nunca chega.",
@@ -22,6 +22,7 @@ test("accepts a valid prompt and renders every constraint as text", () => {
     "Narrado em terceira pessoa.",
     "Um dos dois mente.",
   ]);
+  expect(parsed.ok && wordRange(parsed.content)).toEqual({ min: 100, max: 250 });
 });
 
 test.each([

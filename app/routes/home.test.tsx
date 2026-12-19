@@ -17,6 +17,7 @@ const PROMPT = {
   id: 7,
   theme: "Um guarda-chuva esquecido.",
   constraints: ["Entre 100 e 200 palavras."],
+  wordRange: { min: 100, max: 200 },
   day: new Date("2026-12-19T15:00:00Z"),
 };
 const signedOut = (loginFailed = false) =>
@@ -53,12 +54,14 @@ test("signed in, home shows today's prompt and the editor with the saved draft",
   expect(html).toContain("Sair");
   expect(html).not.toContain("Entrar com GitHub");
   expect(html).toContain('href="/textos" data-discover="true">meus textos</a>');
-  expect(html).toContain("<h2>Um guarda-chuva esquecido.</h2><ul><li>Entre 100 e 200 palavras.</li></ul>");
+  expect(html).toContain('<h1 class="tema">Um guarda-chuva esquecido.</h1>');
+  expect(html).toContain('<ol class="regras" aria-label="Restrições"><li>Entre 100 e 200 palavras.</li></ol>');
   expect(html).toContain('href="/textos/3" data-discover="true">Rascunho, ainda não enviado</a>');
   expect(html).toContain('<input type="hidden" name="promptId" value="7"/>');
-  expect(html).toContain('<input name="title" value="Chuva"/>');
+  expect(html).toContain('<input class="titulo" placeholder="Título" name="title" value="Chuva"/>');
   expect(html).toContain(">Rascunho salvo.</textarea>");
-  expect(html).toContain('<button type="submit" value="enviar" name="intent">Enviar versão</button>');
+  expect(html).toContain('<button type="submit" value="enviar" class="btn" name="intent">Enviar versão</button>');
+  expect(html).toContain('<p class="sr-only">2 palavras, abaixo da faixa de 100 a 200.</p>');
 });
 
 test("when today's prompt changed, home says so and keeps what the user typed", () => {
@@ -66,7 +69,7 @@ test("when today's prompt changed, home says so and keeps what the user typed", 
   const html = signedIn({ intent: "enviar", draft: { title: "Novo", body: "Digitado agora." }, result: mismatch });
 
   expect(html).toContain('<p role="alert">O prompt do dia mudou. Confira as restrições antes de enviar.</p>');
-  expect(html).toContain('<input name="title" value="Novo"/>');
+  expect(html).toContain('<input class="titulo" placeholder="Título" name="title" value="Novo"/>');
   expect(html).toContain(">Digitado agora.</textarea>");
 });
 
