@@ -3,8 +3,15 @@
 	"name": "justwrite",
 	"compatibility_date": "2026-12-16",
 	"main": "./workers/app.ts",
+	// Serves only https://justwrite.frega.dev; Cloudflare creates its DNS record and certificate.
+	"routes": [{ "pattern": "justwrite.frega.dev", "custom_domain": true }],
+	// No second origin on *.workers.dev: auth and the Origin checks expect this one.
+	"workers_dev": false,
+	"preview_urls": false,
+	// Keeps every request: the llm_usage and generation_* logs are how we watch spend.
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"head_sampling_rate": 1
 	},
 	"upload_source_maps": true,
 	"vars": {
@@ -17,7 +24,8 @@
 		{
 			"binding": "DB",
 			"database_name": "justwrite",
-			// PLACEHOLDER: the deploy PR replaces this with the real D1 database id.
+			// PLACEHOLDER until the owner runs `npx wrangler d1 create justwrite` and pastes the
+			// database_id it prints here (docs/deploy.md, step 2). Local dev and CI never need it.
 			"database_id": "00000000-0000-0000-0000-000000000000"
 		}
 	],
@@ -29,7 +37,8 @@
 	},
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PromptGenerator"] }],
 	// Per client IP (IPv6: per /64), in each Cloudflare location. Not a Cloudflare
-	// resource: namespace_id is any account-unique integer we pick.
+	// resource: namespace_id is any integer we pick, but it must be unique in the account,
+	// or this Worker shares counters with another one that uses 1001.
 	"ratelimits": [
 		{ "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
 	]
