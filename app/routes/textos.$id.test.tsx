@@ -61,6 +61,7 @@ test("a locked text shows its versions and no editor", () => {
     prompt: { id: 1, theme: "Um guarda-chuva.", constraints: ["Sem diálogo."] },
     versions: [{ number: 1, title: "Chuva", body: "Choveu.\nMuito.", checks: [], createdAt: locksAt }],
     freeLeft: 3,
+    credits: 1,
     roasts: [
       {
         id: 1,
@@ -79,6 +80,7 @@ test("a locked text shows its versions and no editor", () => {
   const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
   const html = renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
 
+  expect(html).toContain('Meus textos</a> · 1 crédito</p>');
   expect(html).toContain("<p>Travado desde 22/12/2026, 12:00</p>");
   expect(html).toContain("<h3>Versão 1: Chuva</h3>");
   expect(html).toContain('<p class="whitespace-pre-wrap">Choveu.\nMuito.</p>');

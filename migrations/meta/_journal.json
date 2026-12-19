@@ -57,6 +57,13 @@
       "when": 1797710403328,
       "tag": "0007_roast",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797714343312,
+      "tag": "0008_credits",
+      "breakpoints": true
     }
   ]
 }

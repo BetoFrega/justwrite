@@ -20,7 +20,7 @@ const TODAY = {
   text: { id: 3, title: "Chuva", body: "Rascunho salvo.", state: { status: "draft" as const } },
 };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { name: "Ana <b>" }, loginFailed: false, today: TODAY }, actionData);
+  render({ user: { name: "Ana <b>", credits: 3 }, loginFailed: false, today: TODAY }, actionData);
 
 test("signed out, home shows the app name and the GitHub sign-in button", () => {
   const html = signedOut();
@@ -39,7 +39,7 @@ test("after a failed sign-in, home shows a message to try again", () => {
 test("signed in, home shows today's prompt and the editor with the saved draft", () => {
   const html = signedIn();
 
-  expect(html).toContain("Ana &lt;b&gt;");
+  expect(html).toContain("Ana &lt;b&gt; · 3 créditos");
   expect(html).toContain("Sair");
   expect(html).not.toContain("Entrar com GitHub");
   expect(html).toContain('<a href="/textos" data-discover="true">Meus textos</a>');

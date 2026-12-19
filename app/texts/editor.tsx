@@ -13,6 +13,7 @@ const dateTime = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 export const formatDate = (date: Date) => dateTime.format(date);
+export const credits = (n: number) => (n === 1 ? "1 crédito" : `${n} créditos`);
 
 export function stateLabel(state: TextState): string {
   if (state.status === "draft") return "Rascunho, ainda não enviado";

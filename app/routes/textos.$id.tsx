@@ -2,10 +2,11 @@ import { data, Form, Link } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
+import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts } from "~/domain/prompt";
 import { listRoasts, roastIntent } from "~/roast/roast.server";
 import { RoastView } from "~/roast/roast-view";
-import { Editor, formatDate, PromptDetails, stateLabel } from "~/texts/editor";
+import { credits, Editor, formatDate, PromptDetails, stateLabel } from "~/texts/editor";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import type { Route } from "./+types/textos.$id";
@@ -23,6 +24,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   return {
     ...rest,
     ...(await listRoasts(env.DB, user.id, text.id, now)),
+    credits: await settleCredits(env.DB, user.id, now),
     prompt: { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt) },
   };
 }
@@ -44,7 +46,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
   return (
     <main>
       <p>
-        <Link to="/textos">Meus textos</Link>
+        <Link to="/textos">Meus textos</Link> · {credits(loaderData.credits)}
       </p>
       <h1>{loaderData.title || "Sem título"}</h1>
       <p>{stateLabel(state)}</p>
