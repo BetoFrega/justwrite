@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { envContext, executionContext } from "~/context";
 import { startPlatform } from "~/testing/platform";
-import { editorAction, readEditorForm, requireSameOrigin } from "./editor.server";
+import { editorAction, parseEditorForm, readForm, requireSameOrigin } from "./editor.server";
 
 vi.mock("~/auth/auth.server", () => ({
   requireUser: async () => ({ id: "ana", name: "Ana", githubLogin: "ana" }),
@@ -18,6 +18,8 @@ function post(fields: Record<string, string | Blob> = FIELDS, origin: string | n
   const headers: Record<string, string> = origin === null ? {} : { Origin: origin };
   return new Request(`${ORIGIN}/?index`, { method: "POST", headers, body: form });
 }
+
+const readEditorForm = async (request: Request) => parseEditorForm(await readForm(request));
 
 /** The HTTP status a refusal throws (react-router `data`), or "ok" when nothing is thrown. */
 async function statusOf(run: () => unknown) {
@@ -55,6 +57,10 @@ test("the form must hold exactly the editor's fields, once each, as strings", as
     { ...FIELDS, promptId: "12345678901" },
   ];
   for (const fields of malformed) expect(await statusOf(() => readEditorForm(post(fields)))).toBe(400);
+  const doubled = new FormData();
+  for (const [name, value] of [...Object.entries(FIELDS), ["title", "Outro"]]) doubled.append(name, value);
+  const duplicate = new Request(ORIGIN, { method: "POST", headers: { Origin: ORIGIN }, body: doubled });
+  expect(await statusOf(() => readEditorForm(duplicate))).toBe(400);
   const json = new Request(ORIGIN, { method: "POST", body: JSON.stringify(FIELDS) });
   expect(await statusOf(() => readEditorForm(json))).toBe(400);
 
