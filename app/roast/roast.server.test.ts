@@ -122,6 +122,18 @@ test("a roast left pending by a dead Worker holds its slot for two minutes, then
   log.mockRestore();
 });
 
+test("a roast that finishes after its slot went stale is discarded, so done roasts stay at three", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const slow: RoastModel = async () => (vi.advanceTimersByTime(121_000), ANSWER);
+
+  expect(await roast(slow)).toEqual({ error: TRY_AGAIN });
+  vi.useRealTimers();
+  expect(JSON.parse(log.mock.calls.at(-1)![0])).toEqual({ event: "roast_stale", roastId: expect.any(Number) });
+  expect(await listRoasts(db, "ana", textId, at(2))).toEqual({ roasts: [], freeLeft: 3 });
+  log.mockRestore();
+});
+
 test("only the author's sent versions, and only before the text locks", async () => {
   const model = vi.fn(answering(ANSWER));
   const log = vi.spyOn(console, "log").mockImplementation(() => {});

@@ -59,11 +59,20 @@ async function reserveFreeRoast(
   return row?.id;
 }
 
-const finish = (d1: D1Database, id: number, roast: Roast | null) =>
-  d1
-    .prepare(`UPDATE roast SET status = ?2, result = ?3 WHERE id = ?1 AND status = 'pending'`)
-    .bind(id, roast ? "done" : "failed", roast && JSON.stringify(roast))
+/**
+ * Settles a pending roast. A roast pending longer than STALE_PENDING_MS already counts as failed
+ * and its slot may be taken again, so it is not settled: false when no row changed.
+ */
+async function finish(d1: D1Database, id: number, roast: Roast | null, at: number) {
+  const { meta } = await d1
+    .prepare(
+      `UPDATE roast SET status = ?2, result = ?3
+       WHERE id = ?1 AND status = 'pending' AND created_at > ?4 - ?5`,
+    )
+    .bind(id, roast ? "done" : "failed", roast && JSON.stringify(roast), at, STALE_PENDING_MS)
     .run();
+  return meta.changes === 1;
+}
 
 /**
  * Roasts one sent version of the author's text with the free model. Undefined when the text or
@@ -83,11 +92,14 @@ export async function runFreeRoast(
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) return { error: text.state.status === "open" ? NO_FREE_LEFT : LOCKED };
 
+  // The reservation used `now`; the finish adds the real time the call took.
+  const started = Date.now();
+  const finishedAt = () => now.getTime() + Date.now() - started;
   let raw: string;
   try {
     raw = await model(roastRequest(text.prompt, version));
   } catch (error) {
-    await finish(d1, id, null);
+    await finish(d1, id, null, finishedAt());
     log("roast_failed", {
       roastId: id,
       error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
@@ -96,11 +108,14 @@ export async function runFreeRoast(
   }
   const parsed = parseRoast(raw, version, text.prompt.freeConstraints.length);
   if (!parsed.ok) {
-    await finish(d1, id, null);
+    await finish(d1, id, null, finishedAt());
     log("roast_rejected", { roastId: id, reason: parsed.reason });
     return { error: TRY_AGAIN };
   }
-  await finish(d1, id, parsed.roast);
+  if (!(await finish(d1, id, parsed.roast, finishedAt()))) {
+    log("roast_stale", { roastId: id });
+    return { error: TRY_AGAIN };
+  }
   const { droppedQuotes, droppedSuggestions, strippedLinks } = parsed;
   log("roast_done", { roastId: id, droppedQuotes, droppedSuggestions, strippedLinks });
   return { roasted: { id, roast: parsed.roast } };
