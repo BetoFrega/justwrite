@@ -59,3 +59,10 @@ export const constraintTexts = (content: PromptContent): string[] => [
   ...content.checks.map(describeCheck),
   ...content.freeConstraints,
 ];
+
+/** parsePromptContent guarantees exactly one word range. */
+export function wordRange(content: PromptContent): { min: number; max: number } {
+  const range = content.checks.find((c) => c.kind === "word_range");
+  if (!range) throw new Error("prompt sem faixa de palavras");
+  return { min: range.min, max: range.max };
+}

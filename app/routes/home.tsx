@@ -3,10 +3,10 @@ import { Link } from "react-router";
 import { getUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
-import { constraintTexts } from "~/domain/prompt";
+import { constraintTexts, wordRange } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
-import { credits, Editor, formatDay, PromptDetails, stateLabel } from "~/texts/editor";
+import { Constraints, credits, Editor, formatDay, PromptPlane, stateLabel } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
@@ -26,7 +26,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, now);
-  const shown = { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt), day: now };
+  const shown = {
+    id: prompt.id,
+    theme: prompt.theme,
+    constraints: constraintTexts(prompt),
+    wordRange: wordRange(prompt),
+    day: now,
+  };
   if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null } };
   const text = await getText(env.DB, user.id, { promptId: prompt.id }, now);
   return {
@@ -123,17 +129,19 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
 }
 
 function TodaysPrompt({ prompt, text, outcome }: Today & { outcome: Route.ComponentProps["actionData"] }) {
-  return (
-    <>
-      <PromptDetails {...prompt} />
-      {text && (
-        <p>
-          <Link to={`/textos/${text.id}`}>{stateLabel(text.state)}</Link>
-        </p>
-      )}
-      {text?.state.status !== "locked" && (
-        <Editor key={prompt.id} promptId={prompt.id} draft={text ?? { title: "", body: "" }} outcome={outcome} />
-      )}
-    </>
+  const status = text && (
+    <p>
+      <Link to={`/textos/${text.id}`}>{stateLabel(text.state)}</Link>
+    </p>
   );
+  if (text?.state.status === "locked") {
+    return (
+      <PromptPlane prompt={prompt}>
+        <h2 className="titulo">{text.title || "Sem título"}</h2>
+        <div className="estado">{status}</div>
+        <Constraints constraints={prompt.constraints} />
+      </PromptPlane>
+    );
+  }
+  return <Editor key={prompt.id} prompt={prompt} draft={text ?? { title: "", body: "" }} outcome={outcome} status={status} />;
 }

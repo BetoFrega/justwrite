@@ -309,18 +309,173 @@ a {
   margin-top: 24px;
 }
 
+/* editor: the writer's title faces the plane; the ruler is the plane's bottom edge */
+.cabeca {
+  align-self: end;
+}
+.titulo {
+  display: block;
+  width: 100%;
+  font: 600 42px/1.1 var(--texto);
+  font-variation-settings: "opsz" 48;
+  letter-spacing: -0.01em;
+  padding: 0 0 14px;
+  border-bottom: 2px solid var(--tinta);
+  background: transparent;
+}
+.titulo::placeholder {
+  color: var(--cinza);
+}
+.titulo:focus {
+  outline: none;
+  border-bottom-color: var(--azul);
+}
+.estado {
+  margin-top: 16px;
+  display: grid;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--cinza);
+}
+.estado a {
+  color: var(--tinta);
+}
+.estado [role="status"] {
+  color: var(--tinta);
+}
+.estado [role="status"]::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: var(--tinta);
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+.regua {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--papel);
+  border-block: 2px solid var(--tinta);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 32px;
+  padding-right: var(--margem);
+}
+.escala {
+  position: relative;
+  height: 66px;
+}
+.escala > * {
+  position: absolute;
+  top: 0;
+}
+.faixa-ok {
+  height: 22px;
+  background: var(--amarelo);
+}
+.tick {
+  height: 10px;
+  width: 1px;
+  background: var(--tinta);
+}
+.tick.maior {
+  height: 16px;
+  width: 2px;
+}
+.rot {
+  top: 26px;
+  font-size: 12px;
+  color: var(--cinza);
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
+.rot.fim {
+  left: auto;
+  right: 4px;
+  transform: none;
+}
+.marcador {
+  width: 3px;
+  height: 38px;
+  background: var(--azul);
+  transition: left 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.agora {
+  top: 40px;
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  color: var(--azul);
+  font-variant-numeric: tabular-nums;
+  transition: left 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.acoes {
+  display: flex;
+  gap: 12px;
+}
+.mesa {
+  display: grid;
+  grid-template-columns: 6fr 14px 6fr;
+}
+.restricoes {
+  position: sticky;
+  top: 70px;
+  align-self: start;
+  padding: 40px var(--margem);
+}
+.cabeca .restricoes {
+  position: static;
+  padding: 28px 0 0;
+}
+@media (min-width: 901px) {
+  .restricoes summary {
+    display: none;
+  }
+  .restricoes::details-content {
+    content-visibility: visible;
+  }
+}
+.escrita {
+  grid-column: 3;
+  padding: 40px var(--margem) 72px 40px;
+}
+.texto {
+  display: block;
+  width: 100%;
+  max-width: 64ch;
+  min-height: 60vh;
+  field-sizing: content;
+  font: 400 20px/1.7 var(--texto);
+  font-variation-settings: "opsz" 18;
+  background: transparent;
+  resize: none;
+  caret-color: var(--azul);
+}
+.texto:focus-visible {
+  outline: 2px solid var(--azul);
+  outline-offset: 12px;
+}
+
 @media (max-width: 900px) {
   :root {
     --margem: 20px;
   }
   .topo {
-    gap: 22px;
+    gap: 18px;
     padding-block: 12px;
   }
   .marca {
     font-size: 18px;
   }
-  .quem .nome {
+  .topo nav {
+    gap: 18px;
+    white-space: nowrap;
+  }
+  .quem span {
     display: none;
   }
   .faixa,
@@ -361,5 +516,86 @@ a {
   .lista .estado {
     grid-column: 1;
     padding: 8px 0 0;
+  }
+  .mesa {
+    grid-template-columns: 1fr;
+  }
+  .titulo {
+    font-size: 32px;
+  }
+  .estado {
+    font-size: 13px;
+  }
+  .regua {
+    gap: 14px;
+  }
+  .escala {
+    height: 52px;
+  }
+  .rot {
+    display: none;
+  }
+  .marcador {
+    height: 26px;
+  }
+  .agora {
+    top: 28px;
+    font-size: 14px;
+  }
+  .btn {
+    padding: 10px 14px;
+    font-size: 15px;
+  }
+  .acoes {
+    gap: 8px;
+  }
+  .so-largo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .restricoes {
+    position: static;
+    padding: 0 var(--margem);
+    border-bottom: 1px solid var(--fio);
+  }
+  .restricoes summary {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 0;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+  .restricoes summary::after {
+    content: "ver" / "";
+    color: var(--cinza);
+    font-weight: 400;
+    text-decoration: underline;
+  }
+  .restricoes[open] summary::after {
+    content: "ocultar" / "";
+  }
+  .restricoes .regras {
+    padding-bottom: 12px;
+  }
+  .escrita {
+    grid-column: 1;
+    padding: 20px var(--margem) 36px;
+  }
+  .texto {
+    font-size: 19px;
+    line-height: 1.65;
+    min-height: 50vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marcador,
+  .agora {
+    transition: none;
   }
 }

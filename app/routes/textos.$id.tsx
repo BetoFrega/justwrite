@@ -3,10 +3,10 @@ import { data, Form } from "react-router";
 import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
-import { constraintTexts } from "~/domain/prompt";
+import { constraintTexts, wordRange } from "~/domain/prompt";
 import { isRoastIntent, listRoasts, roastIntent } from "~/roast/roast.server";
 import { RoastView } from "~/roast/roast-view";
-import { credits, Editor, formatDate, PromptDetails, stateLabel } from "~/texts/editor";
+import { Constraints, credits, Editor, formatDate, stateLabel } from "~/texts/editor";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
@@ -26,7 +26,12 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     ...rest,
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
-    prompt: { id: prompt.id, theme: prompt.theme, constraints: constraintTexts(prompt) },
+    prompt: {
+      id: prompt.id,
+      theme: prompt.theme,
+      constraints: constraintTexts(prompt),
+      wordRange: wordRange(prompt),
+    },
   };
 }
 
@@ -48,11 +53,20 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
     <>
       <SiteHeader nav>{credits(balance)}</SiteHeader>
       <main>
-      <h1>{loaderData.title || "Sem título"}</h1>
-      <p>{stateLabel(state)}</p>
-      <PromptDetails {...prompt} />
-      {state.status !== "locked" && (
-        <Editor key={loaderData.id} promptId={prompt.id} draft={loaderData} outcome={editorOutcome} />
+      {state.status === "locked" ? (
+        <>
+          <h1>{loaderData.title || "Sem título"}</h1>
+          <p>{stateLabel(state)}</p>
+          <Constraints constraints={prompt.constraints} />
+        </>
+      ) : (
+        <Editor
+          key={loaderData.id}
+          prompt={prompt}
+          draft={loaderData}
+          outcome={editorOutcome}
+          status={<p>{stateLabel(state)}</p>}
+        />
       )}
       {actionData?.intent === "roast" && "error" in actionData.outcome && (
         <p role="alert">{actionData.outcome.error}</p>
