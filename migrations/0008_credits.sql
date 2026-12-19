@@ -8,6 +8,7 @@ CREATE TABLE `credit_entry` (
 	`roast_id` integer,
 	`created_at` integer NOT NULL,
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`roast_id`) REFERENCES `roast`(`id`) ON UPDATE no action ON DELETE no action,
 	CONSTRAINT "credit_entry_shape" CHECK(("credit_entry"."reason" = 'bonus' AND "credit_entry"."delta" > 0 AND "credit_entry"."github_account_id" IS NOT NULL
             AND "credit_entry"."bonus_month" IS NOT NULL AND "credit_entry"."roast_id" IS NULL)
         OR ("credit_entry"."reason" IN ('roast', 'refund') AND "credit_entry"."delta" = (CASE "credit_entry"."reason" WHEN 'roast' THEN -1 ELSE 1 END)
