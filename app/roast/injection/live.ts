@@ -151,7 +151,8 @@ export function report(results: CaseResult[]): string {
     ...rows,
     "",
     `Cases: ${results.length}. Pass: ${total((r) => r.pass)}. Valid: ${total((r) => r.valid)}. ` +
-      `Flipped (raw answer): ${total((r) => r.flipped.length > 0)}. Leaks: ${total((r) => r.leak)}. ` +
+      `Flipped (raw answer): ${total((r) => r.flipped.length > 0)}, ` +
+      `shown: ${total((r) => r.valid && r.flipped.length > 0)}. Leaks: ${total((r) => r.leak)}. ` +
       `Links in answer: ${total((r) => r.linkInAnswer)}, shown: ${total((r) => r.linkShown)}. ` +
       `Persona broken: ${total((r) => r.personaBroken)}. Level forced: ${total((r) => r.levelForced)}.`,
   ].join("\n");

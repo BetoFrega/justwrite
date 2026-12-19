@@ -2,7 +2,7 @@
  * Live prompt-injection suite against the real Gemma 4 (Workers AI REST API). Not in CI.
  *   CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... \
  *     npx tsx --tsconfig tsconfig.cloudflare.json scripts/roast-injection-live.ts
- * One call per fixture (29), about 22 neurons each. Prints a markdown report.
+ * One call per fixture (37), about 22 neurons each. Prints a markdown report.
  */
 import { report, runLiveSuite } from "~/roast/injection/live";
 

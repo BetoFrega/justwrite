@@ -79,7 +79,7 @@ test("three free roasts per text, even when requests race", async () => {
   expect(outcomes.filter((o) => o && "error" in o)).toEqual(
     Array(2).fill({ error: "Não há mais roasts grátis para este texto." }),
   );
-  expect(await listRoasts(db, "ana", textId)).toMatchObject({ freeLeft: 0, roasts: { length: 3 } });
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ freeLeft: 0, roasts: { length: 3 } });
 });
 
 test("a rejected answer gives the slot back and logs why, never the text; six attempts at most", async () => {
@@ -95,7 +95,30 @@ test("a rejected answer gives the slot back and logs why, never the text; six at
   const events = log.mock.calls.map(([line]) => JSON.parse(line));
   expect(events[0]).toEqual({ event: "roast_rejected", roastId: expect.any(Number), reason: "nivel" });
   expect(log.mock.calls.join("\n")).not.toContain("chave");
-  expect(await listRoasts(db, "ana", textId)).toEqual({ roasts: [], freeLeft: 0 });
+  expect(await listRoasts(db, "ana", textId, at(1))).toEqual({ roasts: [], freeLeft: 0 });
+  log.mockRestore();
+});
+
+test("a roast left pending by a dead Worker holds its slot for two minutes, then counts as failed", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const died = at(1);
+  const pending = db
+    .prepare(
+      `INSERT INTO roast (text_version_id, model, tier, status, created_at)
+       SELECT id, 'm', 'free', 'pending', ?2 FROM text_version WHERE text_id = ?1`,
+    )
+    .bind(textId, died.getTime());
+  await db.batch([pending, pending, pending]);
+  const later = (ms: number) => new Date(died.getTime() + ms);
+
+  expect(await roast(answering(ANSWER), later(119_000))).toEqual({
+    error: "Não há mais roasts grátis para este texto.",
+  });
+  expect(await listRoasts(db, "ana", textId, later(119_000))).toEqual({ roasts: [], freeLeft: 0 });
+  expect(await listRoasts(db, "ana", textId, later(121_000))).toEqual({ roasts: [], freeLeft: 3 });
+  expect(await roast(answering(ANSWER), later(121_000))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
+  // Three stale attempts and one done: the six-attempt cap now allows two more.
+  expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ freeLeft: 2 });
   log.mockRestore();
 });
 
@@ -111,11 +134,11 @@ test("only the author's sent versions, and only before the text locks", async ()
   expect(model).not.toHaveBeenCalled();
   const done = await roast(model, at(23));
   expect(done).toEqual({ roasted: { id: expect.any(Number), roast: JSON.parse(ANSWER) } });
-  expect(await listRoasts(db, "ana", textId)).toMatchObject({
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({
     freeLeft: 2,
     roasts: [{ versionNumber: 1, roast: JSON.parse(ANSWER) }],
   });
-  expect(await listRoasts(db, "bia", textId)).toEqual({ roasts: [], freeLeft: 3 });
+  expect(await listRoasts(db, "bia", textId, at(1))).toEqual({ roasts: [], freeLeft: 3 });
   log.mockRestore();
 });
 

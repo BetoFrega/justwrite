@@ -9,6 +9,8 @@ import { parseRoast, type Roast, roastRequest } from "./roast";
 export const FREE_ROASTS_PER_TEXT = 3;
 /** Failed attempts give the slot back, so this caps what a text that always fails can spend. */
 export const FREE_ATTEMPTS_PER_TEXT = 6;
+/** A pending roast older than this lost its Worker mid-call: it counts as failed. */
+export const STALE_PENDING_MS = 2 * 60 * 1000;
 
 export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: string };
 
@@ -38,11 +40,21 @@ async function reserveFreeRoast(
        SELECT v.id, ?4, 'free', 'pending', ?5
        FROM text_version v JOIN text t ON t.id = v.text_id
        WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
-         AND (SELECT count(*) ${textAttempts} AND r.status <> 'failed') < ?6
+         AND (SELECT count(*) ${textAttempts}
+              AND (r.status = 'done' OR (r.status = 'pending' AND r.created_at > ?5 - ?8))) < ?6
          AND (SELECT count(*) ${textAttempts}) < ?7
        RETURNING id`,
     )
-    .bind(userId, textId, versionNumber, GEMMA, now.getTime(), FREE_ROASTS_PER_TEXT, FREE_ATTEMPTS_PER_TEXT)
+    .bind(
+      userId,
+      textId,
+      versionNumber,
+      GEMMA,
+      now.getTime(),
+      FREE_ROASTS_PER_TEXT,
+      FREE_ATTEMPTS_PER_TEXT,
+      STALE_PENDING_MS,
+    )
     .first<{ id: number }>();
   return row?.id;
 }
@@ -96,8 +108,8 @@ export async function runFreeRoast(
 
 export type ShownRoast = { id: number; versionNumber: number; roast: Roast; createdAt: Date };
 
-/** The text's finished roasts, newest first, and how many free roasts it has left. */
-export async function listRoasts(d1: D1Database, userId: string, textId: number) {
+/** The text's finished roasts, newest first, and how many free roasts it has left at `now`. */
+export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
   const { results } = await d1
     .prepare(
       `SELECT r.id, v.number AS versionNumber, r.tier, r.status, r.result, r.created_at AS createdAt
@@ -114,7 +126,8 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number)
       createdAt: number;
     }>();
   const free = results.filter((r) => r.tier === "free");
-  const used = free.filter((r) => r.status !== "failed").length;
+  const fresh = now.getTime() - STALE_PENDING_MS;
+  const used = free.filter((r) => r.status === "done" || (r.status === "pending" && r.createdAt > fresh)).length;
   const freeLeft = Math.max(0, Math.min(FREE_ROASTS_PER_TEXT - used, FREE_ATTEMPTS_PER_TEXT - free.length));
   const roasts: ShownRoast[] = results
     .filter((r) => r.status === "done")
