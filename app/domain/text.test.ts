@@ -18,11 +18,11 @@ test("normalizeText turns CRLF and CR into LF and composes accents", () => {
 });
 
 describe("findForbiddenChars", () => {
-  const CONTROL = "caractere de controle";
-  const INVISIBLE = "caractere invisível";
-  const BIDI = "controle de direção do texto";
-  const TAG = "caractere de tag";
-  const SELECTOR = "seletor de variação";
+  const CONTROL = "control";
+  const INVISIBLE = "invisible";
+  const BIDI = "direction";
+  const TAG = "tag";
+  const SELECTOR = "variation";
 
   // Each row puts one forbidden char right after "a", so it sits at index 1.
   test.each([
@@ -58,13 +58,13 @@ describe("findForbiddenChars", () => {
     ["supplement selector", "a\u{E0100}", "U+E0100", SELECTOR],
     ["emoji selector after a letter", "a\uFE0F", "U+FE0F", SELECTOR],
     ["mongolian selector", "a\u180B", "U+180B", SELECTOR],
-    ["private use", "a\uE000", "U+E000", "caractere de uso privado"],
-    ["plane 16 private use", "a\u{10FFFD}", "U+10FFFD", "caractere de uso privado"],
-    ["noncharacter", "a\uFDD0", "U+FDD0", "caractere não atribuído"],
-    ["plane end noncharacter", "a\uFFFE", "U+FFFE", "caractere não atribuído"],
-    ["lone high surrogate", "a\uD800b", "U+D800", "surrogate isolado"],
-    ["lone low surrogate", "a\uDC00", "U+DC00", "surrogate isolado"],
-    ["line separator", "a\u2028b", "U+2028", "quebra de linha fora do padrão"],
+    ["private use", "a\uE000", "U+E000", "private_use"],
+    ["plane 16 private use", "a\u{10FFFD}", "U+10FFFD", "private_use"],
+    ["noncharacter", "a\uFDD0", "U+FDD0", "unassigned"],
+    ["plane end noncharacter", "a\uFFFE", "U+FFFE", "unassigned"],
+    ["lone high surrogate", "a\uD800b", "U+D800", "surrogate"],
+    ["lone low surrogate", "a\uDC00", "U+DC00", "surrogate"],
+    ["line separator", "a\u2028b", "U+2028", "line_break"],
   ])("blocks %s", (_name, text, codePoint, reason) => {
     expect(findForbiddenChars(text)).toEqual([{ index: 1, codePoint, reason }]);
   });
@@ -108,10 +108,10 @@ describe("validateTitle", () => {
     expect(validateTitle("  A cac\u0327a\u0303o \r\n")).toEqual({ ok: true, title: "A cação" });
   });
 
-  const TOO_LONG = "O título pode ter até 100 caracteres.";
+  const TOO_LONG = "title_too_long";
   test.each([
-    ["blank", " \n ", "O título é obrigatório."],
-    ["multi-line", "Linha um\r\nLinha dois", "O título deve ter uma linha só."],
+    ["blank", " \n ", "title_missing"],
+    ["multi-line", "Linha um\r\nLinha dois", "title_multiline"],
     ["101 graphemes", "👍🏽".repeat(101), TOO_LONG],
     ["one huge ZWJ grapheme", `😀${"\u200D😀".repeat(500)}`, TOO_LONG],
   ])("rejects a %s title", (_name, raw, error) => {
@@ -126,8 +126,8 @@ describe("validateTitle", () => {
   test("marks forbidden chars at their index in the untrimmed text", () => {
     expect(validateTitle(" Oi\u202E")).toEqual({
       ok: false,
-      error: "Há caracteres invisíveis ou de controle.",
-      forbidden: [{ index: 3, codePoint: "U+202E", reason: "controle de direção do texto" }],
+      error: "forbidden_chars",
+      forbidden: [{ index: 3, codePoint: "U+202E", reason: "direction" }],
     });
   });
 });
@@ -142,7 +142,7 @@ describe("validateBody", () => {
     expect(validateBody(body)).toEqual({ ok: true, body });
     expect(validateBody("a".repeat(20_001))).toEqual({
       ok: false,
-      error: "O texto pode ter até 20.000 caracteres.",
+      error: "body_too_long",
       forbidden: [],
     });
   });
@@ -150,7 +150,7 @@ describe("validateBody", () => {
   test("rejects an empty body", () => {
     expect(validateBody(" \n ")).toEqual({
       ok: false,
-      error: "O texto é obrigatório.",
+      error: "body_missing",
       forbidden: [],
     });
   });

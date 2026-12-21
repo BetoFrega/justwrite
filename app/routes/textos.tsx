@@ -5,9 +5,11 @@ import { envContext } from "~/context";
 import { stateLabel } from "~/texts/editor";
 import { listMyTexts } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
+import { stringsOf } from "~/ui/strings";
+import { useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/textos";
 
-export const meta = () => [{ title: "Meus textos · justwrite" }];
+export const meta = ({ matches }: Route.MetaArgs) => [{ title: stringsOf(matches).title.texts }];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
@@ -16,24 +18,25 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 export default function Texts({ loaderData }: Route.ComponentProps) {
+  const t = useStrings();
   const { texts } = loaderData;
   return (
     <>
       <SiteHeader nav />
       <main className="pagina">
-        <h1>Meus textos</h1>
+        <h1>{t.texts.heading}</h1>
         {texts.length === 0 ? (
-          <p className="vazio">Você ainda não escreveu nenhum texto.</p>
+          <p className="vazio">{t.texts.empty}</p>
         ) : (
           <ul className="lista">
             {texts.map((text) => (
               <li key={text.id}>
                 <div>
-                  <Link to={`/textos/${text.id}`}>{text.title || "Sem título"}</Link>
+                  <Link to={`/textos/${text.id}`}>{text.title || t.untitled}</Link>
                   <p className="sub">{text.theme}</p>
                 </div>
                 <p className="estado">
-                  {stateLabel(text.state)}. Versões: {text.versionCount}.
+                  {stateLabel(text.state, t)}. {t.texts.versions(text.versionCount)}
                 </p>
               </li>
             ))}

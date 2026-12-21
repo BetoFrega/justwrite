@@ -1,29 +1,30 @@
-export type ForbiddenChar = { index: number; codePoint: string; reason: string };
+import type { ErrorCode, ForbiddenReason } from "~/ui/strings";
+import { MAX_BODY_CODE_POINTS, MAX_TITLE_GRAPHEMES } from "./limits";
 
-type Invalid = { ok: false; error: string; forbidden: ForbiddenChar[] };
+export type ForbiddenChar = { index: number; codePoint: string; reason: ForbiddenReason };
+
+type Invalid = { ok: false; error: ErrorCode; forbidden: ForbiddenChar[] };
 export type TitleValidation = { ok: true; title: string } | Invalid;
 export type BodyValidation = { ok: true; body: string } | Invalid;
 
-const MAX_TITLE_GRAPHEMES = 100;
 // One grapheme can hide an unbounded ZWJ chain, so the title also has a code point cap.
 const MAX_TITLE_CODE_POINTS = 1000;
-const MAX_BODY_CODE_POINTS = 20_000;
 
 export function normalizeText(raw: string): string {
   return raw.replace(/\r\n?/g, "\n").normalize("NFC");
 }
 
 // Checked in order; the first match gives the reason. Every \p{Cf} is denied.
-const RULES: Array<[RegExp, string]> = [
-  [/\p{Cc}/u, "caractere de controle"],
-  [/\p{Cs}/u, "surrogate isolado"],
-  [/\p{Co}/u, "caractere de uso privado"],
-  [/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u, "controle de direção do texto"],
-  [/[\u{E0000}-\u{E007F}]/u, "caractere de tag"],
-  [/[\u180B-\u180D\u180F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u, "seletor de variação"],
-  [/\p{Cn}/u, "caractere não atribuído"],
-  [/[\p{Zl}\p{Zp}]/u, "quebra de linha fora do padrão"],
-  [/[\p{Cf}\u034F\u115F\u1160\u2800\u3164\uFFA0]/u, "caractere invisível"],
+const RULES: Array<[RegExp, ForbiddenReason]> = [
+  [/\p{Cc}/u, "control"],
+  [/\p{Cs}/u, "surrogate"],
+  [/\p{Co}/u, "private_use"],
+  [/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u, "direction"],
+  [/[\u{E0000}-\u{E007F}]/u, "tag"],
+  [/[\u180B-\u180D\u180F\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u, "variation"],
+  [/\p{Cn}/u, "unassigned"],
+  [/[\p{Zl}\p{Zp}]/u, "line_break"],
+  [/[\p{Cf}\u034F\u115F\u1160\u2800\u3164\uFFA0]/u, "invisible"],
 ];
 
 const BEFORE_ZWJ = /^[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F]$/u;
@@ -74,7 +75,7 @@ export function findForbiddenChars(text: string): ForbiddenChar[] {
   return found;
 }
 
-const invalid = (error: string, forbidden: ForbiddenChar[] = []): Invalid => ({
+const invalid = (error: ErrorCode, forbidden: ForbiddenChar[] = []): Invalid => ({
   ok: false,
   error,
   forbidden,
@@ -85,31 +86,31 @@ const countGraphemes = (text: string) =>
   Array.from(new Intl.Segmenter("pt-BR", { granularity: "grapheme" }).segment(text)).length;
 
 // Forbidden-char indexes refer to normalizeText(raw), before trimming, so the UI can mark them.
-function cleanText(raw: string, missing: string, tooLong: (text: string) => string | undefined) {
+function cleanText(raw: string, missing: ErrorCode, tooLong: (text: string) => ErrorCode | undefined) {
   const normalized = normalizeText(raw);
   const text = normalized.trim();
   if (!text) return invalid(missing);
   const lengthError = tooLong(text);
   if (lengthError) return invalid(lengthError);
   const forbidden = findForbiddenChars(normalized);
-  if (forbidden.length > 0) return invalid("Há caracteres invisíveis ou de controle.", forbidden);
+  if (forbidden.length > 0) return invalid("forbidden_chars", forbidden);
   return { ok: true as const, text };
 }
 
 export function validateTitle(raw: string): TitleValidation {
-  const result = cleanText(raw, "O título é obrigatório.", (title) => {
-    if (title.includes("\n")) return "O título deve ter uma linha só.";
+  const result = cleanText(raw, "title_missing", (title) => {
+    if (title.includes("\n")) return "title_multiline";
     const tooLong =
       countCodePoints(title) > MAX_TITLE_CODE_POINTS || countGraphemes(title) > MAX_TITLE_GRAPHEMES;
-    return tooLong ? `O título pode ter até ${MAX_TITLE_GRAPHEMES} caracteres.` : undefined;
+    return tooLong ? "title_too_long" : undefined;
   });
   return result.ok ? { ok: true, title: result.text } : result;
 }
 
 export function validateBody(raw: string): BodyValidation {
-  const result = cleanText(raw, "O texto é obrigatório.", (body) =>
+  const result = cleanText(raw, "body_missing", (body) =>
     countCodePoints(body) > MAX_BODY_CODE_POINTS
-      ? `O texto pode ter até ${MAX_BODY_CODE_POINTS.toLocaleString("pt-BR")} caracteres.`
+      ? "body_too_long"
       : undefined,
   );
   return result.ok ? { ok: true, body: result.text } : result;

@@ -7,16 +7,18 @@ import { DEFAULT_LANGUAGE } from "~/domain/language";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
-import { Constraints, credits, Editor, formatDay, PromptPlane, stateLabel } from "~/texts/editor";
+import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
+import { stringsOf } from "~/ui/strings";
+import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/home";
 
-export function meta({}: Route.MetaArgs) {
+export function meta({ matches }: Route.MetaArgs) {
   return [
     { title: "justwrite" },
-    { name: "description", content: "Treino diário de escrita criativa." },
+    { name: "description", content: stringsOf(matches).description },
   ];
 }
 
@@ -29,6 +31,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const prompt = await getTodaysPrompt(env.DB, DEFAULT_LANGUAGE, now);
   const shown = {
     id: prompt.id,
+    language: prompt.language,
     theme: prompt.theme,
     constraints: constraintTexts(prompt, prompt.language),
     wordRange: wordRange(prompt),
@@ -69,15 +72,16 @@ async function signOut() {
 }
 
 export default function Home({ loaderData, actionData }: Route.ComponentProps) {
+  const t = useStrings();
   const { user, loginFailed, today } = loaderData;
   if (!user) return <Landing loginFailed={loginFailed} prompt={today.prompt} />;
   return (
     <>
       <SiteHeader nav>
         <span className="nome">{user.name}</span>
-        <span>{credits(user.credits)}</span>
+        <span>{t.credits(user.credits)}</span>
         <button type="button" onClick={signOut}>
-          Sair
+          {t.nav.signOut}
         </button>
       </SiteHeader>
       <main>
@@ -91,36 +95,35 @@ type Today = Route.ComponentProps["loaderData"]["today"];
 
 /** Signed out: today's theme as the plane, what the practice is, and the way in. */
 function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today["prompt"] }) {
+  const t = useStrings();
+  const lang = useLangOf(prompt.language);
   return (
     <>
       <SiteHeader />
       <main>
         <div className="faixa">
           <div className="plano">
-            <p className="tema">{prompt.theme}</p>
+            <p className="tema" lang={lang}>{prompt.theme}</p>
             <p className="data">
-              <b>{formatDay(prompt.day)}</b>
-              <span>tema de hoje</span>
+              <b>{t.day(prompt.day)}</b>
+              <span>{t.landing.todaysTheme}</span>
             </p>
           </div>
           <div className="borda" aria-hidden="true" />
           <div className="papel convite">
-            <h1>Treino diário de escrita criativa.</h1>
-            <p>
-              Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe um roast: uma crítica
-              feita por IA que aponta o que funcionou e o que faltou.
-            </p>
-            {loginFailed && <p role="alert">Não deu para entrar com o GitHub. Tente de novo.</p>}
+            <h1>{t.landing.heading}</h1>
+            <p>{t.landing.pitch}</p>
+            {loginFailed && <p role="alert">{t.landing.loginFailed}</p>}
             <button type="button" className="btn" onClick={signIn}>
-              Entrar com GitHub
+              {t.landing.signIn}
             </button>
           </div>
         </div>
         <section className="faixa hoje" aria-labelledby="restricoes">
-          <h2 id="restricoes">Restrições de hoje</h2>
+          <h2 id="restricoes">{t.landing.todaysConstraints}</h2>
           <ol className="regras papel">
             {prompt.constraints.map((constraint) => (
-              <li key={constraint}>{constraint}</li>
+              <li key={constraint} lang={lang}>{constraint}</li>
             ))}
           </ol>
         </section>
@@ -130,17 +133,18 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
 }
 
 function TodaysPrompt({ prompt, text, outcome }: Today & { outcome: Route.ComponentProps["actionData"] }) {
+  const t = useStrings();
   const status = text && (
     <p>
-      <Link to={`/textos/${text.id}`}>{stateLabel(text.state)}</Link>
+      <Link to={`/textos/${text.id}`}>{stateLabel(text.state, t)}</Link>
     </p>
   );
   if (text?.state.status === "locked") {
     return (
       <PromptPlane prompt={prompt}>
-        <h2 className="titulo">{text.title || "Sem título"}</h2>
+        <h2 className="titulo">{text.title || t.untitled}</h2>
         <div className="estado">{status}</div>
-        <Constraints constraints={prompt.constraints} />
+        <Constraints prompt={prompt} />
       </PromptPlane>
     );
   }

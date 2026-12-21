@@ -841,13 +841,13 @@ q {
     list-style: none;
   }
   .restricoes summary::after {
-    content: "ver" / "";
+    content: attr(data-show) / "";
     color: var(--cinza);
     font-weight: 400;
     text-decoration: underline;
   }
   .restricoes[open] summary::after {
-    content: "ocultar" / "";
+    content: attr(data-hide) / "";
   }
   .restricoes .regras {
     padding-bottom: 12px;

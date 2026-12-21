@@ -1,7 +1,10 @@
 import { Link, NavLink } from "react-router";
 
+import { useStrings } from "./use-strings";
+
 /** The wordmark and, for a signed-in user, the two places they work in. */
 export function SiteHeader({ nav = false, children }: { nav?: boolean; children?: React.ReactNode }) {
+  const t = useStrings().nav;
   return (
     <header className="topo">
       <Link className="marca" to="/" aria-label="justwrite">
@@ -9,11 +12,11 @@ export function SiteHeader({ nav = false, children }: { nav?: boolean; children?
         <span>write</span>
       </Link>
       {nav && (
-        <nav aria-label="Principal">
+        <nav aria-label={t.label}>
           <NavLink to="/" end>
-            hoje
+            {t.today}
           </NavLink>
-          <NavLink to="/textos">meus textos</NavLink>
+          <NavLink to="/textos">{t.texts}</NavLink>
         </nav>
       )}
       {children && <div className="quem">{children}</div>}
