@@ -47,6 +47,7 @@ Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos 
   - O código checa o que é mecânico (palavras, palavras proibidas, parágrafos, primeira e última frase) e passa o resultado ao modelo como fato.
   - Toda evidência citada precisa aparecer literalmente no texto, e o código confere.
   - O texto do usuário vai delimitado como dado. Os roasts recusados ficam registrados.
+- **Conserto de defeitos:** quando a resposta passa nas checagens mas tem defeitos (sugestão que só copia uma frase do texto, prosa cortada no meio da frase, palavra colada, em camelCase ou em inglês), o app faz uma única chamada extra ao mesmo modelo, na mesma tentativa, pedindo o JSON corrigido. O pedido lista só o campo e o tipo de cada defeito, nunca o texto do aluno. A resposta nova passa pelas mesmas checagens. Se sobrar defeito, as sugestões copiadas saem e a prosa cortada termina na última frase completa. A primeira chamada pode usar os 60 s do roast; o conserto usa o que sobrar e só roda se sobrarem 15 s.
 - **Teste de qualidade:** o bake-off cego entre os modelos abertos escolhe o modelo. A suíte de injeção (`scripts/roast-injection-live.ts`) ainda não rodou contra ele.
 
 ## Custos e travas

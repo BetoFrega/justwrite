@@ -7,8 +7,16 @@ import { MODEL, ModelRefusal } from "~/ai/model";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
-import { type RoastModel, roastModel } from "./model";
-import { parseRoast, type Roast, roastRequest, STALE_PENDING_MS, TEXT_FAULTS } from "./roast";
+import { ROAST_TIMEOUT_MS, type RoastModel, roastModel } from "./model";
+import {
+  type ParsedRoast,
+  parseRoast,
+  repairRequest,
+  type Roast,
+  roastRequest,
+  STALE_PENDING_MS,
+  TEXT_FAULTS,
+} from "./roast";
 
 /** Free roasts per user per São Paulo day, across all their texts. Any further roast costs a credit. */
 export const FREE_ROASTS_PER_DAY = 1;
@@ -22,6 +30,11 @@ export const PAID_ROASTS_PER_TEXT = 5;
 export const PAID_ROASTS_PER_DAY = 100;
 /** Code points of the body a paid roast accepts: bounds the input tokens the owner pays for. */
 export const PAID_MAX_BODY = 6_000;
+/**
+ * The first call may take the whole 60 s; a repair gets what is left, and is skipped below this
+ * (roasts took 4 to 31 s in the bake-off), since a call cut by the deadline is paid for in vain.
+ */
+const REPAIR_MIN_MS = 15_000;
 
 export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: string };
 
@@ -216,9 +229,10 @@ export async function runRoast(
     if (status === "failed") await tier.afterFailure(d1, userId, new Date(finishedAt()));
     return { error: status === "refused" ? tier.textFault : TRY_AGAIN };
   };
+  const request = roastRequest(text.prompt, version);
   let raw: string;
   try {
-    raw = await model(roastRequest(text.prompt, version));
+    raw = await model(request, ROAST_TIMEOUT_MS);
   } catch (error) {
     const status = error instanceof ModelRefusal ? "refused" : "failed";
     await finish(d1, id, status, finishedAt());
@@ -228,7 +242,25 @@ export async function runRoast(
     });
     return fail(status);
   }
-  const parsed = parseRoast(raw, version, text.prompt.freeConstraints.length, { clamp: tier.clamp });
+  const parse = (answer: string) => parseRoast(answer, version, text.prompt.freeConstraints.length, { clamp: tier.clamp });
+  let parsed = parse(raw);
+  // One repair turn, in the same attempt, within what is left of the roast's 60 s.
+  const defects = parsed.defects ?? [];
+  const left = ROAST_TIMEOUT_MS - (Date.now() - started);
+  if (defects.length > 0 && left >= REPAIR_MIN_MS) {
+    let repaired: ParsedRoast | undefined;
+    try {
+      repaired = parse(await model(repairRequest(request, raw, defects), left));
+    } catch {}
+    // A failed or refused repair keeps the first outcome: the answer settled, or its refusal.
+    if (repaired?.ok) parsed = repaired;
+    log("roast_repair", {
+      roastId: id,
+      defects: defects.map((d) => d.kind),
+      result: !repaired ? "call_failed" : repaired.ok ? "ok" : repaired.reason,
+      remaining: repaired?.defects?.map((d) => d.kind) ?? [],
+    });
+  }
   if (!parsed.ok) {
     const status = TEXT_FAULTS.has(parsed.reason) ? "refused" : "failed";
     await finish(d1, id, status, finishedAt());
