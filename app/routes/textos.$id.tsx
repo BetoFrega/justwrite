@@ -103,8 +103,8 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                   {state.status === "open" && paidLeft > 0 && (
                     <Form method="post">
                       <input type="hidden" name="version" value={version.number} />
-                      <button type="submit" name="intent" value="roast-opus" disabled={balance < 1} className="btn">
-                        {balance < 1 ? "Sem créditos" : "Roast com Opus · 1 crédito"}
+                      <button type="submit" name="intent" value="roast-pago" disabled={balance < 1} className="btn">
+                        {balance < 1 ? "Sem créditos" : "Roast extra · 1 crédito"}
                       </button>
                     </Form>
                   )}
@@ -115,7 +115,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                 .map((r) => (
                   <RoastView
                     key={r.id}
-                    heading={`Roast ${r.tier === "paid" ? "com Opus " : ""}de ${formatDate(r.createdAt)}`}
+                    heading={`Roast de ${formatDate(r.createdAt)}`}
                     roast={r.roast}
                     constraints={prompt.constraints}
                     checks={version.checks}

@@ -1,11 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 
-import { opusThroughGateway } from "~/prompts/ai.server";
+import { workersAiModel } from "~/ai/model";
 import { cycleRunner } from "~/prompts/generation.server";
 
 /** Unreachable from the internet: only code holding the PROMPT_GENERATOR binding can address it. */
 export class PromptGenerator extends DurableObject<Env> {
-  private readonly runCycle = cycleRunner(this.env.DB, opusThroughGateway(this.env.AI));
+  private readonly runCycle = cycleRunner(this.env.DB, workersAiModel(this.env.AI));
 
   /**
    * Returns at once: the cycle runs under this object's waitUntil (up to 15 minutes), not the
