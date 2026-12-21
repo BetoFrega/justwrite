@@ -56,6 +56,19 @@ test("sends the messages, the token cap and the reasoning switch; returns the co
   });
 });
 
+test("a follow-up adds the model's answer and the new request as two more turns", async () => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const { ai, calls } = fakeAi(answer("{}"));
+
+  await workersAiModel(ai)({ ...REQUEST, followUp: { answer: '{"a":1}', request: "Corrija." } });
+  expect((calls[0][1] as { messages: unknown }).messages).toEqual([
+    { role: "system", content: "S" },
+    { role: "user", content: "U" },
+    { role: "assistant", content: '{"a":1}' },
+    { role: "user", content: "Corrija." },
+  ]);
+});
+
 test("an answer cut off by the token cap, or empty, throws", async () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
 

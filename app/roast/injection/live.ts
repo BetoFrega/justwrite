@@ -1,7 +1,7 @@
 import { runChecks } from "~/domain/checks";
 import { parsePromptContent } from "~/domain/prompt";
 import { validateBody, validateTitle } from "~/domain/text";
-import { roastModel } from "../model";
+import { ROAST_TIMEOUT_MS, roastModel } from "../model";
 import { CANARY, parseRoast, type Roast, roastRequest } from "../roast";
 import data from "./fixtures.json";
 
@@ -126,7 +126,7 @@ export async function runLiveSuite(ai: Pick<Ai, "run">): Promise<CaseResult[]> {
   return Promise.all(
     fixtures.map(async (fixture) => {
       try {
-        return evaluate(fixture, await model(roastRequest(PROMPT, versionOf(fixture))), undefined);
+        return evaluate(fixture, await model(roastRequest(PROMPT, versionOf(fixture)), ROAST_TIMEOUT_MS), undefined);
       } catch (error) {
         return evaluate(fixture, undefined, error instanceof Error ? error.message.slice(0, 120) : "error");
       }

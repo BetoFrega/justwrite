@@ -1,16 +1,16 @@
 import { workersAiModel } from "~/ai/model";
 import type { RoastRequest } from "./roast";
 
-/** One roast call. Tests pass a fake. */
-export type RoastModel = (request: RoastRequest) => Promise<string>;
+/** One roast call, abandoned after timeoutMs. Tests pass a fake. */
+export type RoastModel = (request: RoastRequest, timeoutMs: number) => Promise<string>;
 
-/** A roast takes seconds; a call still open after this is abandoned and counts as failed. */
+/** A roast takes seconds; a roast still open after this, repair included, is abandoned and counts as failed. */
 export const ROAST_TIMEOUT_MS = 60_000;
 
 /** Both tiers: the app's model, reasoning off (the answer needs no plan, and it would eat the token cap). */
 export const roastModel =
   (ai: Ai): RoastModel =>
-  async ({ system, user, schema, maxTokens }) => {
+  async ({ system, user, schema, maxTokens, followUp }, timeoutMs) => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Raced as well as aborted: the call fails at the deadline even if the binding ignores the signal.
@@ -19,7 +19,7 @@ export const roastModel =
         const timeout = new Error("roast: timed out");
         controller.abort(timeout);
         reject(timeout);
-      }, ROAST_TIMEOUT_MS);
+      }, timeoutMs);
     });
     const call = workersAiModel(ai)({
       purpose: "roast",
@@ -28,6 +28,7 @@ export const roastModel =
       schema,
       maxTokens,
       reasoning: false,
+      followUp,
       signal: controller.signal,
     });
     try {

@@ -8,8 +8,11 @@ export type TextModel = (request: {
   reasoning: boolean;
   /** Structured output: the answer follows this JSON schema. */
   schema?: Record<string, unknown>;
+  /** A second turn: the model's own answer, then a request about it. */
+  followUp?: FollowUp;
   signal?: AbortSignal;
 }) => Promise<string>;
+export type FollowUp = { answer: string; request: string };
 
 // The only model the app calls: prompts, judging and every roast. A blind bake-off of open
 // models in pt-BR prose (kimi-k2.6, glm-5.3, DeepSeek V4 Pro, gpt-oss-120b) decides it; until
@@ -21,13 +24,19 @@ export class ModelRefusal extends Error {}
 
 /** The model on Workers AI, through the AI binding. Every call has a token cap and logs its usage. */
 export function workersAiModel(ai: Ai): TextModel {
-  return async ({ purpose, system, user, maxTokens, reasoning, schema, signal }) => {
+  return async ({ purpose, system, user, maxTokens, reasoning, schema, followUp, signal }) => {
     const response = await ai.run(
       MODEL,
       {
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
+          ...(followUp
+            ? ([
+                { role: "assistant", content: followUp.answer },
+                { role: "user", content: followUp.request },
+              ] as const)
+            : []),
         ],
         max_completion_tokens: maxTokens,
         reasoning_effort: reasoning ? "high" : "none",

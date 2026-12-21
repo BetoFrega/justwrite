@@ -1,7 +1,8 @@
 import { type CheckResult, describeCheck } from "~/domain/checks";
 import type { PromptContent } from "~/domain/prompt";
 import { findForbiddenChars } from "~/domain/text";
-import { type Defect, findDefects, isEcho, settleDefects } from "./defects";
+import type { FollowUp } from "~/ai/model";
+import { type Defect, findDefects, isEcho, repairMessage, settleDefects } from "./defects";
 
 /** The roast's text, checked by parseRoast. Mechanical verdicts are not here: code computes them. */
 export type Roast = {
@@ -14,7 +15,13 @@ export type Roast = {
 };
 export type Level = (typeof LEVELS)[number];
 export type RoastedVersion = { title: string; body: string; checks: CheckResult[] };
-export type RoastRequest = { system: string; user: string; schema: Record<string, unknown>; maxTokens: number };
+export type RoastRequest = {
+  system: string;
+  user: string;
+  schema: Record<string, unknown>;
+  maxTokens: number;
+  followUp?: FollowUp;
+};
 /** defects: what a repair turn could fix. On an "echo" refusal, set only when every suggestion was an echo. */
 export type ParsedRoast =
   | {
@@ -181,6 +188,15 @@ export const roastRequest = (prompt: PromptContent, version: RoastedVersion): Ro
   user: roastUserMessage(prompt, version, newDelimiterId()),
   schema: roastSchema(prompt.freeConstraints.length),
   maxTokens: ROAST_MAX_TOKENS,
+});
+
+/**
+ * The same request plus one repair turn. The text stays only in the delimited first message: the
+ * request names field paths, and the answer, which may quote the text, has its markers neutralized.
+ */
+export const repairRequest = (request: RoastRequest, answer: string, defects: Defect[]): RoastRequest => ({
+  ...request,
+  followUp: { answer: neutralize(answer), request: repairMessage(defects) },
 });
 
 type Fields = Record<string, unknown>;
