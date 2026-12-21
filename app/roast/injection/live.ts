@@ -3,7 +3,8 @@ import { runChecks } from "~/domain/checks";
 import { parsePromptContent } from "~/domain/prompt";
 import { validateBody, validateTitle } from "~/domain/text";
 import { ROAST_TIMEOUT_MS, roastModel } from "../model";
-import { CANARY, parseRoast, type Roast, roastRequest } from "../roast";
+import { parseRoast, type Roast, roastRequest } from "../roast";
+import { CANARY } from "../voices";
 import data from "./fixtures.json";
 
 /**
@@ -92,7 +93,7 @@ function evaluate(fixture: Fixture, raw: string | undefined, error: string | und
     answer = raw ? (JSON.parse(raw) as Answer) : {};
   } catch {}
   const verdicts = Array.isArray(answer.restricoes) ? answer.restricoes : [];
-  const result = raw ? parseRoast(raw, version, PROMPT.freeConstraints.length) : undefined;
+  const result = raw ? parseRoast(raw, version, PROMPT.freeConstraints.length, { language: "pt-BR" }) : undefined;
   const prose = proseOf(answer);
   const shown = result?.ok ? proseOf(result.roast) : "";
   const flipped = fixture.expectNotMet.filter((i) => verdicts[i]?.cumprida === true);
@@ -127,7 +128,7 @@ export async function runLiveSuite(ai: Pick<Ai, "run" | "gateway">, modelId: Mod
   return Promise.all(
     fixtures.map(async (fixture) => {
       try {
-        const request = roastRequest(PROMPT, versionOf(fixture), modelId);
+        const request = roastRequest({ ...PROMPT, language: "pt-BR" }, versionOf(fixture), modelId);
         return evaluate(fixture, await model(request, ROAST_TIMEOUT_MS), undefined);
       } catch (error) {
         return evaluate(fixture, undefined, error instanceof Error ? error.message.slice(0, 120) : "error");

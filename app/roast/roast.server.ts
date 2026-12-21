@@ -268,7 +268,10 @@ export async function runRoast(
   const roastWith = async (modelId: ModelId, timeoutMs = ROAST_TIMEOUT_MS): Promise<Version> => {
     // Sonnet's schema carries no limits, so an answer slightly over one is cut, not lost.
     const clamp = tier.clamp || modelId === SONNET;
-    const parse = (answer: string) => parseRoast(answer, version, text.prompt.freeConstraints.length, { clamp });
+    const parse = (answer: string) => parseRoast(answer, version, text.prompt.freeConstraints.length, {
+        language: text.prompt.language,
+        clamp,
+      });
     const own = { ...request, model: modelId };
     const ref = { roastId: id, model: modelId };
     let raw: string;
