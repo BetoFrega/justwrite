@@ -24,9 +24,8 @@
 		{
 			"binding": "DB",
 			"database_name": "justwrite",
-			// PLACEHOLDER until the owner runs `npx wrangler d1 create justwrite` and pastes the
-			// database_id it prints here (docs/deploy.md, step 2). Local dev and CI never need it.
-			"database_id": "00000000-0000-0000-0000-000000000000"
+			// Production database. Not a secret; local dev and CI never reach it.
+			"database_id": "135e4bbe-e84d-4151-81b8-e61a36f15e06"
 		}
 	],
 	// Workers AI (needs Workers Paid), and AI Gateway for Sonnet, whose key is stored on the gateway.
