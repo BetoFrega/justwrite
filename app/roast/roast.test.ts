@@ -45,6 +45,7 @@ test("a well-formed answer is accepted as is", () => {
   expect(parse(answer())).toEqual({
     ok: true,
     roast: ROAST,
+    defects: [],
     droppedQuotes: 0,
     droppedSuggestions: 0,
     strippedLinks: 0,
@@ -123,8 +124,10 @@ test("with clamp, counts and lengths over the cap are cut to it; the safety chec
   expect(over).toMatchObject({
     ok: true,
     clamped: true,
+    // The cap cut it mid-sentence: it ends at the last full sentence instead.
+    defects: [{ field: "comentario", kind: "cut" }],
     roast: {
-      comentario: "Muito bom texto. ".repeat(35) + "Muito",
+      comentario: "Muito bom texto. ".repeat(35).trimEnd(),
       restricoes: ROAST.restricoes,
       sugestoes: [...ROAST.sugestoes, ...ROAST.sugestoes],
     },
@@ -157,6 +160,24 @@ test("a suggestion that only repeats the text is dropped", () => {
   if (!parsed.ok) throw new Error(parsed.reason);
   expect(parsed.droppedSuggestions).toBe(1);
   expect(parsed.roast.sugestoes.map((s) => s.texto)).toEqual(["Dê voz a alguém.", "Troque o narrador."]);
+});
+
+test("prose cut mid-word ends at its last full sentence; stray tokens are reported, not changed", () => {
+  const parsed = parse(
+    answer((r) => {
+      r.comentario = "A história começa bem. Mas o fim corre demais e 'aWeek";
+      r.fecho = "Continue, parece um.robot!";
+    }),
+  );
+  expect(parsed).toMatchObject({
+    ok: true,
+    roast: { comentario: "A história começa bem.", fecho: "Continue, parece um.robot!" },
+    defects: [
+      { field: "comentario", kind: "cut" },
+      { field: "comentario", kind: "token" },
+      { field: "fecho", kind: "token" },
+    ],
+  });
 });
 
 test("links and markup in the model's prose become plain text", () => {
