@@ -2,11 +2,13 @@ import { type ActionFunctionArgs, data } from "react-router";
 
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { MAX_REASON, PAID_MAX_BODY } from "~/domain/limits";
 import { countCodePoints } from "~/domain/text";
 import { FALLBACK_MODELS, type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
+import type { ErrorCode } from "~/ui/strings";
 import { ROAST_TIMEOUT_MS, type RoastModel, roastModel } from "./model";
 import {
   type ParsedRoast,
@@ -28,8 +30,6 @@ export const FREE_ROASTS_GLOBAL_PER_DAY = 300;
 export const PAID_ROASTS_PER_TEXT = 5;
 /** Paid roasts per São Paulo day, across all users: a kill switch on what the owner pays. */
 export const PAID_ROASTS_PER_DAY = 100;
-/** Code points of the body a paid roast accepts: bounds the input tokens the owner pays for. */
-export const PAID_MAX_BODY = 6_000;
 /**
  * The first call may take the whole 60 s; a repair or a fallback gets what is left, and is skipped below this
  * (roasts took 4 to 31 s in the bake-off), since a call cut by the deadline is paid for in vain.
@@ -40,17 +40,8 @@ const DUEL_ODDS = 3;
 
 /** duel: the duel's second version, when both models gave a valid roast. */
 type Roasted = { id: number; roast: Roast; duel?: { id: number; roast: Roast } };
-export type RoastOutcome = { roasted: Roasted } | { error: string };
+export type RoastOutcome = { roasted: Roasted } | { error: ErrorCode };
 
-const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
-const NO_FREE_LEFT = "Você já usou o roast grátis de hoje. Amanhã tem outro.";
-const NO_FREE_TODAY = "Os roasts grátis chegaram ao limite de hoje. Amanhã tem mais.";
-const NO_CREDITS = "Você não tem créditos para mais um roast.";
-const NO_PAID_LEFT = "Este texto já teve todos os roasts pagos possíveis.";
-const NO_PAID_TODAY = "Os roasts pagos chegaram ao limite de hoje. Tente de novo amanhã.";
-const MODEL_REFUSED = "O modelo recusou este texto, e o crédito foi gasto.";
-const TOO_LONG_TO_PAY = `O roast pago aceita textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres.`;
-export const TRY_AGAIN = "Não deu para gerar o roast agora. Tente de novo.";
 
 const log = (event: string, data: object) => console.log(JSON.stringify({ event, ...data }));
 
@@ -162,22 +153,22 @@ async function reservePaidRoast(
 const TIERS = {
   free: {
     reserve: reserveFreeRoast,
-    refusal: async (d1: D1Database, _userId: string, now: Date) =>
-      (await roastsToday(d1, "free", now)) >= FREE_ROASTS_GLOBAL_PER_DAY ? NO_FREE_TODAY : NO_FREE_LEFT,
+    refusal: async (d1: D1Database, _userId: string, now: Date): Promise<ErrorCode> =>
+      (await roastsToday(d1, "free", now)) >= FREE_ROASTS_GLOBAL_PER_DAY ? "no_free_today" : "no_free_left",
     afterFailure: async () => {},
-    textFault: TRY_AGAIN,
+    textFault: "try_again" as ErrorCode,
     clamp: false,
     maxBody: Infinity,
   },
   paid: {
     reserve: reservePaidRoast,
-    refusal: async (d1: D1Database, userId: string, now: Date) => {
-      if ((await settleCredits(d1, userId, now)) < 1) return NO_CREDITS;
-      return (await roastsToday(d1, "paid", now)) >= PAID_ROASTS_PER_DAY ? NO_PAID_TODAY : NO_PAID_LEFT;
+    refusal: async (d1: D1Database, userId: string, now: Date): Promise<ErrorCode> => {
+      if ((await settleCredits(d1, userId, now)) < 1) return "no_credits";
+      return (await roastsToday(d1, "paid", now)) >= PAID_ROASTS_PER_DAY ? "no_paid_today" : "no_paid_left";
     },
     // Refunds the credit: a failed or stale paid roast gets its refund entry (refused ones do not).
     afterFailure: (d1: D1Database, userId: string, at: Date) => settleCredits(d1, userId, at),
-    textFault: MODEL_REFUSED,
+    textFault: "model_refused" as ErrorCode,
     // An answer over a length or count cap is cut to it, not paid for in vain.
     clamp: true,
     maxBody: PAID_MAX_BODY,
@@ -246,12 +237,12 @@ export async function runRoast(
   const version = text?.versions.find((v) => v.number === ref.versionNumber);
   if (!text || !version) return undefined;
   const tier = TIERS[tierName];
-  if (countCodePoints(version.body) > tier.maxBody) return { error: TOO_LONG_TO_PAY };
+  if (countCodePoints(version.body) > tier.maxBody) return { error: "too_long_to_pay" };
   const modelIds = drawModels();
   const id = await tier.reserve(d1, userId, text.id, version.number, now, modelIds[0]);
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) {
-    return { error: text.state.status === "open" ? await tier.refusal(d1, userId, now) : LOCKED };
+    return { error: text.state.status === "open" ? await tier.refusal(d1, userId, now) : "text_locked" };
   }
   const ids = modelIds.length === 1 ? [id] : [id, await addDuel(d1, id, modelIds[1])];
 
@@ -261,7 +252,7 @@ export async function runRoast(
   // The text's fault (the model refused it, or it steered the verdicts) spends a paid credit.
   const fail = async (status: "failed" | "refused") => {
     if (status === "failed") await tier.afterFailure(d1, userId, new Date(finishedAt()));
-    return { error: status === "refused" ? tier.textFault : TRY_AGAIN };
+    return { error: status === "refused" ? tier.textFault : "try_again" };
   };
   const request = roastRequest(text.prompt, version, modelIds[0]);
   const left = () => ROAST_TIMEOUT_MS - (Date.now() - started);
@@ -425,8 +416,7 @@ export async function roastIntent(
   return running;
 }
 
-const ALREADY_VOTED = "Você já votou neste duelo.";
-export type VoteOutcome = { voted: true } | { error: string };
+export type VoteOutcome = { voted: true } | { error: ErrorCode };
 
 /**
  * Records the author's pick in one of their text's duels: only a duel whose two versions are
@@ -461,7 +451,7 @@ export async function castVote(
     )
     .bind(userId, ref.textId, ref.duelId)
     .first();
-  return theirs ? { error: ALREADY_VOTED } : undefined;
+  return theirs ? { error: "already_voted" } : undefined;
 }
 
 /** The "votar" intent on /textos/:id: fields duel and escolha, both roast ids. */
@@ -478,12 +468,7 @@ export async function voteIntent(
   return castVote(context.get(envContext).DB, userId, ref, new Date());
 }
 
-/** Code points a thumbs-down's reason may have, after trimming. */
-const MAX_REASON = 500;
-const NO_REASON = "Conte por que este roast não ajudou.";
-const REASON_TOO_LONG = `Use até ${MAX_REASON} caracteres para contar por quê.`;
-const ALREADY_DISLIKED = "Você já disse por que este roast não ajudou.";
-export type FeedbackOutcome = { recorded: true } | { error: string };
+export type FeedbackOutcome = { recorded: true } | { error: ErrorCode };
 
 /**
  * Records the author's thumbs-down on one finished roast of their text, a duel's version
@@ -497,8 +482,8 @@ export async function dislikeRoast(
   now: Date,
 ): Promise<FeedbackOutcome | undefined> {
   const reason = ref.reason.trim();
-  if (!reason) return { error: NO_REASON };
-  if (countCodePoints(reason) > MAX_REASON) return { error: REASON_TOO_LONG };
+  if (!reason) return { error: "no_reason" };
+  if (countCodePoints(reason) > MAX_REASON) return { error: "reason_too_long" };
   const recorded = await d1
     .prepare(
       `INSERT INTO roast_feedback (roast_id, reason, created_at)
@@ -519,7 +504,7 @@ export async function dislikeRoast(
     )
     .bind(userId, ref.textId, ref.roastId)
     .first();
-  return theirs ? { error: ALREADY_DISLIKED } : undefined;
+  return theirs ? { error: "already_disliked" } : undefined;
 }
 
 /** The "nao-ajudou" intent on /textos/:id: fields roast (its id) and motivo. */

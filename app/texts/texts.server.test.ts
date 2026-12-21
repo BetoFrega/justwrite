@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
+import { MAX_VERSIONS } from "~/domain/limits";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { startPlatform } from "~/testing/platform";
-import { getText, listMyTexts, MAX_VERSIONS, saveDraft, sendVersion } from "./texts.server";
+import { getText, listMyTexts, saveDraft, sendVersion } from "./texts.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -66,9 +67,9 @@ test("a draft autosaves on today's prompt without a title and spends nothing", a
 test("a draft on a queued prompt that isn't today's gets today's; invalid characters are marked", async () => {
   expect(await saveDraft(db, "ana", today + 1, POEM, T0)).toMatchObject({ mismatch: { id: today } });
   expect(await saveDraft(db, "ana", today, { title: "Oi\u200B", body: "" }, T0)).toEqual({
-    error: "Há caracteres invisíveis ou de controle.",
+    error: "forbidden_chars",
     field: "title",
-    forbidden: [{ index: 2, codePoint: "U+200B", reason: "caractere invisível" }],
+    forbidden: [{ index: 2, codePoint: "U+200B", reason: "invisible" }],
   });
 });
 
@@ -93,7 +94,7 @@ test("the first send spends today's prompt, freezes version 1 and opens a 24h wi
 
 test("a send requires a title", async () => {
   expect(await send("ana", T0, { title: "", body: "Sem título" })).toEqual({
-    error: "O título é obrigatório.",
+    error: "title_missing",
     field: "title",
     forbidden: [],
   });
@@ -129,7 +130,7 @@ test("the text locks 24h after the first send but stays readable", async () => {
   const v2 = { title: "Chuva", body: "Quase no limite." };
 
   expect(await send("ana", at(24, -1), v2)).toMatchObject({ sent: { number: 2 } });
-  const locked = { error: "Este texto já travou: passaram 24h do primeiro envio." };
+  const locked = { error: "text_locked" };
   expect(await send("ana", at(24), { ...v2, body: "Tarde demais." })).toEqual(locked);
   expect(await saveDraft(db, "ana", today, v2, at(24))).toEqual(locked);
   const text = (await getText(db, "ana", { promptId: today }, at(24)))!;
@@ -146,7 +147,7 @@ test("a prompt takes first sends for 72h after its first submission; sent texts 
     sent: { number: 2 },
   });
   await db.prepare("DELETE FROM text WHERE user_id = 'ana'").run();
-  const closed = { error: "Este prompt não aceita mais textos." };
+  const closed = { error: "prompt_closed" };
   expect(await saveDraft(db, "ana", today, POEM, at(72))).toEqual(closed);
   expect(await send("ana", at(72))).toEqual(closed);
 });
@@ -155,7 +156,7 @@ test(`a text takes at most ${MAX_VERSIONS} versions`, async () => {
   for (let i = 1; i <= MAX_VERSIONS; i++) await send("ana", T0, { title: "Chuva", body: `Versão ${i}.` });
 
   expect(await send("ana", T0, { title: "Chuva", body: "Mais uma." })).toEqual({
-    error: `Este texto já tem ${MAX_VERSIONS} versões, o máximo.`,
+    error: "too_many_versions",
   });
   expect((await versionNumbers()).at(-1)).toBe(MAX_VERSIONS);
 });

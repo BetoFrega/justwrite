@@ -2,22 +2,11 @@ import type { ReactNode } from "react";
 import { Form } from "react-router";
 
 import type { CheckResult } from "~/domain/checks";
-import type { Level, Roast } from "./roast";
+import type { Language } from "~/domain/language";
+import { useStrings } from "~/ui/use-strings";
+import type { Roast } from "./roast";
 import type { ShownRoast } from "./roast.server";
 
-const LEVEL: Record<Level, string> = {
-  infantil: "infantil",
-  intermediario: "intermediário",
-  avancado: "avançado",
-  profissional: "profissional",
-};
-// The personas the roast prompt assigns to each level.
-const PERSONA: Record<Level, string> = {
-  infantil: "Professor do fundamental",
-  intermediario: "Professor de oficina literária",
-  avancado: "Editor literário",
-  profissional: "Editor literário",
-};
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /**
@@ -31,12 +20,16 @@ export function RoastView(props: {
   roast: Roast;
   /** The writer already gave this roast a thumbs-down. */
   disliked: boolean;
+  /** The roast's language, when it is not the page's. */
+  lang?: Language;
   constraints: string[];
   checks: CheckResult[];
   /** Under the score: a duel's vote. */
   children?: ReactNode;
 }) {
-  const { roast, constraints, checks } = props;
+  const strings = useStrings();
+  const t = strings.roast;
+  const { roast, constraints, checks, lang } = props;
   const verdicts = [
     ...checks.map((c) => ({ met: c.passed, evidence: `${capitalized(c.detail)}.`, quote: "" })),
     ...roast.restricoes.map((v) => ({ met: v.cumprida, evidence: v.motivo, quote: v.trecho })),
@@ -47,10 +40,10 @@ export function RoastView(props: {
       <div className="faixa">
         <div className="plano">
           <p className="prof">
-            <strong>{PERSONA[roast.nivel]}</strong>
-            <span>Nível estimado: {LEVEL[roast.nivel]}</span>
+            <strong>{t.persona[roast.nivel]}</strong>
+            <span>{t.estimated(t.level[roast.nivel])}</span>
           </p>
-          <p className="fala">{roast.comentario}</p>
+          <p className="fala" lang={lang}>{roast.comentario}</p>
         </div>
         <div className="borda" aria-hidden="true" />
         <div className="papel placar">
@@ -59,27 +52,25 @@ export function RoastView(props: {
             {verdicts.map((v, i) => (
               <li key={i} className={v.met ? "sim" : "nao"}>
                 {i + 1}
-                <span className="sr-only">{v.met ? ", cumprida" : ", não cumprida"}</span>
+                <span className="sr-only">{`, ${v.met ? t.met : t.notMet}`}</span>
               </li>
             ))}
           </ol>
           <p>
-            <strong>
-              {met} de {verdicts.length} cumpridas.
-            </strong>
+            <strong>{t.score(met, verdicts.length)}</strong>
           </p>
           {props.children}
         </div>
       </div>
       <div className="mesa">
-        <ol className="checks" aria-label="Restrições">
+        <ol className="checks" aria-label={strings.editor.constraints}>
           {verdicts.map((v, i) => (
             <li key={i} className={v.met ? "sim" : "nao"}>
               <p className="r">
-                {constraints[i]}{" "}
-                {v.met ? <span className="sr-only">cumprida</span> : <span className="st">não cumprida</span>}
+                {lang ? <span lang={lang}>{constraints[i]}</span> : constraints[i]}{" "}
+                {v.met ? <span className="sr-only">{t.met}</span> : <span className="st">{t.notMet}</span>}
               </p>
-              <p className="ev">
+              <p className="ev" lang={lang}>
                 {v.evidence}
                 {v.quote && (
                   <>
@@ -92,8 +83,8 @@ export function RoastView(props: {
           ))}
         </ol>
         <div className="critica">
-          <h5>Sugestões</h5>
-          <ol className="sugestoes">
+          <h5>{t.suggestions}</h5>
+          <ol className="sugestoes" lang={lang}>
             {roast.sugestoes.map((s, i) => (
               <li key={i}>
                 <p>{s.texto}</p>
@@ -105,23 +96,23 @@ export function RoastView(props: {
               </li>
             ))}
           </ol>
-          <p className="fecho">{roast.fecho}</p>
+          <p className="fecho" lang={lang}>{roast.fecho}</p>
           {props.disliked ? (
-            <p className="nao-ajudou">Obrigado, anotado.</p>
+            <p className="nao-ajudou">{t.thanks}</p>
           ) : (
             <details className="nao-ajudou">
               <summary>
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                   <path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
                 </svg>
-                Este roast não ajudou
+                {t.unhelpful}
               </summary>
               <Form method="post">
                 <input type="hidden" name="roast" value={props.id} />
-                <label htmlFor={`motivo-${props.id}`}>O que faltou ou o que estava errado?</label>
+                <label htmlFor={`motivo-${props.id}`}>{t.whatWasMissing}</label>
                 <textarea id={`motivo-${props.id}`} name="motivo" required rows={3} />
                 <button type="submit" name="intent" value="nao-ajudou" className="btn vazado">
-                  Enviar
+                  {t.sendReason}
                 </button>
               </Form>
             </details>
@@ -140,19 +131,21 @@ const SIDES = ["A", "B"];
  */
 export function DuelView(props: {
   duel: Pick<ShownRoast, "id" | "roast" | "duel" | "chosen" | "disliked">;
+  lang?: Language;
   constraints: string[];
   checks: CheckResult[];
 }) {
-  const { duel, constraints, checks } = props;
+  const t = useStrings().duel;
+  const { duel, lang, constraints, checks } = props;
   const sides = [{ id: duel.id, roast: duel.roast }, duel.duel!];
   const chosen = sides.findIndex((side) => side.id === duel.chosen);
   return (
     <div className="duelo">
       <p className="duelo-intro">
-        <strong>Duelo às cegas.</strong>{" "}
+        <strong>{t.title}</strong>{" "}
         {chosen === -1
-          ? "Dois modelos de IA diferentes fizeram estes roasts, sem dizer qual é qual. Vote no que mais ajudou: os votos ajudam a escolher o modelo do justwrite."
-          : `Você preferiu o roast ${SIDES[chosen]}. Obrigado pelo voto.`}
+          ? t.intro
+          : t.voted(SIDES[chosen])}
       </p>
       {sides.map((side, i) => (
         <RoastView
@@ -161,6 +154,7 @@ export function DuelView(props: {
           heading={`Roast ${SIDES[i]}`}
           roast={side.roast}
           disliked={!!duel.disliked?.includes(side.id)}
+          lang={lang}
           constraints={constraints}
           checks={checks}
         >
@@ -169,11 +163,11 @@ export function DuelView(props: {
               <input type="hidden" name="duel" value={duel.id} />
               <input type="hidden" name="escolha" value={side.id} />
               <button type="submit" name="intent" value="votar" className="btn">
-                Prefiro o roast {SIDES[i]}
+                {t.pick(SIDES[i])}
               </button>
             </Form>
           ) : (
-            chosen === i && <p className="escolha">Sua escolha</p>
+            chosen === i && <p className="escolha">{t.yourPick}</p>
           )}
         </RoastView>
       ))}

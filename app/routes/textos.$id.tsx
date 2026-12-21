@@ -6,13 +6,15 @@ import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, voteIntent } from "~/roast/roast.server";
 import { DuelView, RoastView } from "~/roast/roast-view";
-import { Constraints, credits, Editor, formatDate, PromptPlane, stateLabel } from "~/texts/editor";
+import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
+import { stringsOf } from "~/ui/strings";
+import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/textos.$id";
 
-export const meta = () => [{ title: "Texto · justwrite" }];
+export const meta = ({ matches }: Route.MetaArgs) => [{ title: stringsOf(matches).title.text }];
 
 export async function loader({ request, context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
@@ -28,6 +30,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     credits: await settleCredits(env.DB, user.id, now),
     prompt: {
       id: prompt.id,
+      language: prompt.language,
       theme: prompt.theme,
       constraints: constraintTexts(prompt, prompt.language),
       wordRange: wordRange(prompt),
@@ -58,22 +61,24 @@ export async function action({ request, context, params }: Route.ActionArgs) {
 
 export default function TextPage({ loaderData, actionData }: Route.ComponentProps) {
   const { prompt, state, versions, roasts, freeLeft, paidLeft, credits: balance } = loaderData;
+  const t = useStrings();
+  const lang = useLangOf(prompt.language);
   // Roast, vote and thumbs-down outcomes show above the versions; the editor's go to the editor.
   const roastOutcome = actionData && "outcome" in actionData ? actionData.outcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
   return (
     <>
       <SiteHeader nav>
-        <span>{credits(balance)}</span>
+        <span>{t.credits(balance)}</span>
       </SiteHeader>
       <main>
         {state.status === "locked" ? (
           <PromptPlane prompt={prompt}>
-            <h2 className="titulo">{loaderData.title || "Sem título"}</h2>
+            <h2 className="titulo">{loaderData.title || t.untitled}</h2>
             <div className="estado">
-              <p>{stateLabel(state)}</p>
+              <p>{stateLabel(state, t)}</p>
             </div>
-            <Constraints constraints={prompt.constraints} />
+            <Constraints prompt={prompt} />
           </PromptPlane>
         ) : (
           <Editor
@@ -81,24 +86,22 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
             prompt={prompt}
             draft={loaderData}
             outcome={editorOutcome}
-            status={<p>{stateLabel(state)}</p>}
+            status={<p>{stateLabel(state, t)}</p>}
           />
         )}
         <section className="versoes" aria-labelledby="versoes">
-          <h2 id="versoes">Versões</h2>
-          {roastOutcome && "error" in roastOutcome && <p role="alert">{roastOutcome.error}</p>}
-          {versions.length === 0 && <p>Nenhuma versão enviada.</p>}
+          <h2 id="versoes">{t.versions.heading}</h2>
+          {roastOutcome && "error" in roastOutcome && <p role="alert">{t.errors[roastOutcome.error]}</p>}
+          {versions.length === 0 && <p>{t.versions.none}</p>}
           {versions.map((version) => (
             <article key={version.number}>
               <div className="versao">
                 <div>
-                  <h3>
-                    Versão {version.number}: {version.title}
-                  </h3>
-                  <p>Enviada em {formatDate(version.createdAt)}</p>
+                  <h3>{t.versions.name(version.number, version.title)}</h3>
+                  <p>{t.versions.sentAt(t.dateTime(version.createdAt))}</p>
                   <details>
-                    <summary>Ler a versão enviada</summary>
-                    <p className="corpo">{version.body}</p>
+                    <summary>{t.versions.read}</summary>
+                    <p className="corpo" lang={lang}>{version.body}</p>
                   </details>
                 </div>
                 <div className="acoes">
@@ -106,7 +109,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                     <Form method="post">
                       <input type="hidden" name="version" value={version.number} />
                       <button type="submit" name="intent" value="roast" className="btn vazado">
-                        Pedir o roast grátis de hoje
+                        {t.versions.freeRoast}
                       </button>
                     </Form>
                   )}
@@ -114,7 +117,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                     <Form method="post">
                       <input type="hidden" name="version" value={version.number} />
                       <button type="submit" name="intent" value="roast-pago" disabled={balance < 1} className="btn">
-                        {balance < 1 ? "Sem créditos" : "Roast extra · 1 crédito"}
+                        {balance < 1 ? t.versions.noCredits : t.versions.paidRoast}
                       </button>
                     </Form>
                   )}
@@ -124,14 +127,15 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                 .filter((r) => r.versionNumber === version.number)
                 .map((r) =>
                   r.duel ? (
-                    <DuelView key={r.id} duel={r} constraints={prompt.constraints} checks={version.checks} />
+                    <DuelView key={r.id} duel={r} lang={lang} constraints={prompt.constraints} checks={version.checks} />
                   ) : (
                     <RoastView
                       key={r.id}
                       id={r.id}
-                      heading={`Roast de ${formatDate(r.createdAt)}`}
+                      heading={t.versions.roastFrom(t.dateTime(r.createdAt))}
                       roast={r.roast}
                       disliked={!!r.disliked}
+                      lang={lang}
                       constraints={prompt.constraints}
                       checks={version.checks}
                     />

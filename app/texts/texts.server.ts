@@ -4,11 +4,11 @@ import { drizzle } from "drizzle-orm/d1";
 import { prompt, textVersion, userText } from "~/db/schema";
 import { type CheckResult, runChecks } from "~/domain/checks";
 import { type ForbiddenChar, validateBody, validateTitle } from "~/domain/text";
+import { MAX_VERSIONS } from "~/domain/limits";
+import type { ErrorCode } from "~/ui/strings";
 import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/prompts/queue.server";
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
-/** Versions per text; a cost and storage guard (each version may get roasted). */
-export const MAX_VERSIONS = 20;
 
 /** draft: never sent. open: sent, accepts versions until locksAt. locked: read-only. */
 export type TextState =
@@ -39,15 +39,11 @@ export type TextSummary = {
 
 export type Draft = { title: string; body: string };
 export type Refusal =
-  | { error: string; field: "title" | "body"; forbidden: ForbiddenChar[] }
-  | { error: string; field?: undefined };
+  | { error: ErrorCode; field: "title" | "body"; forbidden: ForbiddenChar[] }
+  | { error: ErrorCode; field?: undefined };
 type Mismatch = { mismatch: Prompt };
 export type SaveResult = { saved: { textId: number } } | Mismatch | Refusal;
 export type SendResult = { sent: { textId: number; number: number } } | Mismatch | Refusal;
-
-const PROMPT_CLOSED = "Este prompt não aceita mais textos.";
-const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
-const TOO_MANY = `Este texto já tem ${MAX_VERSIONS} versões, o máximo.`;
 
 type Row = typeof userText.$inferSelect;
 
@@ -108,13 +104,13 @@ export async function saveDraft(
   if (!("ok" in valid)) return valid;
   const row = await findRow(d1, userId, promptId);
   const open = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
-  if (!open) return { error: PROMPT_CLOSED };
+  if (!open) return { error: "prompt_closed" };
   if (open.status === "queued") {
     const todays = await getTodaysPrompt(d1, open.language, now);
     if (todays.id !== open.id) return { mismatch: todays };
   }
   const result = await upsertDraft(d1, userId, promptId, valid.draft, now).run();
-  if (result.meta.changes === 0) return { error: LOCKED };
+  if (result.meta.changes === 0) return { error: "text_locked" };
   return { saved: { textId: (await findRow(d1, userId, promptId))!.id } };
 }
 
@@ -135,7 +131,7 @@ export async function sendVersion(
   const { title, body } = valid.draft;
   const row = await findRow(d1, userId, promptId);
   let target = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
-  if (!target) return { error: PROMPT_CLOSED };
+  if (!target) return { error: "prompt_closed" };
   if (target.status === "queued") {
     const spend = await spendTodaysPrompt(d1, target.language, now, promptId);
     if ("mismatch" in spend) return spend;
@@ -183,7 +179,7 @@ export async function sendVersion(
   if (latest?.title === title && latest.body === body) {
     return { sent: { textId: latest.textId, number: latest.number } };
   }
-  return { error: (latest?.number ?? 0) >= MAX_VERSIONS ? TOO_MANY : LOCKED };
+  return { error: (latest?.number ?? 0) >= MAX_VERSIONS ? "too_many_versions" : "text_locked" };
 }
 
 /** The user's own text, by id or by prompt; undefined for anyone else's. */

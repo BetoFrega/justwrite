@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, Outlet } from "react-router";
 import { expect, test } from "vitest";
 
+import type { TextState } from "~/texts/texts.server";
 import Home from "./home";
 import type { Route } from "./+types/home";
 
@@ -15,6 +16,7 @@ function render(loaderData: LoaderData, actionData?: ActionData) {
 }
 const PROMPT = {
   id: 7,
+  language: "pt-BR" as const,
   theme: "Um guarda-chuva esquecido.",
   constraints: ["Entre 100 e 200 palavras."],
   wordRange: { min: 100, max: 200 },
@@ -74,10 +76,32 @@ test("when today's prompt changed, home says so and keeps what the user typed", 
 });
 
 test("a refused send marks each forbidden character", () => {
-  const forbidden = [{ index: 2, codePoint: "U+200B", reason: "caractere invisível" }];
-  const result = { error: "Há caracteres invisíveis ou de controle.", field: "title" as const, forbidden };
+  const forbidden = [{ index: 2, codePoint: "U+200B", reason: "invisible" as const }];
+  const result = { error: "forbidden_chars" as const, field: "title" as const, forbidden };
   const html = signedIn({ intent: "enviar", draft: { title: "Oi\u200B", body: "" }, result });
 
   expect(html).toContain("<p>Há caracteres invisíveis ou de controle.</p>");
   expect(html).toContain("<li>Título, posição 3: caractere invisível (U+200B)</li>");
+});
+
+test("with the page in English, a Portuguese prompt is marked as such and dates name their time zone", () => {
+  const Stub = createRoutesStub([
+    { id: "root", path: "/", Component: Outlet, children: [{ id: "home", index: true, Component: Home as never }] },
+  ]);
+  const page = (language: "en" | "pt-BR", state: TextState) => {
+    const today = { prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
+    const home: LoaderData = { user: { name: "Ana", credits: 1 }, loginFailed: false, today };
+    return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
+  };
+  const locksAt = new Date("2026-12-22T15:00:00Z");
+  const portuguese = page("pt-BR", { status: "locked", firstSentAt: locksAt, locksAt });
+  const english = page("en", { status: "draft" });
+
+  expect(portuguese).toContain('<h1 class="tema" lang="pt-BR">');
+  expect(portuguese).toContain("<b>Sat, Dec 19</b>");
+  expect(portuguese).toContain("Locked since Dec 22, 12:00 PM GMT-3");
+  expect(portuguese).toContain("<span>1 credit</span>");
+  expect(english).toContain('<h1 class="tema">');
+  expect(english).toContain('<p class="sr-only">2 words, below the 100 to 200 range.</p>');
+  expect(english).toContain('name="intent">Submit version</button>');
 });
