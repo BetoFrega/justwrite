@@ -1,0 +1,1 @@
+ALTER TABLE `roast` ADD `duel_of` integer REFERENCES roast(id);
