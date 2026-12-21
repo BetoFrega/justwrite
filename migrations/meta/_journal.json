@@ -85,6 +85,20 @@
       "when": 1797885481126,
       "tag": "0011_roast_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797890059513,
+      "tag": "0012_prompt_language",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797890060124,
+      "tag": "0013_reserve_prompts_en",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { DEFAULT_LANGUAGE, type Language } from "./language";
 import { countWords, firstSentence, lastSentence, paragraphs } from "./text";
 
 export type Check =
@@ -17,10 +18,90 @@ type Runner<K extends Kind> = (
   check: Extract<Check, { kind: K }>,
   title: string,
   body: string,
+  say: Messages,
 ) => Outcome;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const quoted = (items: string[]) => items.map((item) => `"${item}"`).join(", ");
+
+type Descriptions = { [K in Kind]: (check: Extract<Check, { kind: K }>) => string };
+type Messages = {
+  words: (n: number) => string;
+  paragraphs: (n: number) => string;
+  textHas: (amount: string) => string;
+  lastSentenceHas: (amount: string) => string;
+  titleHas: (amount: string) => string;
+  question: (position: "first" | "last", is: boolean) => string;
+  noForbidden: string;
+  forbidden: (words: string) => string;
+  noneMissing: string;
+  missing: (words: string) => string;
+  /** The constraint as users read it. */
+  describe: Descriptions;
+};
+
+const ptWords = (n: number) => plural(n, "palavra", "palavras");
+const ptParagraphs = (n: number) => plural(n, "parágrafo", "parágrafos");
+const enWords = (n: number) => plural(n, "word", "words");
+const enParagraphs = (n: number) => plural(n, "paragraph", "paragraphs");
+
+const MESSAGES: Record<Language, Messages> = {
+  "pt-BR": {
+    words: ptWords,
+    paragraphs: ptParagraphs,
+    textHas: (amount) => `o texto tem ${amount}`,
+    lastSentenceHas: (amount) => `a última frase tem ${amount}`,
+    titleHas: (amount) => `o título tem ${amount}`,
+    question: (position, is) =>
+      `a ${position === "first" ? "primeira" : "última"} frase ${is ? "é" : "não é"} uma pergunta`,
+    noForbidden: "nenhuma palavra proibida aparece no texto",
+    forbidden: (words) => `palavras proibidas no texto: ${words}`,
+    noneMissing: "todas as palavras obrigatórias aparecem no texto",
+    missing: (words) => `faltam no texto: ${words}`,
+    describe: {
+      word_range: ({ min, max }) => `Entre ${min} e ${max} palavras, sem contar o título.`,
+      forbidden_words: ({ words }) => `Palavras proibidas: ${quoted(words)}.`,
+      required_words: ({ words }) => `Palavras obrigatórias: ${quoted(words)}.`,
+      paragraph_count: ({ min, max }) => {
+        if (min !== undefined && min === max) return `Exatamente ${ptParagraphs(min)}.`;
+        if (min !== undefined && max !== undefined) return `Entre ${min} e ${max} parágrafos.`;
+        if (min !== undefined) return `Pelo menos ${ptParagraphs(min)}.`;
+        return `No máximo ${ptParagraphs(max!)}.`;
+      },
+      first_sentence_is_question: () => "A primeira frase deve ser uma pergunta.",
+      last_sentence_is_question: () => "A última frase deve ser uma pergunta.",
+      last_sentence_max_words: ({ max }) => `A última frase deve ter no máximo ${ptWords(max)}.`,
+      title_max_words: ({ max }) => `O título deve ter no máximo ${ptWords(max)}.`,
+    },
+  },
+  en: {
+    words: enWords,
+    paragraphs: enParagraphs,
+    textHas: (amount) => `the piece has ${amount}`,
+    lastSentenceHas: (amount) => `the last sentence has ${amount}`,
+    titleHas: (amount) => `the title has ${amount}`,
+    question: (position, is) => `the ${position} sentence ${is ? "is" : "is not"} a question`,
+    noForbidden: "no banned words in the piece",
+    forbidden: (words) => `banned words in the piece: ${words}`,
+    noneMissing: "every required word is in the piece",
+    missing: (words) => `missing from the piece: ${words}`,
+    describe: {
+      word_range: ({ min, max }) => `${min} to ${max} words, not counting the title.`,
+      forbidden_words: ({ words }) => `Banned words: ${quoted(words)}.`,
+      required_words: ({ words }) => `Must include: ${quoted(words)}.`,
+      paragraph_count: ({ min, max }) => {
+        if (min !== undefined && min === max) return `Exactly ${enParagraphs(min)}.`;
+        if (min !== undefined && max !== undefined) return `${min} to ${max} paragraphs.`;
+        if (min !== undefined) return `At least ${enParagraphs(min)}.`;
+        return `No more than ${enParagraphs(max!)}.`;
+      },
+      first_sentence_is_question: () => "Open with a question.",
+      last_sentence_is_question: () => "End on a question.",
+      last_sentence_max_words: ({ max }) => `Last sentence: ${enWords(max)} at most.`,
+      title_max_words: ({ max }) => `Title: ${enWords(max)} at most.`,
+    },
+  },
+};
 
 type Piece = { folded: string; start: number; end: number };
 const PIECE = /[\p{L}\p{M}\p{N}]+/gu;
@@ -54,87 +135,62 @@ function findTerm(body: string, bodyPieces: Piece[], term: string): string[] {
 
 const isQuestion = (sentence: string) => /\?[!?]*["'”’»)]*$/.test(sentence);
 
-function sentenceIsQuestion(position: string, sentence: string | undefined): Outcome {
+function sentenceIsQuestion(say: Messages, position: "first" | "last", sentence: string | undefined): Outcome {
   const passed = sentence !== undefined && isQuestion(sentence);
-  return { passed, detail: `a ${position} frase ${passed ? "é" : "não é"} uma pergunta` };
+  return { passed, detail: say.question(position, passed) };
 }
 
 const RUNNERS: { [K in Kind]: Runner<K> } = {
-  word_range: ({ min, max }, _title, body) => {
+  word_range: ({ min, max }, _title, body, say) => {
     const n = countWords(body);
-    return {
-      passed: n >= min && n <= max,
-      detail: `o texto tem ${plural(n, "palavra", "palavras")}`,
-    };
+    return { passed: n >= min && n <= max, detail: say.textHas(say.words(n)) };
   },
-  forbidden_words: ({ words }, _title, body) => {
+  forbidden_words: ({ words }, _title, body, say) => {
     const bodyPieces = toPieces(body);
     const hits = words.flatMap((word) => findTerm(body, bodyPieces, word));
     return hits.length === 0
-      ? { passed: true, detail: "nenhuma palavra proibida aparece no texto" }
-      : { passed: false, detail: `palavras proibidas no texto: ${quoted([...new Set(hits)])}` };
+      ? { passed: true, detail: say.noForbidden }
+      : { passed: false, detail: say.forbidden(quoted([...new Set(hits)])) };
   },
-  required_words: ({ words }, _title, body) => {
+  required_words: ({ words }, _title, body, say) => {
     const bodyPieces = toPieces(body);
     const missing = words.filter((word) => findTerm(body, bodyPieces, word).length === 0);
     return missing.length === 0
-      ? { passed: true, detail: "todas as palavras obrigatórias aparecem no texto" }
-      : { passed: false, detail: `faltam no texto: ${quoted(missing)}` };
+      ? { passed: true, detail: say.noneMissing }
+      : { passed: false, detail: say.missing(quoted(missing)) };
   },
-  paragraph_count: ({ min = 1, max = Infinity }, _title, body) => {
+  paragraph_count: ({ min = 1, max = Infinity }, _title, body, say) => {
     const n = paragraphs(body).length;
-    return {
-      passed: n >= min && n <= max,
-      detail: `o texto tem ${plural(n, "parágrafo", "parágrafos")}`,
-    };
+    return { passed: n >= min && n <= max, detail: say.textHas(say.paragraphs(n)) };
   },
-  first_sentence_is_question: (_check, _title, body) =>
-    sentenceIsQuestion("primeira", firstSentence(body)),
-  last_sentence_is_question: (_check, _title, body) =>
-    sentenceIsQuestion("última", lastSentence(body)),
-  last_sentence_max_words: ({ max }, _title, body) => {
+  first_sentence_is_question: (_check, _title, body, say) => sentenceIsQuestion(say, "first", firstSentence(body)),
+  last_sentence_is_question: (_check, _title, body, say) => sentenceIsQuestion(say, "last", lastSentence(body)),
+  last_sentence_max_words: ({ max }, _title, body, say) => {
     const n = countWords(lastSentence(body) ?? "");
-    return { passed: n <= max, detail: `a última frase tem ${plural(n, "palavra", "palavras")}` };
+    return { passed: n <= max, detail: say.lastSentenceHas(say.words(n)) };
   },
-  title_max_words: ({ max }, title) => {
+  title_max_words: ({ max }, title, _body, say) => {
     const n = countWords(title);
-    return { passed: n <= max, detail: `o título tem ${plural(n, "palavra", "palavras")}` };
+    return { passed: n <= max, detail: say.titleHas(say.words(n)) };
   },
 };
 
-const DESCRIPTIONS: { [K in Kind]: (check: Extract<Check, { kind: K }>) => string } = {
-  word_range: ({ min, max }) => `Entre ${min} e ${max} palavras, sem contar o título.`,
-  forbidden_words: ({ words }) => `Palavras proibidas: ${quoted(words)}.`,
-  required_words: ({ words }) => `Palavras obrigatórias: ${quoted(words)}.`,
-  paragraph_count: ({ min, max }) => {
-    if (min !== undefined && min === max) return `Exatamente ${plural(min, "parágrafo", "parágrafos")}.`;
-    if (min !== undefined && max !== undefined) return `Entre ${min} e ${max} parágrafos.`;
-    if (min !== undefined) return `Pelo menos ${plural(min, "parágrafo", "parágrafos")}.`;
-    return `No máximo ${plural(max!, "parágrafo", "parágrafos")}.`;
-  },
-  first_sentence_is_question: () => "A primeira frase deve ser uma pergunta.",
-  last_sentence_is_question: () => "A última frase deve ser uma pergunta.",
-  last_sentence_max_words: ({ max }) =>
-    `A última frase deve ter no máximo ${plural(max, "palavra", "palavras")}.`,
-  title_max_words: ({ max }) => `O título deve ter no máximo ${plural(max, "palavra", "palavras")}.`,
-};
-
-/** The pt-BR text users see for a check, so the text can never disagree with what runs. */
-export function describeCheck(check: Check): string {
-  return (DESCRIPTIONS[check.kind] as (check: Check) => string)(check);
+/** The text users see for a check, so the text can never disagree with what runs. */
+export function describeCheck(check: Check, language: Language): string {
+  return (MESSAGES[language].describe[check.kind] as (check: Check) => string)(check);
 }
 
 /** Details never quote user text beyond matched words, since they reach the LLM as facts. */
-export function runChecks(title: string, body: string, checks: Check[]): CheckResult[] {
+export function runChecks(title: string, body: string, checks: Check[], language: Language): CheckResult[] {
   return checks.map((check) => {
     // TypeScript cannot correlate check.kind with its runner's parameter type.
-    const run = RUNNERS[check.kind] as (check: Check, title: string, body: string) => Outcome;
-    return { kind: check.kind, ...run(check, title, body) };
+    const run = RUNNERS[check.kind] as (check: Check, title: string, body: string, say: Messages) => Outcome;
+    return { kind: check.kind, ...run(check, title, body, MESSAGES[language]) };
   });
 }
 
 const MAX_CHECKS = 10;
-/** The letters prompt text may use: ASCII and Latin-1, which covers pt-BR. */
+/** The letters prompt text may use: ASCII and Latin-1, which covers pt-BR and English. */
 export const LATIN_LETTERS = "A-Za-zÀ-ÖØ-öø-ÿ";
 const TERM = new RegExp(`^[${LATIN_LETTERS}]+(?:['’‐-][${LATIN_LETTERS}]+)*$`);
 
@@ -198,7 +254,7 @@ export function parseChecks(
   const required = checks.find((c) => c.kind === "required_words");
   // Impossible to satisfy: the required words themselves would trip the forbidden check.
   const clash =
-    forbidden && required && RUNNERS.forbidden_words(forbidden, "", required.words.join(" "));
+    forbidden && required && runChecks("", required.words.join(" "), [forbidden], DEFAULT_LANGUAGE)[0];
   if (clash && !clash.passed) {
     return { ok: false, error: "palavra obrigatória também proibida" };
   }

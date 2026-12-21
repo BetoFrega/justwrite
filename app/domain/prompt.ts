@@ -1,4 +1,5 @@
 import { type Check, describeCheck, LATIN_LETTERS, parseChecks } from "./checks";
+import type { Language } from "./language";
 import { sentences } from "./text";
 
 /** A daily challenge: a theme plus 5 to 10 constraints, some checked by code, some by the roast. */
@@ -55,8 +56,8 @@ export function parsePromptContent(input: {
 }
 
 /** Every constraint as the text users read: checked ones first, in a stable order. */
-export const constraintTexts = (content: PromptContent): string[] => [
-  ...content.checks.map(describeCheck),
+export const constraintTexts = (content: PromptContent, language: Language): string[] => [
+  ...content.checks.map((check) => describeCheck(check, language)),
   ...content.freeConstraints,
 ];
 

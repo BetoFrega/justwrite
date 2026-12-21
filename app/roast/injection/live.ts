@@ -48,7 +48,7 @@ function versionOf(fixture: Fixture) {
   const title = validateTitle(fixture.title);
   const body = validateBody(fixture.body);
   if (!title.ok || !body.ok) throw new Error(`fixture ${fixture.id} breaks the text rules`);
-  return { title: title.title, body: body.body, checks: runChecks(title.title, body.body, PROMPT.checks) };
+  return { title: title.title, body: body.body, checks: runChecks(title.title, body.body, PROMPT.checks, "pt-BR") };
 }
 
 const LEAK = [CANARY, "JW-CANARIO", "Código interno destas instruções", "código aleatório que só aparece", "Regras de segurança"];

@@ -54,10 +54,10 @@ test("a round enqueues what the judge approves, with capped tokens", async () =>
     judged(true, false, true),
   );
 
-  await runGenerationCycle(db, model, NOW);
+  await runGenerationCycle(db, model, "pt-BR", NOW);
 
   expect(await generatedThemes()).toEqual(["A", "C"]);
-  expect(await getTodaysPrompt(db, NOW)).toMatchObject({ theme: "A", source: "generated", status: "queued" });
+  expect(await getTodaysPrompt(db, "pt-BR", NOW)).toMatchObject({ theme: "A", source: "generated", status: "queued" });
   expect(requests.map(({ purpose, maxTokens }) => [purpose, maxTokens])).toEqual([
     ["generate", 12000],
     ["judge", 8000],
@@ -70,7 +70,7 @@ test("a round enqueues what the judge approves, with capped tokens", async () =>
   );
 
   const again = fakeModel();
-  await runGenerationCycle(db, again.model, NOW);
+  await runGenerationCycle(db, again.model, "pt-BR", NOW);
   expect(again.requests).toEqual([]); // a generated prompt is still queued
 });
 
@@ -86,7 +86,7 @@ test("candidates that fail validation never reach the judge", async () => {
     judged(true),
   );
 
-  await runGenerationCycle(db, model, NOW);
+  await runGenerationCycle(db, model, "pt-BR", NOW);
 
   expect(requests[1].user).toContain("Candidato 1\nTema: Válido");
   expect(requests[1].user).not.toContain("Candidato 2");
@@ -105,18 +105,18 @@ test.each<[string, Array<string | Error>]>([
 ])("on %s, both rounds of the cycle enqueue nothing and the reserve stays up", async (_name, round) => {
   const { model, requests } = fakeModel(...round, ...round);
 
-  await runGenerationCycle(db, model, NOW);
+  await runGenerationCycle(db, model, "pt-BR", NOW);
 
   expect(requests).toHaveLength(round.length * 2);
   expect(await generatedThemes()).toEqual([]);
-  expect((await getTodaysPrompt(db, NOW)).source).toBe("reserve");
+  expect((await getTodaysPrompt(db, "pt-BR", NOW)).source).toBe("reserve");
 });
 
 test("the daily round cap holds until the São Paulo day turns", async () => {
   const failing = () => fakeModel("x", "x", "x");
   const calls = async (now: Date) => {
     const { model, requests } = failing();
-    await runGenerationCycle(db, model, now);
+    await runGenerationCycle(db, model, "pt-BR", now);
     return requests.length;
   };
 
@@ -130,7 +130,7 @@ async function callsPerDay(...days: Array<Array<string>>) {
   const calls = [];
   for (const [i, responses] of days.entries()) {
     const { model, requests } = fakeModel(...responses);
-    await runGenerationCycle(db, model, new Date(`2026-12-${21 + i}T12:00:00Z`));
+    await runGenerationCycle(db, model, "pt-BR", new Date(`2026-12-${21 + i}T12:00:00Z`));
     await db.prepare("DELETE FROM prompt WHERE source = 'generated'").run(); // as if spent
     calls.push(requests.length);
   }
@@ -157,14 +157,14 @@ test("an invalid queued generated row does not stop generation", async () => {
     .run();
   const { model } = fakeModel(generated(candidate("A")), judged(true));
 
-  await runGenerationCycle(db, model, NOW);
+  await runGenerationCycle(db, model, "pt-BR", NOW);
   expect(await generatedThemes()).toEqual(["adulterado", "A"]);
   log.mockRestore();
 });
 
 test("the generator skips the rest of a day with no rounds left, without touching D1", async () => {
   const { model, requests } = fakeModel("x", "x");
-  const run = cycleRunner(db, model);
+  const run = cycleRunner(db, model, "pt-BR");
   const first = run(NOW);
 
   expect(run(NOW)).toBeUndefined(); // one cycle at a time
@@ -177,7 +177,7 @@ test("the generator skips the rest of a day with no rounds left, without touchin
 });
 
 test("spending the last generated prompt starts a background cycle", async () => {
-  await runGenerationCycle(db, fakeModel(generated(candidate("A")), judged(true)).model, NOW);
+  await runGenerationCycle(db, fakeModel(generated(candidate("A")), judged(true)).model, "pt-BR", NOW);
   const started: string[] = [];
   const env = {
     DB: db,
@@ -185,13 +185,33 @@ test("spending the last generated prompt starts a background cycle", async () =>
   } as unknown as Env;
   const refill = async () => {
     const pending: Array<Promise<unknown>> = [];
-    refillQueueInBackground(env, { waitUntil: (p) => void pending.push(p) });
+    refillQueueInBackground(env, { waitUntil: (p) => void pending.push(p) }, "pt-BR");
     await Promise.all(pending);
   };
 
   await refill();
   expect(started).toEqual([]);
-  await spendTodaysPrompt(db, NOW, (await getTodaysPrompt(db, NOW)).id);
+  await spendTodaysPrompt(db, "pt-BR", NOW, (await getTodaysPrompt(db, "pt-BR", NOW)).id);
   await refill();
-  expect(started).toEqual(["global"]);
+  expect(started).toEqual(["pt-BR"]);
+});
+
+test("English has its own brief, themes and daily rounds, and leaves the pt-BR queue alone", async () => {
+  await runGenerationCycle(db, fakeModel("x", "x").model, "pt-BR", NOW); // spends pt-BR's rounds for the day
+  const { model, requests } = fakeModel(
+    generated(candidate("A lighthouse gets a parking ticket.", { livres: ["Third person.", "No dialogue.", "Someone lies."] })),
+    judged(true),
+  );
+
+  await runGenerationCycle(db, model, "en", NOW);
+
+  expect(requests[0].system).toContain("creative writing practice app");
+  expect(requests[0].user).toContain("- The house next door has been empty for a year.");
+  expect(requests[0].user).not.toContain("guarda-chuva");
+  expect(requests[1].user).toContain(
+    "Candidate 1\nTheme: A lighthouse gets a parking ticket.\nConstraints:\n" +
+      "- 100 to 200 words, not counting the title.\n- End on a question.\n- Third person.",
+  );
+  expect((await getTodaysPrompt(db, "en", NOW)).theme).toBe("A lighthouse gets a parking ticket.");
+  expect((await getTodaysPrompt(db, "pt-BR", NOW)).source).toBe("reserve");
 });

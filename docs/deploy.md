@@ -147,7 +147,7 @@ Os valores por chamada são **estimativas**, supondo uns 3 caracteres de pt-BR p
 
 | O quê | Teto no código | Custo estimado |
 | --- | --- | --- |
-| Geração de prompts | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas ao glm-5.3 (`max_completion_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | saída 20.000 × US$ 4,40/M ≈ US$ 0,09, mais ~8.000 de entrada ≈ US$ 0,01: até ~US$ 0,10 por rodada, ~US$ 0,20 por dia |
+| Geração de prompts, por idioma (o inglês ainda não gera nada: nenhuma tela o usa) | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas ao glm-5.3 (`max_completion_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | saída 20.000 × US$ 4,40/M ≈ US$ 0,09, mais ~8.000 de entrada ≈ US$ 0,01: até ~US$ 0,10 por rodada, ~US$ 0,20 por dia |
 | Roast (grátis e pago) | `max_completion_tokens` 4.000 por chamada, raciocínio incluído; no máximo 1 conserto por modelo; 2 modelos num duelo | até ~US$ 0,079 por tentativa grátis e ~US$ 0,063 por paga, se for duelo (conta acima). Num roast típico (medido em três textos de ~1.100 caracteres, sem conserto), ~US$ 0,007 no glm-5.3 e ~US$ 0,003 no DeepSeek; com um terço dos sorteios no Sonnet e um duelo a cada três, ~US$ 0,005 por tentativa |
 | Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`); um duelo conta como uma tentativa | 3 × US$ 0,079: até ~US$ 0,24 por usuário por dia |
 | Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | 300 × US$ 0,079: até ~US$ 24 por dia; ~US$ 1,50 num dia típico no teto (300 × US$ 0,005) |

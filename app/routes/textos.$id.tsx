@@ -29,7 +29,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     prompt: {
       id: prompt.id,
       theme: prompt.theme,
-      constraints: constraintTexts(prompt),
+      constraints: constraintTexts(prompt, prompt.language),
       wordRange: wordRange(prompt),
     },
   };

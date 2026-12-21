@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { parseChecks, runChecks, type Check } from "./checks";
+import { describeCheck, parseChecks, runChecks, type Check } from "./checks";
 import { SAMPLE_BODY } from "./fixtures";
 
 const TITLE = "O casaco";
@@ -15,7 +15,7 @@ describe("runChecks", () => {
       { kind: "last_sentence_max_words", max: 5 },
       { kind: "title_max_words", max: 2 },
     ];
-    expect(runChecks(TITLE, SAMPLE_BODY, checks)).toEqual([
+    expect(runChecks(TITLE, SAMPLE_BODY, checks, "pt-BR")).toEqual([
       { kind: "word_range", passed: true, detail: "o texto tem 196 palavras" },
       { kind: "forbidden_words", passed: true, detail: "nenhuma palavra proibida aparece no texto" },
       { kind: "required_words", passed: true, detail: "todas as palavras obrigatórias aparecem no texto" },
@@ -35,7 +35,7 @@ describe("runChecks", () => {
       { kind: "last_sentence_max_words", max: 4 },
       { kind: "title_max_words", max: 1 },
     ];
-    expect(runChecks(TITLE, SAMPLE_BODY, checks)).toEqual([
+    expect(runChecks(TITLE, SAMPLE_BODY, checks, "pt-BR")).toEqual([
       { kind: "word_range", passed: false, detail: "o texto tem 196 palavras" },
       { kind: "required_words", passed: false, detail: 'faltam no texto: "lembrança"' },
       { kind: "paragraph_count", passed: false, detail: "o texto tem 7 parágrafos" },
@@ -52,7 +52,7 @@ describe("runChecks", () => {
       { kind: "first_sentence_is_question" },
       { kind: "last_sentence_is_question" },
     ];
-    expect(runChecks(TITLE, body, checks)).toEqual([
+    expect(runChecks(TITLE, body, checks, "pt-BR")).toEqual([
       { kind: "first_sentence_is_question", passed: true, detail: "a primeira frase é uma pergunta" },
       { kind: "last_sentence_is_question", passed: true, detail: "a última frase é uma pergunta" },
     ]);
@@ -65,7 +65,7 @@ describe("runChecks", () => {
     const checks: Check[] = [
       { kind: "forbidden_words", words: ["lembrança", "chuva", "d'água"] },
     ];
-    expect(runChecks(TITLE, body, checks)).toEqual([
+    expect(runChecks(TITLE, body, checks, "pt-BR")).toEqual([
       {
         kind: "forbidden_words",
         passed: false,
@@ -135,4 +135,25 @@ describe("parseChecks", () => {
   ])("rejects %s", (_name, input, error) => {
     expect(parseChecks(input)).toEqual({ ok: false, error });
   });
+});
+
+test("an English prompt states its checks and their results in English", () => {
+  const checks: Check[] = [
+    { kind: "word_range", min: 5, max: 9 },
+    { kind: "forbidden_words", words: ["don't", "rain"] },
+    { kind: "required_words", words: ["well-known"] },
+    { kind: "paragraph_count", max: 1 },
+    { kind: "last_sentence_is_question" },
+    { kind: "title_max_words", max: 1 },
+  ];
+  const results = runChecks("Weather", "Don’t ask. The rain knows your name.", checks, "en");
+
+  expect(checks.map((check, i) => [describeCheck(check, "en"), results[i].passed, results[i].detail])).toEqual([
+    ["5 to 9 words, not counting the title.", true, "the piece has 7 words"],
+    ['Banned words: "don\'t", "rain".', false, 'banned words in the piece: "Don’t", "rain"'],
+    ['Must include: "well-known".', false, 'missing from the piece: "well-known"'],
+    ["No more than 1 paragraph.", true, "the piece has 1 paragraph"],
+    ["End on a question.", false, "the last sentence is not a question"],
+    ["Title: 1 word at most.", true, "the title has 1 word"],
+  ]);
 });

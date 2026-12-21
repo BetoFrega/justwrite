@@ -162,7 +162,7 @@ export function roastUserMessage(prompt: PromptContent, version: RoastedVersion,
   const facts = prompt.checks.map((check, i) => {
     const result = version.checks[i];
     if (result?.kind !== check.kind) throw new Error("version checks do not match the prompt");
-    return `${describeCheck(check)} Veredito do código: ${result.passed ? "cumprida" : "não cumprida"} (${result.detail}).`;
+    return `${describeCheck(check, "pt-BR")} Veredito do código: ${result.passed ? "cumprida" : "não cumprida"} (${result.detail}).`;
   });
   const free =
     prompt.freeConstraints.length > 0

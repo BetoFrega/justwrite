@@ -60,7 +60,7 @@ test("a draft autosaves on today's prompt without a title and spends nothing", a
   expect(again).toEqual(saved);
   const text = await getText(db, "ana", { promptId: today }, at(1));
   expect(text).toMatchObject({ title: "", body: "Comecei de novo", state: { status: "draft" }, versions: [] });
-  expect((await getTodaysPrompt(db, at(1))).status).toBe("queued");
+  expect((await getTodaysPrompt(db, "pt-BR", at(1))).status).toBe("queued");
 });
 
 test("a draft on a queued prompt that isn't today's gets today's; invalid characters are marked", async () => {
@@ -103,7 +103,7 @@ test("a send requires a title", async () => {
 test("a send against a prompt that is no longer today's returns the new one and writes nothing", async () => {
   await db.prepare("DELETE FROM prompt").run();
   const reserve = await insertPrompt("Reserva.", "reserve");
-  const seen = (await getTodaysPrompt(db, T0)).id;
+  const seen = (await getTodaysPrompt(db, "pt-BR", T0)).id;
   const generated = await insertPrompt("Gerado depois.", "generated");
 
   const result = await send("ana", T0, POEM, seen);
