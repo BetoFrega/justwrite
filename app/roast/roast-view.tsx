@@ -26,8 +26,11 @@ const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(
  * Each verdict square carries its verdict as text, never only as fill or stroke.
  */
 export function RoastView(props: {
+  id: number;
   heading: string;
   roast: Roast;
+  /** The writer already gave this roast a thumbs-down. */
+  disliked: boolean;
   constraints: string[];
   checks: CheckResult[];
   /** Under the score: a duel's vote. */
@@ -103,6 +106,26 @@ export function RoastView(props: {
             ))}
           </ol>
           <p className="fecho">{roast.fecho}</p>
+          {props.disliked ? (
+            <p className="nao-ajudou">Obrigado, anotado.</p>
+          ) : (
+            <details className="nao-ajudou">
+              <summary>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+                </svg>
+                Este roast não ajudou
+              </summary>
+              <Form method="post">
+                <input type="hidden" name="roast" value={props.id} />
+                <label htmlFor={`motivo-${props.id}`}>O que faltou ou o que estava errado?</label>
+                <textarea id={`motivo-${props.id}`} name="motivo" required rows={3} />
+                <button type="submit" name="intent" value="nao-ajudou" className="btn vazado">
+                  Enviar
+                </button>
+              </Form>
+            </details>
+          )}
         </div>
       </div>
     </section>
@@ -116,7 +139,7 @@ const SIDES = ["A", "B"];
  * order given. Until the writer votes, each offers a plain form post; then the pick is marked.
  */
 export function DuelView(props: {
-  duel: Pick<ShownRoast, "id" | "roast" | "duel" | "chosen">;
+  duel: Pick<ShownRoast, "id" | "roast" | "duel" | "chosen" | "disliked">;
   constraints: string[];
   checks: CheckResult[];
 }) {
@@ -132,7 +155,15 @@ export function DuelView(props: {
           : `Você preferiu o roast ${SIDES[chosen]}. Obrigado pelo voto.`}
       </p>
       {sides.map((side, i) => (
-        <RoastView key={side.id} heading={`Roast ${SIDES[i]}`} roast={side.roast} constraints={constraints} checks={checks}>
+        <RoastView
+          key={side.id}
+          id={side.id}
+          heading={`Roast ${SIDES[i]}`}
+          roast={side.roast}
+          disliked={!!duel.disliked?.includes(side.id)}
+          constraints={constraints}
+          checks={checks}
+        >
           {chosen === -1 ? (
             <Form method="post" className="voto">
               <input type="hidden" name="duel" value={duel.id} />

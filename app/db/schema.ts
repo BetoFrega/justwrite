@@ -233,3 +233,13 @@ export const duelVote = sqliteTable("duel_vote", {
     .references(() => roast.id, { onDelete: "cascade" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+// The text's author's thumbs-down on one finished roast (a duel's version included), once, with
+// why. reason is untrusted text: read by the owner only (docs/arena.md), never sent to a model.
+export const roastFeedback = sqliteTable("roast_feedback", {
+  roastId: integer("roast_id")
+    .primaryKey()
+    .references(() => roast.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

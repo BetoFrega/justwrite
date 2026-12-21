@@ -71,6 +71,16 @@ test("another user's text, or a malformed id, is not found", async () => {
     vote("5", { duel: "1", escolha: "2", version: "1" }),
   ];
   expect(await Promise.all(votes)).toEqual([404, 400, 400, 400]);
+
+  // A thumbs-down names one roast id and its reason; Ana's roasts are not Bia's to judge.
+  const dislike = (fields: Record<string, string>) => vote("5", { intent: "nao-ajudou", ...fields });
+  const dislikes = [
+    dislike({ roast: "1", motivo: "Genérico." }),
+    dislike({ roast: "01", motivo: "Genérico." }),
+    dislike({ roast: "1" }),
+    dislike({ roast: "1", motivo: "Genérico.", duel: "1" }),
+  ];
+  expect(await Promise.all(dislikes)).toEqual([404, 400, 400, 400]);
 });
 
 test("a locked text shows its versions and no editor", () => {
@@ -121,7 +131,9 @@ test("a locked text shows its versions and no editor", () => {
   expect(html).toContain("<p>Travado desde 22/12/2026, 12:00</p>");
   expect(html).toContain("<h3>Versão 1: Chuva</h3>");
   expect(html).toContain('<p class="corpo">Choveu.\nMuito.</p>');
-  expect(html).not.toContain("<form");
+  // No editor and no roast to ask for; the roast's thumbs-down stays open after the lock.
+  expect(html.match(/<form[^>]*>/g)).toEqual(['<form data-discover="true" action="/" method="post">']);
+  expect(html).toContain('<input type="hidden" name="roast" value="1"/>');
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).toContain('<li class="sim">1<span class="sr-only">, cumprida</span></li>');
   expect(html).toContain('<li class="nao">2<span class="sr-only">, não cumprida</span></li>');
@@ -164,7 +176,7 @@ test("a duel shows roasts A and B, each with a vote form, then marks the writer'
     sugestoes: [{ texto: "Corte.", trecho: "" }],
     fecho: "Siga!",
   });
-  const page = (chosen?: number) => {
+  const page = (chosen?: number, disliked?: number[]) => {
     const loaderData = {
       id: 5,
       title: "Chuva",
@@ -184,6 +196,7 @@ test("a duel shows roasts A and B, each with a vote form, then marks the writer'
           roast: roast("Primeiro."),
           duel: { id: 8, roast: roast("Segundo.") },
           chosen,
+          disliked,
         },
       ],
     } as Route.ComponentProps["loaderData"];
@@ -200,8 +213,21 @@ test("a duel shows roasts A and B, each with a vote form, then marks the writer'
     );
   }
   const voted = page(8);
-  expect(voted).not.toContain("<form");
+  expect(voted).not.toContain('value="votar"');
   expect(voted).toContain("Você preferiu o roast B.");
   expect(voted).toMatch(/<h4>Roast B<\/h4>.*<p class="escolha">Sua escolha<\/p>/s);
   expect(voted.match(/Sua escolha/g)).toHaveLength(1);
+
+  // Each version offers its own thumbs-down until the writer gives it one.
+  for (const id of [7, 8]) {
+    expect(open).toContain(
+      `<input type="hidden" name="roast" value="${id}"/><label for="motivo-${id}">O que faltou ou o que estava errado?</label>` +
+        `<textarea id="motivo-${id}" name="motivo" required="" rows="3"></textarea>` +
+        `<button type="submit" value="nao-ajudou" class="btn vazado" name="intent">Enviar</button>`,
+    );
+  }
+  const disliked = page(undefined, [8]);
+  expect(disliked).toMatch(/Primeiro\..*Este roast não ajudou.*Segundo\..*<p class="nao-ajudou">Obrigado, anotado\.<\/p>/s);
+  expect(disliked).not.toContain('name="roast" value="8"');
+  expect(disliked.match(/Obrigado, anotado/g)).toHaveLength(1);
 });

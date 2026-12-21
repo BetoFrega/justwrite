@@ -6,7 +6,7 @@ import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { ROAST_TIMEOUT_MS, type RoastModel, roastModel } from "./model";
 import { CANARY, type RoastRequest, roastSchema } from "./roast";
-import { castVote, listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
+import { castVote, dislikeRoast, listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -805,5 +805,41 @@ test("the author votes once per duel, for one of its two versions; anyone else l
   expect(await vote(id, "bia")).toBeUndefined();
   expect((await listRoasts(db, "ana", textId, at(2))).roasts).toMatchObject([{ id: singleId }, { id, chosen: id + 1 }]);
   expect((await listRoasts(db, "ana", textId, at(2))).roasts[0].chosen).toBeUndefined();
+  log.mockRestore();
+});
+
+test("the author gives each finished roast one thumbs-down with a reason; anyone else learns nothing", async () => {
+  await give("ana", 2);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  nextIsDuel();
+  const duel = await roast(byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER }).model);
+  const id = duel && "roasted" in duel ? duel.roasted.id : NaN;
+  expect(await paid(answering(REJECTED))).toEqual({ error: TRY_AGAIN });
+  const failedId = id + 2;
+  const single = await paid(answering(ANSWER));
+  const singleId = single && "roasted" in single ? single.roasted.id : NaN;
+  const dislike = (roastId: number, reason = "Elogiou um trecho que nem existe.", userId = "ana", text = textId) =>
+    dislikeRoast(db, userId, { textId: text, roastId, reason }, at(2));
+
+  expect(await dislike(id, " \n ")).toEqual({ error: "Conte por que este roast não ajudou." });
+  expect(await dislike(id, "😀".repeat(501))).toEqual({ error: "Use até 500 caracteres para contar por quê." });
+  // Not finished, not this text, not the author: as if it did not exist.
+  expect(await dislike(failedId)).toBeUndefined();
+  expect(await dislike(id, undefined, "ana", textId + 1)).toBeUndefined();
+  expect(await dislike(id, undefined, "bia")).toBeUndefined();
+  expect(await dislike(id + 1, `  ${"😀".repeat(500)}  `)).toEqual({ recorded: true });
+  expect(await dislike(singleId)).toEqual({ recorded: true });
+  expect(await dislike(singleId, "De novo.")).toEqual({ error: "Você já disse por que este roast não ajudou." });
+  expect(await dislike(singleId, undefined, "bia")).toBeUndefined();
+
+  const stored = await db.prepare("SELECT roast_id AS id, reason FROM roast_feedback ORDER BY roast_id").all();
+  expect(stored.results).toEqual([
+    { id: id + 1, reason: "😀".repeat(500) },
+    { id: singleId, reason: "Elogiou um trecho que nem existe." },
+  ]);
+  expect((await listRoasts(db, "ana", textId, at(2))).roasts).toMatchObject([
+    { id: singleId, disliked: [singleId] },
+    { id, disliked: [id + 1] },
+  ]);
   log.mockRestore();
 });

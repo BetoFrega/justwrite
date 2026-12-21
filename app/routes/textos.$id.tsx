@@ -4,7 +4,7 @@ import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
-import { isRoastIntent, listRoasts, roastIntent, voteIntent } from "~/roast/roast.server";
+import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, voteIntent } from "~/roast/roast.server";
 import { DuelView, RoastView } from "~/roast/roast-view";
 import { Constraints, credits, Editor, formatDate, PromptPlane, stateLabel } from "~/texts/editor";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
@@ -45,6 +45,11 @@ export async function action({ request, context, params }: Route.ActionArgs) {
     if (!outcome) throw data("Texto não encontrado.", { status: 404 });
     return { intent: "votar" as const, outcome };
   }
+  if (fields.intent === "nao-ajudou") {
+    const outcome = await dislikeIntent(context, user.id, params.id, fields);
+    if (!outcome) throw data("Texto não encontrado.", { status: 404 });
+    return { intent: "nao-ajudou" as const, outcome };
+  }
   if (!isRoastIntent(fields.intent)) return runEditorForm(context, user.id, parseEditorForm(fields));
   const outcome = await roastIntent(context, user.id, params.id, fields);
   if (!outcome) throw data("Texto não encontrado.", { status: 404 });
@@ -53,7 +58,9 @@ export async function action({ request, context, params }: Route.ActionArgs) {
 
 export default function TextPage({ loaderData, actionData }: Route.ComponentProps) {
   const { prompt, state, versions, roasts, freeLeft, paidLeft, credits: balance } = loaderData;
-  const editorOutcome = actionData?.intent === "roast" || actionData?.intent === "votar" ? undefined : actionData;
+  // Roast, vote and thumbs-down outcomes show above the versions; the editor's go to the editor.
+  const roastOutcome = actionData && "outcome" in actionData ? actionData.outcome : undefined;
+  const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
   return (
     <>
       <SiteHeader nav>
@@ -79,9 +86,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
         )}
         <section className="versoes" aria-labelledby="versoes">
           <h2 id="versoes">Versões</h2>
-          {(actionData?.intent === "roast" || actionData?.intent === "votar") && "error" in actionData.outcome && (
-            <p role="alert">{actionData.outcome.error}</p>
-          )}
+          {roastOutcome && "error" in roastOutcome && <p role="alert">{roastOutcome.error}</p>}
           {versions.length === 0 && <p>Nenhuma versão enviada.</p>}
           {versions.map((version) => (
             <article key={version.number}>
@@ -123,8 +128,10 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                   ) : (
                     <RoastView
                       key={r.id}
+                      id={r.id}
                       heading={`Roast de ${formatDate(r.createdAt)}`}
                       roast={r.roast}
+                      disliked={!!r.disliked}
                       constraints={prompt.constraints}
                       checks={version.checks}
                     />

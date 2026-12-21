@@ -685,6 +685,50 @@ q {
   line-height: 1.15;
   max-width: 22ch;
 }
+/* thumbs-down: quiet under the closing line, a plain form once opened */
+.nao-ajudou {
+  margin-top: 32px;
+  font-size: 15px;
+  color: var(--cinza);
+}
+.nao-ajudou summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.nao-ajudou summary:hover,
+.nao-ajudou[open] summary {
+  color: var(--tinta);
+}
+.nao-ajudou svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.nao-ajudou form {
+  display: grid;
+  gap: 10px;
+  max-width: 40em;
+  margin-top: 16px;
+}
+.nao-ajudou label {
+  color: var(--tinta);
+  font-weight: 560;
+}
+.nao-ajudou textarea {
+  padding: 10px 12px;
+  border: 2px solid var(--tinta);
+  font: 400 17px/1.5 var(--texto);
+  resize: vertical;
+  caret-color: var(--azul);
+}
+.nao-ajudou .btn {
+  justify-self: start;
+}
 
 @media (max-width: 900px) {
   :root {

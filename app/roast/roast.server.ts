@@ -321,8 +321,17 @@ export async function runRoast(
   return { roasted };
 }
 
-/** chosen: in a duel the writer voted on, the id of the version they preferred. */
-export type ShownRoast = Roasted & { versionNumber: number; tier: Tier; createdAt: Date; chosen?: number };
+/**
+ * chosen: in a duel the writer voted on, the id of the version they preferred. disliked: the ids
+ * of its versions the writer gave a thumbs-down.
+ */
+export type ShownRoast = Roasted & {
+  versionNumber: number;
+  tier: Tier;
+  createdAt: Date;
+  chosen?: number;
+  disliked?: number[];
+};
 
 /**
  * The text's finished roasts, newest first, a duel with both versions in row order (random per
@@ -341,9 +350,9 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
   const { results } = await d1
     .prepare(
       `SELECT r.id, r.duel_of AS duelOf, v.number AS versionNumber, r.tier, r.status, r.result,
-         r.created_at AS createdAt, dv.chosen_id AS chosen
+         r.created_at AS createdAt, dv.chosen_id AS chosen, f.roast_id IS NOT NULL AS disliked
        FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
-         LEFT JOIN duel_vote dv ON dv.duel_id = r.id
+         LEFT JOIN duel_vote dv ON dv.duel_id = r.id LEFT JOIN roast_feedback f ON f.roast_id = r.id
        WHERE t.id = ?1 AND t.user_id = ?2 ORDER BY r.id DESC`,
     )
     .bind(textId, userId)
@@ -351,6 +360,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
       id: number;
       duelOf: number | null;
       chosen: number | null;
+      disliked: number;
       versionNumber: number;
       tier: string;
       status: string;
@@ -364,6 +374,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
     .filter((r) => r.status === "done")
     .map((r) => {
       const duel = done.find((d) => d.duelOf === r.id);
+      const disliked = [r, duel].filter((v) => v?.disliked).map((v) => v!.id);
       return {
         id: r.id,
         versionNumber: r.versionNumber,
@@ -372,6 +383,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
         createdAt: new Date(r.createdAt),
         ...(duel && { duel: { id: duel.id, roast: JSON.parse(duel.result!) as Roast } }),
         ...(r.chosen !== null && { chosen: r.chosen }),
+        ...(disliked.length > 0 && { disliked }),
       };
     });
   return { roasts, freeLeft, paidLeft };
@@ -456,4 +468,62 @@ export async function voteIntent(
   if (!textId || !TEXT_ID.test(textId)) return undefined;
   const ref = { textId: Number(textId), duelId: Number(fields.duel), chosenId: Number(fields.escolha) };
   return castVote(context.get(envContext).DB, userId, ref, new Date());
+}
+
+/** Code points a thumbs-down's reason may have, after trimming. */
+const MAX_REASON = 500;
+const NO_REASON = "Conte por que este roast não ajudou.";
+const REASON_TOO_LONG = `Use até ${MAX_REASON} caracteres para contar por quê.`;
+const ALREADY_DISLIKED = "Você já disse por que este roast não ajudou.";
+export type FeedbackOutcome = { recorded: true } | { error: string };
+
+/**
+ * Records the author's thumbs-down on one finished roast of their text, a duel's version
+ * included, once (the roast id is the feedback's key). The reason is stored as plain text and
+ * never reaches a model. Undefined when the text or the roast is not the user's.
+ */
+export async function dislikeRoast(
+  d1: D1Database,
+  userId: string,
+  ref: { textId: number; roastId: number; reason: string },
+  now: Date,
+): Promise<FeedbackOutcome | undefined> {
+  const reason = ref.reason.trim();
+  if (!reason) return { error: NO_REASON };
+  if (countCodePoints(reason) > MAX_REASON) return { error: REASON_TOO_LONG };
+  const recorded = await d1
+    .prepare(
+      `INSERT INTO roast_feedback (roast_id, reason, created_at)
+       SELECT r.id, ?4, ?5
+       FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
+       WHERE r.id = ?3 AND t.id = ?2 AND t.user_id = ?1 AND r.status = 'done'
+       ON CONFLICT (roast_id) DO NOTHING
+       RETURNING roast_id`,
+    )
+    .bind(userId, ref.textId, ref.roastId, reason, now.getTime())
+    .first();
+  if (recorded) return { recorded: true };
+  const theirs = await d1
+    .prepare(
+      `SELECT 1 FROM roast_feedback f JOIN roast r ON r.id = f.roast_id
+         JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
+       WHERE f.roast_id = ?3 AND t.id = ?2 AND t.user_id = ?1`,
+    )
+    .bind(userId, ref.textId, ref.roastId)
+    .first();
+  return theirs ? { error: ALREADY_DISLIKED } : undefined;
+}
+
+/** The "nao-ajudou" intent on /textos/:id: fields roast (its id) and motivo. */
+export async function dislikeIntent(
+  context: ActionFunctionArgs["context"],
+  userId: string,
+  textId: string | undefined,
+  fields: Record<string, string>,
+) {
+  requireFields(fields, ["intent", "roast", "motivo"]);
+  if (!TEXT_ID.test(fields.roast)) throw data("Pedido inválido.", { status: 400 });
+  if (!textId || !TEXT_ID.test(textId)) return undefined;
+  const ref = { textId: Number(textId), roastId: Number(fields.roast), reason: fields.motivo };
+  return dislikeRoast(context.get(envContext).DB, userId, ref, new Date());
 }
