@@ -3,13 +3,13 @@ import { Link } from "react-router";
 import { getUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
-import { DEFAULT_LANGUAGE } from "~/domain/language";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
+import { requestLanguage } from "~/ui/language.server";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
@@ -24,11 +24,12 @@ export function meta({ matches }: Route.MetaArgs) {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
-  refillQueueInBackground(env, context.get(executionContext), DEFAULT_LANGUAGE);
   const user = await getUser(request, env);
+  const language = requestLanguage(request, user);
+  refillQueueInBackground(env, context.get(executionContext), language);
   const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
   const now = new Date();
-  const prompt = await getTodaysPrompt(env.DB, DEFAULT_LANGUAGE, now);
+  const prompt = await getTodaysPrompt(env.DB, language, now);
   const shown = {
     id: prompt.id,
     language: prompt.language,

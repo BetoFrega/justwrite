@@ -8,7 +8,9 @@ import {
 } from "react-router";
 
 import type { Route } from "./+types/root";
-import { DEFAULT_LANGUAGE } from "./domain/language";
+import { getUser } from "./auth/auth.server";
+import { envContext, executionContext } from "./context";
+import { cookieLanguage, requestLanguage, saveLanguage } from "./ui/language.server";
 import { SiteHeader } from "./ui/site-header";
 import { useLanguage, useStrings } from "./ui/use-strings";
 import "./app.css";
@@ -18,8 +20,18 @@ const font = (file: string) =>
 
 export const links: Route.LinksFunction = () => [font("archivo.woff2"), font("source-serif-4.woff2")];
 
-// The site shows only the default language for now; everything that follows the reader's reads this.
-export const loader = () => ({ language: DEFAULT_LANGUAGE });
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const env = context.get(envContext);
+  const user = await getUser(request, env);
+  // Someone who picked a language before signing in: the account takes that choice.
+  const picked = cookieLanguage(request);
+  if (user && !user.language && picked) {
+    context.get(executionContext).waitUntil(saveLanguage(env.DB, user.id, picked));
+  }
+  return { language: requestLanguage(request, user) };
+}
+// Changing the language, signing in and signing out all reload the page.
+export const shouldRevalidate = () => false;
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (

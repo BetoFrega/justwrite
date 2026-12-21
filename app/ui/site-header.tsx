@@ -1,5 +1,6 @@
 import { Link, NavLink } from "react-router";
 
+import { LanguageSwitch } from "./language-switch";
 import { useStrings } from "./use-strings";
 
 /** The wordmark and, for a signed-in user, the two places they work in. */
@@ -20,6 +21,7 @@ export function SiteHeader({ nav = false, children }: { nav?: boolean; children?
         </nav>
       )}
       {children && <div className="quem">{children}</div>}
+      <LanguageSwitch />
     </header>
   );
 }

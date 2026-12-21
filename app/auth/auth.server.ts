@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { redirect } from "react-router";
 
 import * as schema from "~/db/schema";
+import { type Language, LANGUAGES } from "~/domain/language";
 import { githubProfileToUser } from "./github-profile";
 
 /** Where a failed GitHub sign-in lands; home shows a message for it. */
@@ -42,6 +43,7 @@ export function createAuth(env: Env) {
       additionalFields: {
         githubLogin: { type: "string", required: true },
         githubCreatedAt: { type: "date", required: false },
+        language: { type: "string", required: false, input: false },
       },
     },
     account: {
@@ -78,13 +80,13 @@ export function createAuth(env: Env) {
 // githubLogin is display-only: GitHub logins can be renamed and reused, so never
 // authorize with it. Per-GitHub-account rules (such as the signup bonus) must key on
 // the account row's account_id, the stable GitHub id.
-export type AppUser = { id: string; name: string; githubLogin: string };
+export type AppUser = { id: string; name: string; githubLogin: string; language?: Language };
 
 export async function getUser(request: Request, env: Env): Promise<AppUser | null> {
   const session = await createAuth(env).api.getSession({ headers: request.headers });
   if (!session) return null;
-  const { id, name, githubLogin } = session.user;
-  return { id, name, githubLogin };
+  const { id, name, githubLogin, language } = session.user;
+  return { id, name, githubLogin, language: LANGUAGES.find((l) => l === language) };
 }
 
 /** For loaders and actions: the signed-in user, or a redirect to home. */

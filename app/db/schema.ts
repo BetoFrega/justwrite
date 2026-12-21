@@ -20,6 +20,8 @@ export const user = sqliteTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: integer("email_verified", { mode: "boolean" }).notNull(),
   image: text("image"),
+  // Picked with the PT/EN buttons; null until then.
+  language: text("language", { enum: LANGUAGES }),
   githubLogin: text("github_login").notNull(),
   // Null when GitHub sent no valid date; a later PR denies the signup bonus then.
   githubCreatedAt: integer("github_created_at", { mode: "timestamp_ms" }),
