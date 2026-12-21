@@ -96,11 +96,11 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                     <Form method="post">
                       <input type="hidden" name="version" value={version.number} />
                       <button type="submit" name="intent" value="roast" className="btn vazado">
-                        Pedir roast grátis ({freeLeft} restantes)
+                        Pedir o roast grátis de hoje
                       </button>
                     </Form>
                   )}
-                  {state.status === "open" && paidLeft > 0 && (
+                  {state.status === "open" && freeLeft === 0 && paidLeft > 0 && (
                     <Form method="post">
                       <input type="hidden" name="version" value={version.number} />
                       <button type="submit" name="intent" value="roast-pago" disabled={balance < 1} className="btn">

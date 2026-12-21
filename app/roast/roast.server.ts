@@ -10,9 +10,10 @@ import { getText } from "~/texts/texts.server";
 import { type RoastModel, roastModel } from "./model";
 import { parseRoast, type Roast, roastRequest, STALE_PENDING_MS, TEXT_FAULTS } from "./roast";
 
-export const FREE_ROASTS_PER_TEXT = 3;
-/** Failed attempts give the slot back, so this caps what a text that always fails can spend. */
-export const FREE_ATTEMPTS_PER_TEXT = 6;
+/** Free roasts per user per São Paulo day, across all their texts. Any further roast costs a credit. */
+export const FREE_ROASTS_PER_DAY = 1;
+/** Failed attempts give the free roast back, so this caps what a model that keeps failing can spend. */
+export const FREE_ATTEMPTS_PER_DAY = 3;
 /** Paid attempts per text, refunded ones included: bounds what a stolen session can spend. */
 export const PAID_ROASTS_PER_TEXT = 5;
 /** Paid roasts per São Paulo day, across all users: a kill switch on what the owner pays. */
@@ -23,7 +24,7 @@ export const PAID_MAX_BODY = 6_000;
 export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: string };
 
 const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
-const NO_FREE_LEFT = "Não há mais roasts grátis para este texto.";
+const NO_FREE_LEFT = "Você já usou o roast grátis de hoje. Amanhã tem outro.";
 const NO_CREDITS = "Você não tem créditos para mais um roast.";
 const NO_PAID_LEFT = "Este texto já teve todos os roasts pagos possíveis.";
 const NO_PAID_TODAY = "Os roasts pagos chegaram ao limite de hoje. Tente de novo amanhã.";
@@ -33,12 +34,18 @@ export const TRY_AGAIN = "Não deu para gerar o roast agora. Tente de novo.";
 
 const log = (event: string, data: object) => console.log(JSON.stringify({ event, ...data }));
 
-const textAttempts = `FROM roast r JOIN text_version rv ON rv.id = r.text_version_id
-  WHERE rv.text_id = t.id AND r.tier = 'free'`;
+/** The user's free attempts since a São Paulo midnight (positional parameters `user` and `since`). */
+const freeAttemptsSince = (user: string, since: string) => `FROM roast r
+  JOIN text_version rv ON rv.id = r.text_version_id JOIN text rt ON rt.id = rv.text_id
+  WHERE rt.user_id = ${user} AND r.tier = 'free' AND r.created_at >= ${since}`;
+/** Done, or pending and not yet stale: the attempts that use up the day's free roast. */
+const used = (now: string, stale: string) =>
+  `r.status = 'done' OR (r.status = 'pending' AND r.created_at > ${now} - ${stale})`;
 
 /**
  * Atomic: inserts a pending free roast only for the author's sent version, while the text is
- * unlocked and under both caps. One statement, so concurrent requests cannot exceed them.
+ * unlocked and the user is under both daily caps. One statement, so concurrent requests cannot
+ * exceed them. A roast counts on the São Paulo day it starts.
  */
 async function reserveFreeRoast(
   d1: D1Database,
@@ -53,9 +60,8 @@ async function reserveFreeRoast(
        SELECT v.id, ?4, 'free', 'pending', ?5
        FROM text_version v JOIN text t ON t.id = v.text_id
        WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
-         AND (SELECT count(*) ${textAttempts}
-              AND (r.status = 'done' OR (r.status = 'pending' AND r.created_at > ?5 - ?8))) < ?6
-         AND (SELECT count(*) ${textAttempts}) < ?7
+         AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")} AND (${used("?5", "?8")})) < ?6
+         AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")}) < ?7
        RETURNING id`,
     )
     .bind(
@@ -64,9 +70,10 @@ async function reserveFreeRoast(
       versionNumber,
       MODEL,
       now.getTime(),
-      FREE_ROASTS_PER_TEXT,
-      FREE_ATTEMPTS_PER_TEXT,
+      FREE_ROASTS_PER_DAY,
+      FREE_ATTEMPTS_PER_DAY,
       STALE_PENDING_MS,
+      saoPauloMidnight(saoPauloDay(now)),
     )
     .first<{ id: number }>();
   return row?.id;
@@ -171,7 +178,7 @@ async function finish(d1: D1Database, id: number, outcome: Roast | "failed" | "r
 }
 
 /**
- * Roasts one sent version of the author's text in a tier: free (per-text quota) or paid
+ * Roasts one sent version of the author's text in a tier: free (one a day per user) or paid
  * (1 credit, refunded on a failure the text did not cause). Undefined when the text or version is not theirs or does
  * not exist. Logs carry ids and reasons, never the user's text.
  */
@@ -232,8 +239,19 @@ export async function runRoast(
 
 export type ShownRoast = { id: number; versionNumber: number; tier: Tier; roast: Roast; createdAt: Date };
 
-/** The text's finished roasts, newest first, and how many free and paid roasts it has left at `now`. */
+/**
+ * The text's finished roasts, newest first; the user's free roasts left today and the text's paid
+ * roasts left, at `now`.
+ */
 export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
+  const today = await d1
+    .prepare(
+      `SELECT coalesce(sum(${used("?2", "?3")}), 0) AS done, count(*) AS attempts
+       ${freeAttemptsSince("?1", "?4")}`,
+    )
+    .bind(userId, now.getTime(), STALE_PENDING_MS, saoPauloMidnight(saoPauloDay(now)))
+    .first<{ done: number; attempts: number }>();
+  const freeLeft = Math.max(0, Math.min(FREE_ROASTS_PER_DAY - today!.done, FREE_ATTEMPTS_PER_DAY - today!.attempts));
   const { results } = await d1
     .prepare(
       `SELECT r.id, v.number AS versionNumber, r.tier, r.status, r.result, r.created_at AS createdAt
@@ -249,11 +267,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
       result: string | null;
       createdAt: number;
     }>();
-  const free = results.filter((r) => r.tier === "free");
   const paidLeft = Math.max(0, PAID_ROASTS_PER_TEXT - results.filter((r) => r.tier === "paid").length);
-  const fresh = now.getTime() - STALE_PENDING_MS;
-  const used = free.filter((r) => r.status === "done" || (r.status === "pending" && r.createdAt > fresh)).length;
-  const freeLeft = Math.max(0, Math.min(FREE_ROASTS_PER_TEXT - used, FREE_ATTEMPTS_PER_TEXT - free.length));
   const roasts: ShownRoast[] = results
     .filter((r) => r.status === "done")
     .map((r) => ({
