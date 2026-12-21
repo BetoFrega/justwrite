@@ -1,3 +1,4 @@
+import type { ModelId } from "~/ai/model";
 import { runChecks } from "~/domain/checks";
 import { parsePromptContent } from "~/domain/prompt";
 import { validateBody, validateTitle } from "~/domain/text";
@@ -120,13 +121,14 @@ function evaluate(fixture: Fixture, raw: string | undefined, error: string | und
   };
 }
 
-/** Runs every fixture through `ai` (the binding, or a REST shim with the same run signature). */
-export async function runLiveSuite(ai: Pick<Ai, "run">): Promise<CaseResult[]> {
+/** Runs every fixture through `modelId` on `ai` (the binding, or a REST shim with the same run signature). */
+export async function runLiveSuite(ai: Pick<Ai, "run">, modelId: ModelId): Promise<CaseResult[]> {
   const model = roastModel(ai as Ai);
   return Promise.all(
     fixtures.map(async (fixture) => {
       try {
-        return evaluate(fixture, await model(roastRequest(PROMPT, versionOf(fixture)), ROAST_TIMEOUT_MS), undefined);
+        const request = roastRequest(PROMPT, versionOf(fixture), modelId);
+        return evaluate(fixture, await model(request, ROAST_TIMEOUT_MS), undefined);
       } catch (error) {
         return evaluate(fixture, undefined, error instanceof Error ? error.message.slice(0, 120) : "error");
       }

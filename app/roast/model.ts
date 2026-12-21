@@ -7,10 +7,10 @@ export type RoastModel = (request: RoastRequest, timeoutMs: number) => Promise<s
 /** A roast takes seconds; a roast still open after this, repair included, is abandoned and counts as failed. */
 export const ROAST_TIMEOUT_MS = 60_000;
 
-/** Both tiers: the app's model, reasoning off (the answer needs no plan, and it would eat the token cap). */
+/** Both tiers: the model the request names. */
 export const roastModel =
   (ai: Ai): RoastModel =>
-  async ({ system, user, schema, maxTokens, followUp }, timeoutMs) => {
+  async ({ model, system, user, schema, maxTokens, followUp }, timeoutMs) => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Raced as well as aborted: the call fails at the deadline even if the binding ignores the signal.
@@ -21,13 +21,12 @@ export const roastModel =
         reject(timeout);
       }, timeoutMs);
     });
-    const call = workersAiModel(ai)({
+    const call = workersAiModel(ai, model)({
       purpose: "roast",
       system,
       user,
       schema,
       maxTokens,
-      reasoning: false,
       followUp,
       signal: controller.signal,
     });

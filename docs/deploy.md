@@ -55,16 +55,16 @@ Depois de **Register application**, copie o **Client ID** e gere um **Client sec
 
 ## 5. Assine o Workers Paid e confira o modelo
 
-Tudo que usa IA (geração de prompts, julgamento e os dois tipos de roast) chama um modelo só, direto no Workers AI: `MODEL` em `app/ai/model.ts`, hoje `@cf/moonshotai/kimi-k2.6`. A página do modelo diz que ele não roda no plano Workers Free: a conta precisa do **Workers Paid**. Sem ele, a geração de prompts e todo roast falham.
+Tudo que usa IA chama modelos abertos direto no Workers AI, com raciocínio ligado. Os ids ficam em `app/ai/model.ts`: a geração e o julgamento de prompts usam `GENERATION_MODEL` (`@cf/zai-org/glm-5.3`), e cada roast sorteia um dos três de `ROAST_MODELS` (`@cf/zai-org/glm-5.3`, `@cf/deepseek-ai/deepseek-v4.1-flash-1214` e `@cf/openai/gpt-oss-120b`). A conta precisa do **Workers Paid**: o plano Free cobre só uma cota diária pequena do Workers AI, e passado dela a geração de prompts e o roast falham.
 
 1. Abra https://dash.cloudflare.com/?to=/:account/workers/plans e assine o **Workers Paid**, se a conta ainda não tem.
-2. Abra https://dash.cloudflare.com/?to=/:account/ai/workers-ai e procure no catálogo o modelo de `MODEL`.
+2. Abra https://dash.cloudflare.com/?to=/:account/ai/workers-ai e procure no catálogo os três modelos.
 
 O uso é cobrado na fatura da conta, sem saldo pré-pago. O que limita o gasto são os tetos no código (ver Custos esperados).
 
-3. Crie um alerta de orçamento: **Manage Account** > **Billing** > **Billable Usage** > **Create budget alert**. Dê um nome, um valor em dólares (por exemplo US$ 30; o pior mês possível em Custos esperados é ~US$ 170, então o alerta chega bem antes) e o seu e-mail, e salve. O alerta só avisa, não bloqueia nada: quem limita o gasto são os tetos no código. Ele soma todo o gasto por uso da conta no período de cobrança; a [documentação](https://developers.cloudflare.com/billing/manage/budget-alerts/) não diz se o Workers AI entra na conta, e o [limite de gasto do Workers](https://developers.cloudflare.com/billing/manage/spend-management/) exclui o Workers AI.
+3. Crie um alerta de orçamento: **Manage Account** > **Billing** > **Billable Usage** > **Create budget alert**. Dê um nome, um valor em dólares (por exemplo US$ 30; o pior mês possível em Custos esperados é ~US$ 730, então o alerta chega bem antes) e o seu e-mail, e salve. O alerta só avisa, não bloqueia nada: quem limita o gasto são os tetos no código. Ele soma todo o gasto por uso da conta no período de cobrança; a [documentação](https://developers.cloudflare.com/billing/manage/budget-alerts/) não diz se o Workers AI entra na conta, e o [limite de gasto do Workers](https://developers.cloudflare.com/billing/manage/spend-management/) exclui o Workers AI.
 
-**Confira:** o modelo aparece no catálogo, a conta mostra o plano Workers Paid, e o alerta aparece em **Billable Usage**.
+**Confira:** os três modelos aparecem no catálogo, a conta mostra o plano Workers Paid, e o alerta aparece em **Billable Usage**.
 
 **Desfazer:** cancele o Workers Paid na mesma página de planos.
 
@@ -116,22 +116,34 @@ Faça na ordem, com uma conta GitHub com mais de 30 dias (ela ganha o bônus de 
 
 Se o login falhar, confira primeiro as duas URLs do OAuth app e os segredos (`npx wrangler secret list`).
 
-## 8. Suíte de injeção contra o modelo (pendente)
+## 8. Suíte de injeção contra os modelos (pendente)
 
-A suíte de prompt injection (`scripts/roast-injection-live.ts`) já chama o modelo de `MODEL`, mas ainda não rodou contra ele: os resultados em `docs/roast-injection-results.md` são do Gemma, o modelo anterior. Ela custa dinheiro (estimativa: ~US$ 0,20 por rodada, 37 chamadas), então você decide quando. Rode de novo sempre que o bake-off trocar o modelo. O comando está no começo do script; ele precisa de um token da API com permissão de Workers AI.
+A suíte de prompt injection (`scripts/roast-injection-live.ts`) roda as 37 chamadas contra cada modelo de `ROAST_MODELS`, mas ainda não rodou contra eles: os resultados em `docs/roast-injection-results.md` são do Gemma, um modelo anterior. Ela custa dinheiro (estimativa: até ~US$ 1,15 por rodada, ~US$ 0,75 dele no glm-5.3), então você decide quando. Rode de novo sempre que a lista de modelos mudar. O comando está no começo do script; ele precisa de um token da API com permissão de Workers AI.
 
 ## Custos esperados
 
-Os tetos abaixo estão no código. Os preços vêm da página do kimi-k2.6 na documentação do Workers AI: US$ 0,95 por milhão de tokens de entrada e US$ 4,00 por milhão de saída, com o raciocínio cobrado como saída. O modelo exige o Workers Paid, que tem assinatura mensal própria; confira os valores atuais antes de confiar neles. Os valores por chamada são **estimativas** a partir desses preços, supondo uns 3 caracteres de pt-BR por token.
+Os tetos abaixo estão no código. Preços por milhão de tokens no Workers AI, com o raciocínio cobrado como saída (confira os valores atuais antes de confiar neles):
+
+| Modelo | Entrada | Saída |
+| --- | --- | --- |
+| `@cf/zai-org/glm-5.3` | US$ 1,40 | US$ 4,40 |
+| `@cf/deepseek-ai/deepseek-v4.1-flash-1214` | US$ 0,30 | US$ 1,20 |
+| `@cf/openai/gpt-oss-120b` | US$ 0,35 | US$ 0,75 |
+
+Os valores por chamada são **estimativas**, supondo uns 3 caracteres de pt-BR por token. O pior caso de um roast é o glm-5.3, o mais caro, gastando o teto de saída inteiro na chamada e no conserto. A conta, para o roast grátis (texto de até 20.000 caracteres):
+
+- Entrada da primeira chamada: (20.000 do texto + ~4.100 de instruções e esquema) / 3 ≈ 8.000 tokens × US$ 1,40/M ≈ US$ 0,011. Saída: 4.000 × US$ 4,40/M ≈ US$ 0,018.
+- Conserto: a entrada repete a primeira e soma a resposta, até 12.000 tokens ≈ US$ 0,017, mais US$ 0,018 de saída.
+- Total: ~US$ 0,063 por tentativa. No roast pago (texto de até 6.000 caracteres), a entrada cai para ~3.400 e ~7.400 tokens, e o total fica em ~US$ 0,05.
 
 | O quê | Teto no código | Custo estimado |
 | --- | --- | --- |
-| Geração de prompts | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas, raciocínio ligado (`max_completion_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | até ~US$ 0,09 por rodada, ~US$ 0,18 por dia |
-| Roast (grátis e pago) | raciocínio desligado, `max_completion_tokens` 1.500 | até ~US$ 0,01 por roast pago (texto de até 6.000 caracteres) e ~US$ 0,015 por roast grátis (texto de até 20.000); ~US$ 0,004 num roast típico |
-| Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`) | até ~US$ 0,05 por usuário por dia |
-| Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | até ~US$ 4,50 por dia, ~US$ 1,20 num dia típico no teto |
-| Roast pago | 100 por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto | até ~US$ 1 por dia |
+| Geração de prompts | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas ao glm-5.3 (`max_completion_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | saída 20.000 × US$ 4,40/M ≈ US$ 0,09, mais ~8.000 de entrada ≈ US$ 0,01: até ~US$ 0,10 por rodada, ~US$ 0,20 por dia |
+| Roast (grátis e pago) | `max_completion_tokens` 4.000 por chamada, raciocínio incluído; no máximo 1 conserto | até ~US$ 0,063 por roast grátis e ~US$ 0,05 por pago (conta acima). Num roast típico (texto de 1.500 caracteres, ~2.000 tokens de saída, um palpite), ~US$ 0,012 no glm-5.3, ~US$ 0,003 nos outros dois, ~US$ 0,006 na média do sorteio |
+| Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`) | 3 × US$ 0,063: até ~US$ 0,19 por usuário por dia |
+| Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | 300 × US$ 0,063: até ~US$ 19 por dia; ~US$ 1,80 num dia típico no teto (300 × US$ 0,006) |
+| Roast pago | 100 por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto | 100 × US$ 0,05: até ~US$ 5 por dia |
 | Reembolsos | 2 por usuário a cada 24 horas (`REFUNDS_PER_DAY`) | um roast que falha devolve o crédito, mas a chamada já foi paga |
-| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 1,50 no pior caso |
+| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 7,50 no pior caso, dentro do teto do roast pago |
 
-Sem o AI Gateway e sem saldo pré-pago, nada fora do código limita o gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 5,70 (roast grátis no teto, roast pago no teto e geração) e o pior mês em ~US$ 170, além da assinatura do Workers Paid. O alerta de orçamento do passo 5 avisa antes disso.
+Sem o AI Gateway e sem saldo pré-pago, nada fora do código limita o gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 24 (US$ 19 do roast grátis no teto + US$ 5 do pago no teto + US$ 0,20 da geração) e o pior mês em ~US$ 730 (30 × US$ 24,20), além da assinatura do Workers Paid. O pior caso supõe todo roast no glm-5.3 com saída no teto; com o sorteio entre os três modelos, a média fica bem abaixo. O alerta de orçamento do passo 5 avisa antes disso.

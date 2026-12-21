@@ -7,8 +7,8 @@ import { findForbiddenChars } from "~/domain/text";
 import type { TextModel } from "~/ai/model";
 import { nextQueued, saoPauloDay } from "./queue.server";
 
-// Cost guard. A round is two calls to the app's model; at kimi-k2.6's US$0.95/M input and US$4/M
-// output tokens (reasoning is billed as output), the token caps keep it under US$0.10. A failed cycle retries
+// Cost guard. A round is two calls to GENERATION_MODEL; at glm-5.3's US$1.40/M input and US$4.40/M
+// output tokens (reasoning is billed as output), the token caps keep it near US$0.10. A failed cycle retries
 // on a later access, so the daily cap and the backoff bound spend: at most 2 rounds a day, and
 // after two attempt days in a row enqueue nothing, attempts wait BACKOFF_DAYS days.
 export const MAX_ROUNDS_PER_DAY = 2;
@@ -132,7 +132,6 @@ async function runRound(d1: D1Database, model: TextModel, now: Date): Promise<nu
     system: GENERATOR_SYSTEM,
     user: themes,
     maxTokens: GENERATOR_MAX_TOKENS,
-    reasoning: true,
   });
   const candidates = parseCandidates(output);
   if (candidates.length === 0) return 0;
@@ -143,7 +142,6 @@ async function runRound(d1: D1Database, model: TextModel, now: Date): Promise<nu
       system: JUDGE_SYSTEM,
       user: `${themes}\n\n${candidates.map(describeCandidate).join("\n\n")}`,
       maxTokens: JUDGE_MAX_TOKENS,
-      reasoning: true,
     }),
     candidates.length,
   );
