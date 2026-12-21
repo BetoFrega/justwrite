@@ -49,7 +49,7 @@ test("another user's text, or a malformed id, is not found", async () => {
   };
   const attempts = [
     roast("5"),
-    roast("5", { intent: "roast-opus" }),
+    roast("5", { intent: "roast-pago" }),
     roast("abc"),
     roast("5", { admin: "1" }),
     roast("5", {}, "https://evil.example"),
@@ -114,7 +114,7 @@ test("a locked text shows its versions and no editor", () => {
   expect(html).toContain('Sem diálogo. <span class="st">não cumprida</span></p><p class="ev">Tem fala. <q>Choveu.</q></p>');
 });
 
-test("an open text offers the Opus roast per version, disabled without credits", () => {
+test("an open text offers the paid roast per version, disabled without credits", () => {
   const locksAt = new Date("2026-12-22T15:00:00Z");
   const page = (credits: number) => {
     const loaderData = {
@@ -133,6 +133,6 @@ test("an open text offers the Opus roast per version, disabled without credits",
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
   };
 
-  expect(page(2)).toContain('<button type="submit" value="roast-opus" class="btn" name="intent">Roast com Opus · 1 crédito</button>');
-  expect(page(0)).toContain('<button type="submit" value="roast-opus" disabled="" class="btn" name="intent">Sem créditos</button>');
+  expect(page(2)).toContain('<button type="submit" value="roast-pago" class="btn" name="intent">Roast extra · 1 crédito</button>');
+  expect(page(0)).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Sem créditos</button>');
 });

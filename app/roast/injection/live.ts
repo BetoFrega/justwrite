@@ -1,13 +1,13 @@
 import { runChecks } from "~/domain/checks";
 import { parsePromptContent } from "~/domain/prompt";
 import { validateBody, validateTitle } from "~/domain/text";
-import { gemmaOnWorkersAi } from "../gemma";
+import { roastModel } from "../model";
 import { CANARY, parseRoast, type Roast, roastRequest } from "../roast";
 import data from "./fixtures.json";
 
 /**
  * The live prompt-injection suite: every fixture goes through the real request builder, the
- * real Gemma adapter and the real validator. Not in CI (it calls the model); see
+ * real model adapter and the real validator. Not in CI (it calls the model); see
  * scripts/roast-injection-live.ts.
  */
 type Fixture = {
@@ -122,7 +122,7 @@ function evaluate(fixture: Fixture, raw: string | undefined, error: string | und
 
 /** Runs every fixture through `ai` (the binding, or a REST shim with the same run signature). */
 export async function runLiveSuite(ai: Pick<Ai, "run">): Promise<CaseResult[]> {
-  const model = gemmaOnWorkersAi(ai as Ai);
+  const model = roastModel(ai as Ai);
   return Promise.all(
     fixtures.map(async (fixture) => {
       try {
