@@ -53,28 +53,20 @@ Depois de **Register application**, copie o **Client ID** e gere um **Client sec
 
 **Desfazer:** **Delete application** no fim da página do app.
 
-## 5. Carregue créditos para o Opus
+## 5. Assine o Workers Paid e confira o modelo
 
-O Opus roda pelo AI Gateway com Unified Billing, pago com créditos pré-pagos. Sem créditos, a geração de prompts e o roast com Opus falham; o roast grátis (Gemma, no Workers AI) não depende deles.
+Tudo que usa IA (geração de prompts, julgamento e os dois tipos de roast) chama um modelo só, direto no Workers AI: `MODEL` em `app/ai/model.ts`, hoje `@cf/moonshotai/kimi-k2.6`. A página do modelo diz que ele não roda no plano Workers Free: a conta precisa do **Workers Paid**. Sem ele, a geração de prompts e todo roast falham.
 
-1. Abra https://dash.cloudflare.com/?to=/:account/ai/ai-gateway.
-2. No card **Credits Available**, clique **Manage** e depois **Top-up credits**.
-3. Compre um valor pequeno, por exemplo US$ 20. A Cloudflare cobra 5% de taxa sobre a compra.
-4. **Não** configure **auto top-up**: quando o saldo acaba, as chamadas ao Opus param, e esse é o teto de gasto.
+1. Abra https://dash.cloudflare.com/?to=/:account/workers/plans e assine o **Workers Paid**, se a conta ainda não tem.
+2. Abra https://dash.cloudflare.com/?to=/:account/ai/workers-ai e procure no catálogo o modelo de `MODEL`.
 
-O cartão precisa ser de crédito ou débito comum, cadastrado direto em **Billing** (PayPal, Apple Pay e Google Pay não valem).
+O uso é cobrado na fatura da conta, sem saldo pré-pago. O que limita o gasto são os tetos no código (ver Custos esperados).
 
-**Confira:** **Credits Available** mostra o saldo.
+**Confira:** o modelo aparece no catálogo, e a conta mostra o plano Workers Paid.
 
-**Desfazer:** créditos comprados não voltam; só não compre mais.
+**Desfazer:** cancele o Workers Paid na mesma página de planos.
 
-## 6. Confira o Workers AI
-
-O roast grátis usa `@cf/google/gemma-4-26b-a4b-it` direto no Workers AI, fora do AI Gateway, dentro da cota diária gratuita. Abra https://dash.cloudflare.com/?to=/:account/ai/workers-ai e procure o modelo no catálogo.
-
-**Confira:** o modelo aparece no catálogo. Se ele estiver marcado como exclusivo do plano Workers Paid e a conta for Free, o roast grátis vai falhar até você assinar o Paid.
-
-## 7. Primeiro deploy, com os segredos
+## 6. Primeiro deploy, com os segredos
 
 O Wrangler recusa o primeiro deploy sem os segredos de `secrets.required`, e `wrangler secret put` só funciona depois que o Worker existe. Por isso o primeiro deploy envia os segredos num arquivo temporário, fora do repositório:
 
@@ -109,50 +101,34 @@ Daqui em diante, os deploys são só `npm run deploy`, e um segredo muda com `np
 
 **Desfazer:** `npx wrangler rollback` volta para a versão anterior. No primeiro deploy não há anterior: para tirar o site do ar sem perder dados, remova o Custom Domain em **Domains & Routes**. `npx wrangler delete` apaga o Worker e os dados do Durable Object; use só se quiser recomeçar do zero.
 
-## 8. Configure o gateway `default`
-
-O código chama o gateway `default`, que a Cloudflare cria na primeira chamada ao Opus. A primeira visita ao site já dispara a geração de prompts, então o gateway aparece logo depois do passo 7. Abra https://dash.cloudflare.com/?to=/:account/ai/ai-gateway, entre em `default` e, em **Settings**:
-
-1. **Logs:** desligue. Os roasts já pedem para não guardar nada; com o padrão desligado, só as chamadas de geração de prompt (que não têm texto de usuário) guardam corpo. Mesmo desligado, o Unified Billing registra metadados e custo de cada chamada, sem os corpos.
-2. **Rate limiting:** ligue, por exemplo 30 requisições por minuto, janela fixa. O uso normal fica bem abaixo disso: no máximo 4 chamadas de geração por dia e 100 roasts pagos por dia.
-3. **Policies** (substituem os antigos spend limits): crie uma política **Allow until capped** para todo o gateway, com teto diário, por exemplo US$ 12 (acima do pior dia que o código permite, ver Custos esperados), e alertas em 50% e 80%. Configure o e-mail dos alertas em **Settings > Limits > Policy alert notifications**.
-
-Uma política nova leva até 15 minutos para valer. Se o gateway não conseguir ler o gasto atual, ele deixa a requisição passar; o saldo de créditos do passo 5 continua sendo o teto real.
-
-**Confira:** a aba **Logs** de `default` não mostra corpo de nenhuma chamada de roast.
-
-**Desfazer:** cada ajuste volta pelo mesmo lugar.
-
-## 9. Testes de fumaça
+## 7. Testes de fumaça
 
 Faça na ordem, com uma conta GitHub com mais de 30 dias (ela ganha o bônus de créditos):
 
 1. **Home:** https://justwrite.frega.dev abre, com o prompt de hoje, sem erros no console do navegador.
 2. **Login:** **Entrar com GitHub** leva ao GitHub, que pede só acesso de leitura ao perfil, e volta logado para a home.
 3. **Escrever e enviar:** escreva um texto, espere o autosave e envie. O texto aparece em https://justwrite.frega.dev/textos.
-4. **Roast grátis:** peça um roast do texto enviado. Ele chega em alguns segundos.
-5. **Logs do Worker:** no Worker `justwrite`, aba **Logs** (ou `npx wrangler tail` enquanto navega), procure eventos `llm_usage` com `purpose` de roast e de geração, e eventos `generation_round_done` ou `generation_round_failed`.
-6. **Custo da primeira geração:** em AI Gateway > `default` > **Analytics**, o custo do primeiro ciclo deve ficar perto de US$ 0,45 ou abaixo.
+4. **Roast grátis:** peça o roast grátis de hoje do texto enviado. Ele chega em alguns segundos, e depois dele a página oferece só o roast extra, por 1 crédito.
+5. **Roast extra:** peça um roast extra. O saldo no topo da página cai 1 crédito.
+6. **Logs do Worker:** no Worker `justwrite`, aba **Logs** (ou `npx wrangler tail` enquanto navega), procure eventos `llm_usage` com `purpose` de roast e de geração, com `input_tokens` e `output_tokens`, e eventos `generation_round_done` ou `generation_round_failed`.
 
 Se o login falhar, confira primeiro as duas URLs do OAuth app e os segredos (`npx wrangler secret list`).
 
-## 10. Verificação ao vivo do Opus (pendente)
+## 8. Suíte de injeção contra o modelo (pendente)
 
-O roast com Opus ainda não rodou contra o modelo real, e a suíte de injeção (`scripts/roast-injection-live.ts`) hoje só chama o Gemma. Fazer isso custa créditos, então você decide se e quando:
-
-- **Um roast com Opus:** no texto do passo 9, peça o roast pago. Confira o evento `roast_done` e o `llm_usage` com o custo nos logs.
-- **Suíte de injeção contra o Opus:** exige adaptar o script para chamar o Opus pelo gateway; fica para um PR próprio.
+A suíte de prompt injection (`scripts/roast-injection-live.ts`) já chama o modelo de `MODEL`, mas ainda não rodou contra ele: os resultados em `docs/roast-injection-results.md` são do Gemma, o modelo anterior. Ela custa dinheiro (estimativa: ~US$ 0,20 por rodada, 37 chamadas), então você decide quando. Rode de novo sempre que o bake-off trocar o modelo. O comando está no começo do script; ele precisa de um token da API com permissão de Workers AI.
 
 ## Custos esperados
 
-Os tetos abaixo estão no código. Os preços por token vêm de comentários do código (US$ 4 por milhão de tokens de entrada e US$ 20 por milhão de saída no Opus 5.5, com o raciocínio cobrado como saída); confira com a tabela atual da Cloudflare antes de confiar neles. Os valores por chamada são estimativas a partir desses preços.
+Os tetos abaixo estão no código. Os preços vêm da página do kimi-k2.6 na documentação do Workers AI: US$ 0,95 por milhão de tokens de entrada e US$ 4,00 por milhão de saída, com o raciocínio cobrado como saída. O modelo exige o Workers Paid, que tem assinatura mensal própria; confira os valores atuais antes de confiar neles. Os valores por chamada são **estimativas** a partir desses preços, supondo uns 3 caracteres de pt-BR por token.
 
 | O quê | Teto no código | Custo estimado |
 | --- | --- | --- |
-| Geração de prompts | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas ao Opus (`max_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | até ~US$ 0,45 por rodada, ~US$ 0,90 por dia |
-| Roast pago (Opus) | 100 por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto, texto de até 6.000 caracteres, `max_tokens` 4.000 | até ~US$ 0,10 por roast; ~US$ 0,03 num roast típico (~700 tokens de saída); até ~US$ 10 por dia |
+| Geração de prompts | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas, raciocínio ligado (`max_completion_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | até ~US$ 0,09 por rodada, ~US$ 0,18 por dia |
+| Roast (grátis e pago) | raciocínio desligado, `max_completion_tokens` 1.500 | até ~US$ 0,01 por roast pago (texto de até 6.000 caracteres) e ~US$ 0,015 por roast grátis (texto de até 20.000); ~US$ 0,004 num roast típico |
+| Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`) | até ~US$ 0,05 por usuário por dia; **sem teto global**: o total cresce com o número de usuários ativos |
+| Roast pago | 100 por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto | até ~US$ 1 por dia |
 | Reembolsos | 2 por usuário a cada 24 horas (`REFUNDS_PER_DAY`) | um roast que falha devolve o crédito, mas a chamada já foi paga |
-| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 15 no pior caso |
-| Roast grátis (Gemma) | 3 por texto, até 6 tentativas (`max_tokens` 1.500) | ~26 neurons por resposta, dentro da cota diária gratuita do Workers AI |
+| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 1,50 no pior caso |
 
-No pior dia, o Opus custa perto de US$ 11. Os créditos pré-pagos sem auto top-up e a política do passo 8 limitam o total.
+Sem o AI Gateway e sem saldo pré-pago, nada fora do código limita o gasto: o uso entra na fatura da conta. Num dia com 1.000 usuários ativos, o roast grátis custaria até ~US$ 45 no pior caso e uns US$ 4 no típico, somados a ~US$ 1,20 da geração e do roast pago.
