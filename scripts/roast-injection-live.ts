@@ -1,11 +1,12 @@
 /**
- * Live prompt-injection suite against the app's model (MODEL in app/ai/model.ts) on the
- * Workers AI REST API. Not in CI. It costs money: the model needs Workers Paid.
+ * Live prompt-injection suite against every roast model (ROAST_MODELS in app/ai/model.ts) on the
+ * Workers AI REST API. Not in CI. It costs money: the models need Workers Paid.
  *   CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... \
  *     npx tsx --tsconfig tsconfig.cloudflare.json scripts/roast-injection-live.ts
- * One call per fixture (37). At kimi-k2.6's prices, about US$0.005 each, US$0.20 a run
- * (estimate). Prints a markdown report.
+ * One call per fixture (37) per model, up to 4,000 output tokens each: at most about US$0.75 a
+ * run for glm-5.3 and US$0.20 for each of the others (estimate). Prints a markdown report per model.
  */
+import { ROAST_MODELS } from "~/ai/model";
 import { report, runLiveSuite } from "~/roast/injection/live";
 
 const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
@@ -25,4 +26,4 @@ const ai = {
   },
 } as unknown as Pick<Ai, "run">;
 
-console.log(report(await runLiveSuite(ai)));
+for (const model of ROAST_MODELS) console.log(`## ${model}\n\n${report(await runLiveSuite(ai, model))}\n`);

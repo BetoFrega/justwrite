@@ -3,7 +3,7 @@ import { type ActionFunctionArgs, data } from "react-router";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { countCodePoints } from "~/domain/text";
-import { MODEL, ModelRefusal } from "~/ai/model";
+import { type ModelId, ModelRefusal, ROAST_MODELS } from "~/ai/model";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
@@ -69,6 +69,7 @@ async function reserveFreeRoast(
   textId: number,
   versionNumber: number,
   now: Date,
+  model: ModelId,
 ): Promise<number | undefined> {
   const row = await d1
     .prepare(
@@ -85,7 +86,7 @@ async function reserveFreeRoast(
       userId,
       textId,
       versionNumber,
-      MODEL,
+      model,
       now.getTime(),
       FREE_ROASTS_PER_DAY,
       FREE_ATTEMPTS_PER_DAY,
@@ -116,6 +117,7 @@ async function reservePaidRoast(
   textId: number,
   versionNumber: number,
   now: Date,
+  model: ModelId,
 ): Promise<number | undefined> {
   const [reserved] = await d1.batch<{ id: number }>([
     d1
@@ -134,7 +136,7 @@ async function reservePaidRoast(
         userId,
         textId,
         versionNumber,
-        MODEL,
+        model,
         now.getTime(),
         PAID_ROASTS_PER_TEXT,
         saoPauloMidnight(saoPauloDay(now)),
@@ -215,7 +217,8 @@ export async function runRoast(
   if (!text || !version) return undefined;
   const tier = TIERS[tierName];
   if (countCodePoints(version.body) > tier.maxBody) return { error: TOO_LONG_TO_PAY };
-  const id = await tier.reserve(d1, userId, text.id, version.number, now);
+  const modelId = ROAST_MODELS[Math.floor(Math.random() * ROAST_MODELS.length)];
+  const id = await tier.reserve(d1, userId, text.id, version.number, now, modelId);
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) {
     return { error: text.state.status === "open" ? await tier.refusal(d1, userId, now) : LOCKED };
@@ -229,7 +232,7 @@ export async function runRoast(
     if (status === "failed") await tier.afterFailure(d1, userId, new Date(finishedAt()));
     return { error: status === "refused" ? tier.textFault : TRY_AGAIN };
   };
-  const request = roastRequest(text.prompt, version);
+  const request = roastRequest(text.prompt, version, modelId);
   let raw: string;
   try {
     raw = await model(request, ROAST_TIMEOUT_MS);

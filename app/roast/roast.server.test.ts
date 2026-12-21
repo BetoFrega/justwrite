@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { settleCredits } from "~/credits/credits.server";
-import type { PromptContent } from "~/domain/prompt";
 import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { ROAST_TIMEOUT_MS, type RoastModel, roastModel } from "./model";
-import { CANARY, type RoastRequest, roastRequest, roastSchema } from "./roast";
+import { CANARY, type RoastRequest, roastSchema } from "./roast";
 import { listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
@@ -204,7 +203,8 @@ test("only the author's sent versions, and only before the text locks", async ()
   log.mockRestore();
 });
 
-test("a roast sends the model the roast prompt, the full schema, 1,500 tokens and reasoning off", async () => {
+test("a roast goes to the pool model drawn at random, with the roast prompt, the full schema, 4,000 tokens and reasoning", async () => {
+  await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const calls: unknown[][] = [];
   const ai = {
@@ -213,25 +213,26 @@ test("a roast sends the model the roast prompt, the full schema, 1,500 tokens an
       { choices: [{ message: { content: ANSWER, refusal: null }, finish_reason: "stop" }] }
     ),
   } as unknown as Ai;
-  const { checks } = (await db.prepare("SELECT checks FROM text_version").first<{ checks: string }>())!;
-  const prompt: PromptContent = {
-    theme: "Um objeto num casaco.",
-    checks: [{ kind: "word_range", min: 1, max: 400 }],
-    freeConstraints: ["Em segunda pessoa."],
-  };
-  const request = roastRequest(prompt, { title: "Bolso", body: SECRET_BODY, checks: JSON.parse(checks) });
+  const draw = vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.99);
 
-  expect(await roastModel(ai)(request, ROAST_TIMEOUT_MS)).toBe(ANSWER);
-  const [model, body] = calls[0] as [string, Record<string, unknown>];
-  expect(model).toBe("@cf/moonshotai/kimi-k2.6");
+  expect(await roast(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
+  expect(await paid(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
+  draw.mockRestore();
+  expect(calls.map(([model]) => model)).toEqual(["@cf/zai-org/glm-5.3", "@cf/openai/gpt-oss-120b"]);
+  const stored = await db.prepare("SELECT tier, model FROM roast ORDER BY id").all();
+  expect(stored.results).toEqual([
+    { tier: "free", model: "@cf/zai-org/glm-5.3" },
+    { tier: "paid", model: "@cf/openai/gpt-oss-120b" },
+  ]);
+  const body = calls[0][1] as Record<string, unknown>;
   expect(body).toMatchObject({
     messages: [
       { role: "system", content: expect.stringContaining(CANARY) },
       { role: "user", content: expect.stringContaining(`Título: Bolso\n\n${SECRET_BODY}\n</texto_do_aluno id="`) },
     ],
-    max_completion_tokens: 1500,
-    reasoning_effort: "none",
-    response_format: { type: "json_schema", json_schema: { name: "roast", schema: roastSchema(1), strict: true } },
+    max_completion_tokens: 4000,
+    reasoning_effort: "high",
+    response_format: { type: "json_schema", json_schema: { name: "roast", schema: roastSchema(4), strict: true } },
   });
   expect(JSON.stringify(body.response_format)).toContain('"comentario":{"type":"string","minLength":1,"maxLength":600}');
   log.mockRestore();
@@ -454,7 +455,8 @@ test("a roast call still open after 60 seconds is aborted and fails", async () =
       (signal = options.signal), new Promise(() => {})
     ),
   } as unknown as Ai;
-  const call = roastModel(hanging)({ system: "S", user: "U", schema: roastSchema(1), maxTokens: 1500 }, ROAST_TIMEOUT_MS);
+  const request = { model: "@cf/zai-org/glm-5.3", system: "S", user: "U", schema: roastSchema(1), maxTokens: 4000 } as const;
+  const call = roastModel(hanging)(request, ROAST_TIMEOUT_MS);
   const failed = expect(call).rejects.toThrow("roast: timed out");
 
   await vi.advanceTimersByTimeAsync(ROAST_TIMEOUT_MS - 1);

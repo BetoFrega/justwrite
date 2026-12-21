@@ -2,7 +2,7 @@
 
 Fechadas numa sessão de grilling em 2026-12-19. Cada item diz o que foi decidido e, quando ajuda, o porquê.
 
-Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos abertos, e um modelo só para tudo, o melhor em texto corrido em pt-BR. Um bake-off cego escolhe entre kimi-k2.6, glm-5.3, DeepSeek V4 Pro e gpt-oss-120b; até lá, o app usa o kimi-k2.6. O id fica em `MODEL`, em `app/ai/model.ts`. Os itens abaixo já estão atualizados.
+Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos abertos, com raciocínio ligado. A geração e o julgamento de prompts usam o glm-5.3, o melhor em texto corrido em pt-BR num bake-off cego. Cada roast sorteia um modelo entre glm-5.3, DeepSeek V4.1 Flash e gpt-oss-120b, para o uso real mostrar qual os escritores preferem. Os ids ficam em `app/ai/model.ts`. Os itens abaixo já estão atualizados.
 
 ## Produto
 
@@ -25,7 +25,7 @@ Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos 
   - O código confere o que é mecânico: quantidade de restrições, limite de palavras e JSON válido.
   - O mesmo modelo julga os candidatos numa chamada separada, com raciocínio ligado e veredito curto. Os critérios são variedade, se as restrições dá para checar, se combinam entre si, se cabe em 20 a 40 minutos, se tem pelo menos uma restrição que força uma escolha criativa e se funciona do nível infantil ao profissional.
   - Cada rodada aprova uns 5 prompts para a fila, com no máximo 2 rodadas por ciclo.
-  - Custo estimado com o kimi-k2.6: até uns US$ 0,09 por rodada (ver `docs/deploy.md`, Custos esperados).
+  - Custo estimado com o glm-5.3: até uns US$ 0,10 por rodada (ver `docs/deploy.md`, Custos esperados).
 - **Disponibilidade:** um prompt aceita textos novos por 72h a partir da primeira submissão. Podem existir vários prompts abertos ao mesmo tempo, e o de hoje aparece em destaque.
 
 ## Escrita
@@ -39,7 +39,7 @@ Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos 
 
 - **Persona:** o modelo estima o nível do texto (infantil, intermediário, avançado ou profissional) e escolhe o professor certo, que vai do professor do fundamental ao editor literário.
 - **Roast grátis:** um por pessoa por dia, somando todos os textos. O dia é o de `America/Sao_Paulo`. Uma tentativa que falha devolve o roast, até 3 tentativas por dia.
-- **Roast pago:** depois do grátis, cada roast do dia custa 1 crédito. Os dois usam o mesmo modelo. O cadastro dá 3 créditos de bônus, mas só para contas do GitHub com mais de 30 dias, e dentro de um teto mensal de bônus. O checkout com Pix fica para o próximo incremento.
+- **Roast pago:** depois do grátis, cada roast do dia custa 1 crédito. Os dois sorteiam o modelo do mesmo jeito. O cadastro dá 3 créditos de bônus, mas só para contas do GitHub com mais de 30 dias, e dentro de um teto mensal de bônus. O checkout com Pix fica para o próximo incremento.
 - **Cada roast lê uma versão específica do texto.**
 - **Defesas contra prompt injection:**
   - A saída é um JSON com schema fixo e limites por campo: nível de uma lista fechada; cada restrição com status e evidência de até 200 caracteres; de 3 a 6 sugestões de até 400 caracteres; e um fecho de até 200. O servidor valida e descarta o que não obedece.
@@ -48,12 +48,12 @@ Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos 
   - Toda evidência citada precisa aparecer literalmente no texto, e o código confere.
   - O texto do usuário vai delimitado como dado. Os roasts recusados ficam registrados.
 - **Conserto de defeitos:** quando a resposta passa nas checagens mas tem defeitos (sugestão que só copia uma frase do texto, prosa cortada no meio da frase, palavra colada, em camelCase ou em inglês), o app faz uma única chamada extra ao mesmo modelo, na mesma tentativa, pedindo o JSON corrigido. O pedido lista só o campo e o tipo de cada defeito, nunca o texto do aluno. A resposta nova passa pelas mesmas checagens. Se sobrar defeito, as sugestões copiadas saem e a prosa cortada termina na última frase completa. A primeira chamada pode usar os 60 s do roast; o conserto usa o que sobrar e só roda se sobrarem 15 s.
-- **Teste de qualidade:** o bake-off cego entre os modelos abertos escolhe o modelo. A suíte de injeção (`scripts/roast-injection-live.ts`) ainda não rodou contra ele.
+- **Teste de qualidade:** o sorteio de modelos no roast mostra qual os escritores preferem. A suíte de injeção (`scripts/roast-injection-live.ts`) roda contra cada um, mas ainda não rodou.
 
 ## Custos e travas
 
-- O modelo é chamado por `env.AI.run()`, direto no Workers AI, sem AI Gateway. Não há chave de API externa.
-- O modelo exige o plano Workers Paid, e o uso é cobrado na fatura da conta, sem saldo pré-pago. Os tetos no código limitam o gasto.
+- Os modelos são chamados por `env.AI.run()`, direto no Workers AI, sem AI Gateway. Não há chave de API externa.
+- Os modelos exigem o plano Workers Paid, e o uso é cobrado na fatura da conta, sem saldo pré-pago. Os tetos no código limitam o gasto.
 
 ## Stack
 
