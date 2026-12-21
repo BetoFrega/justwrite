@@ -27,7 +27,7 @@ test("the defects seen in the open-model bake-off are found, by field", () => {
     ],
   );
 
-  expect(findDefects(roast, TEXT)).toEqual([
+  expect(findDefects(roast, TEXT, "pt-BR")).toEqual([
     { field: "comentario", kind: "cut" },
     { field: "comentario", kind: "token" },
     { field: "sugestoes[0].texto", kind: "token" },
@@ -50,5 +50,5 @@ test("honest pt-BR prose has no defects, even quoting the writer's English or ty
     ],
   );
 
-  expect(findDefects(roast, TEXT)).toEqual([]);
+  expect(findDefects(roast, TEXT, "pt-BR")).toEqual([]);
 });

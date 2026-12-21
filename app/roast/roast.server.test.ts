@@ -5,7 +5,8 @@ import { settleCredits } from "~/credits/credits.server";
 import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { ROAST_TIMEOUT_MS, type RoastModel, roastModel } from "./model";
-import { CANARY, type RoastRequest, roastSchema } from "./roast";
+import { type RoastRequest, roastSchema } from "./roast";
+import { CANARY } from "./voices";
 import { castVote, dislikeRoast, listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
@@ -472,7 +473,7 @@ test("a roast call still open after 60 seconds is aborted and fails", async () =
       (signal = options.signal), new Promise(() => {})
     ),
   } as unknown as Ai;
-  const request = { model: GLM, system: "S", user: "U", schema: roastSchema(1), maxTokens: 4000 } as const;
+  const request = { language: "pt-BR", model: GLM, system: "S", user: "U", schema: roastSchema(1), maxTokens: 4000 } as const;
   const call = roastModel(hanging)(request, ROAST_TIMEOUT_MS);
   const failed = expect(call).rejects.toThrow("roast: timed out");
 
