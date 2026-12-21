@@ -321,7 +321,8 @@ export async function runRoast(
   return { roasted };
 }
 
-export type ShownRoast = Roasted & { versionNumber: number; tier: Tier; createdAt: Date };
+/** chosen: in a duel the writer voted on, the id of the version they preferred. */
+export type ShownRoast = Roasted & { versionNumber: number; tier: Tier; createdAt: Date; chosen?: number };
 
 /**
  * The text's finished roasts, newest first, a duel with both versions in row order (random per
@@ -340,14 +341,16 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
   const { results } = await d1
     .prepare(
       `SELECT r.id, r.duel_of AS duelOf, v.number AS versionNumber, r.tier, r.status, r.result,
-         r.created_at AS createdAt
+         r.created_at AS createdAt, dv.chosen_id AS chosen
        FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
+         LEFT JOIN duel_vote dv ON dv.duel_id = r.id
        WHERE t.id = ?1 AND t.user_id = ?2 ORDER BY r.id DESC`,
     )
     .bind(textId, userId)
     .all<{
       id: number;
       duelOf: number | null;
+      chosen: number | null;
       versionNumber: number;
       tier: string;
       status: string;
@@ -368,6 +371,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
         roast: JSON.parse(r.result!) as Roast,
         createdAt: new Date(r.createdAt),
         ...(duel && { duel: { id: duel.id, roast: JSON.parse(duel.result!) as Roast } }),
+        ...(r.chosen !== null && { chosen: r.chosen }),
       };
     });
   return { roasts, freeLeft, paidLeft };
@@ -399,4 +403,57 @@ export async function roastIntent(
   const running = runRoast(env.DB, roastModel(env.AI), tier, userId, ref, new Date());
   context.get(executionContext).waitUntil(running);
   return running;
+}
+
+const ALREADY_VOTED = "Você já votou neste duelo.";
+export type VoteOutcome = { voted: true } | { error: string };
+
+/**
+ * Records the author's pick in one of their text's duels: only a duel whose two versions are
+ * done, only one of those two, and once (the duel id is the vote's key). Undefined when the text
+ * or the duel is not the user's.
+ */
+export async function castVote(
+  d1: D1Database,
+  userId: string,
+  ref: { textId: number; duelId: number; chosenId: number },
+  now: Date,
+): Promise<VoteOutcome | undefined> {
+  const voted = await d1
+    .prepare(
+      `INSERT INTO duel_vote (duel_id, chosen_id, created_at)
+       SELECT a.id, c.id, ?5
+       FROM roast a JOIN roast b ON b.duel_of = a.id JOIN roast c ON c.id IN (a.id, b.id)
+         JOIN text_version v ON v.id = a.text_version_id JOIN text t ON t.id = v.text_id
+       WHERE a.id = ?3 AND c.id = ?4 AND t.id = ?2 AND t.user_id = ?1
+         AND a.status = 'done' AND b.status = 'done'
+       ON CONFLICT (duel_id) DO NOTHING
+       RETURNING duel_id`,
+    )
+    .bind(userId, ref.textId, ref.duelId, ref.chosenId, now.getTime())
+    .first();
+  if (voted) return { voted: true };
+  const theirs = await d1
+    .prepare(
+      `SELECT 1 FROM duel_vote dv JOIN roast a ON a.id = dv.duel_id
+         JOIN text_version v ON v.id = a.text_version_id JOIN text t ON t.id = v.text_id
+       WHERE dv.duel_id = ?3 AND t.id = ?2 AND t.user_id = ?1`,
+    )
+    .bind(userId, ref.textId, ref.duelId)
+    .first();
+  return theirs ? { error: ALREADY_VOTED } : undefined;
+}
+
+/** The "votar" intent on /textos/:id: fields duel and escolha, both roast ids. */
+export async function voteIntent(
+  context: ActionFunctionArgs["context"],
+  userId: string,
+  textId: string | undefined,
+  fields: Record<string, string>,
+) {
+  requireFields(fields, ["intent", "duel", "escolha"]);
+  if (!TEXT_ID.test(fields.duel) || !TEXT_ID.test(fields.escolha)) throw data("Pedido inválido.", { status: 400 });
+  if (!textId || !TEXT_ID.test(textId)) return undefined;
+  const ref = { textId: Number(textId), duelId: Number(fields.duel), chosenId: Number(fields.escolha) };
+  return castVote(context.get(envContext).DB, userId, ref, new Date());
 }

@@ -71,6 +71,13 @@
       "when": 1797884486448,
       "tag": "0009_roast_duel",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797885032560,
+      "tag": "0010_duel_vote",
+      "breakpoints": true
     }
   ]
 }

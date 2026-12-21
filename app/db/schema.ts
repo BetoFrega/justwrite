@@ -221,3 +221,15 @@ export const creditEntry = sqliteTable(
     ),
   ],
 );
+
+// The text's author picks one version of a duel, once: duel_id is the attempt's roast row,
+// chosen_id that row or its duel_of row. Tallied by roast.model (docs/arena.md).
+export const duelVote = sqliteTable("duel_vote", {
+  duelId: integer("duel_id")
+    .primaryKey()
+    .references(() => roast.id, { onDelete: "cascade" }),
+  chosenId: integer("chosen_id")
+    .notNull()
+    .references(() => roast.id, { onDelete: "cascade" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

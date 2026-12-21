@@ -567,6 +567,35 @@ a {
   padding-top: 14px;
   border-top: 2px solid var(--tinta);
 }
+
+/* duel: two blind roasts, A and B; the vote sits under each score */
+.duelo {
+  border-top: 2px solid var(--tinta);
+}
+.duelo-intro {
+  padding: 28px var(--margem) 24px;
+  font-size: 17px;
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--cinza);
+}
+.duelo-intro strong {
+  color: var(--tinta);
+  font-weight: 700;
+  font-stretch: 112%;
+}
+.voto {
+  margin-top: 18px;
+}
+.placar .escolha {
+  display: inline-block;
+  margin-top: 18px;
+  padding: 8px 14px;
+  border: 2px solid var(--tinta);
+  background: var(--amarelo);
+  font-weight: 700;
+  font-stretch: 112%;
+}
 .checks {
   padding: 32px var(--margem) 48px;
 }
