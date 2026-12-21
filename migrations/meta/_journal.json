@@ -64,6 +64,13 @@
       "when": 1797714343312,
       "tag": "0008_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797884486448,
+      "tag": "0009_roast_duel",
+      "breakpoints": true
     }
   ]
 }

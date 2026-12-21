@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import type { Check, CheckResult } from "~/domain/checks";
 import type { Roast } from "~/roast/roast";
@@ -165,7 +165,9 @@ export const textVersion = sqliteTable(
 );
 
 // One row per roast attempt, inserted as pending before the model call so the free quota
-// counts it even while the call runs. result holds the validated roast once done.
+// counts it even while the call runs. result holds the validated roast once done. A duel's second
+// version is another row with duel_of set to the attempt's row; quotas and credits count only
+// rows where duel_of is null.
 export const roast = sqliteTable(
   "roast",
   {
@@ -173,6 +175,7 @@ export const roast = sqliteTable(
     textVersionId: integer("text_version_id")
       .notNull()
       .references(() => textVersion.id, { onDelete: "cascade" }),
+    duelOf: integer("duel_of").references((): AnySQLiteColumn => roast.id),
     model: text("model").notNull(),
     tier: text("tier", { enum: ["free", "paid"] }).notNull(),
     // failed: a paid one is refunded; refused: the text caused it (see TEXT_FAULTS), never refunded.

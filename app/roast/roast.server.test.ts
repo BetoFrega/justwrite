@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, type MockInstance, test, vi } from "vitest";
 
+import { ModelRefusal } from "~/ai/model";
 import { settleCredits } from "~/credits/credits.server";
 import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
@@ -41,6 +42,13 @@ beforeAll(async () => {
 afterAll(() => proxy?.dispose());
 
 let textId: number;
+// Draws for the roast's model and for a duel: 0.34 picks the pool's second model, and no duel
+// (one roast in three is: a draw under 1/3).
+let draw: MockInstance<() => number>;
+beforeEach(() => {
+  draw = vi.spyOn(Math, "random").mockReturnValue(0.34);
+});
+afterEach(() => draw.mockRestore());
 beforeEach(async () => {
   await db.batch([
     db.prepare("DELETE FROM credit_entry"),
@@ -71,6 +79,9 @@ const answering =
 const roast = (model: RoastModel, now = at(1), userId = "ana", versionNumber = 1, text = textId) =>
   runRoast(db, model, "free", userId, { textId: text, versionNumber }, now);
 const NO_FREE_LEFT = { error: "Você já usou o roast grátis de hoje. Amanhã tem outro." };
+const GLM = "@cf/zai-org/glm-5.3";
+const DEEPSEEK = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+const GPT_OSS = "@cf/openai/gpt-oss-120b";
 
 /** Ana's text for a second prompt, sent at 05:00 of the next São Paulo day; both stay open until at(24). */
 async function secondText() {
@@ -126,7 +137,7 @@ test("a rejected answer gives the free roast back and logs why, never the text; 
 
   expect(outcomes).toEqual([...Array(3).fill({ error: TRY_AGAIN }), NO_FREE_LEFT]);
   const events = log.mock.calls.map(([line]) => JSON.parse(line));
-  expect(events[0]).toEqual({ event: "roast_rejected", roastId: expect.any(Number), reason: "nivel" });
+  expect(events[0]).toEqual({ event: "roast_rejected", roastId: expect.any(Number), model: DEEPSEEK, reason: "nivel" });
   expect(log.mock.calls.join("\n")).not.toContain("chave");
   expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ roasts: [], freeLeft: 0 });
   // The next São Paulo day (at(16) is 01:00 there) has three new attempts.
@@ -213,16 +224,16 @@ test("a roast goes to the pool model drawn at random, with the roast prompt, the
       { choices: [{ message: { content: ANSWER, refusal: null }, finish_reason: "stop" }] }
     ),
   } as unknown as Ai;
-  const draw = vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.99);
+  // Each roast draws its model, then whether it is a duel (0.34: no).
+  draw.mockReturnValueOnce(0).mockReturnValueOnce(0.34).mockReturnValueOnce(0.99);
 
   expect(await roast(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
   expect(await paid(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
-  draw.mockRestore();
-  expect(calls.map(([model]) => model)).toEqual(["@cf/zai-org/glm-5.3", "@cf/openai/gpt-oss-120b"]);
+  expect(calls.map(([model]) => model)).toEqual([GLM, GPT_OSS]);
   const stored = await db.prepare("SELECT tier, model FROM roast ORDER BY id").all();
   expect(stored.results).toEqual([
-    { tier: "free", model: "@cf/zai-org/glm-5.3" },
-    { tier: "paid", model: "@cf/openai/gpt-oss-120b" },
+    { tier: "free", model: GLM },
+    { tier: "paid", model: GPT_OSS },
   ]);
   const body = calls[0][1] as Record<string, unknown>;
   expect(body).toMatchObject({
@@ -455,7 +466,7 @@ test("a roast call still open after 60 seconds is aborted and fails", async () =
       (signal = options.signal), new Promise(() => {})
     ),
   } as unknown as Ai;
-  const request = { model: "@cf/zai-org/glm-5.3", system: "S", user: "U", schema: roastSchema(1), maxTokens: 4000 } as const;
+  const request = { model: GLM, system: "S", user: "U", schema: roastSchema(1), maxTokens: 4000 } as const;
   const call = roastModel(hanging)(request, ROAST_TIMEOUT_MS);
   const failed = expect(call).rejects.toThrow("roast: timed out");
 
@@ -539,7 +550,14 @@ test("a roast with defects gets one repair turn in the same attempt, and the use
     [{ ...calls[0][0], followUp: { answer: DEFECTIVE, request: REPAIR } }, expect.any(Number)],
   ]);
   expect(logged(log, "roast_repair")).toEqual([
-    { event: "roast_repair", roastId: expect.any(Number), defects: ["cut", "token", "echo"], result: "ok", remaining: [] },
+    {
+      event: "roast_repair",
+      roastId: expect.any(Number),
+      model: DEEPSEEK,
+      defects: ["cut", "token", "echo"],
+      result: "ok",
+      remaining: [],
+    },
   ]);
   expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ freeLeft: 0, roasts: [{ roast: JSON.parse(ANSWER) }] });
   log.mockRestore();
@@ -626,5 +644,142 @@ test("the writer's text cannot steer the repair turn: it stays in the delimited 
     followUp: { answer: quoting.replace("<|im_start|>", "[marca removida]"), request: REPAIR },
   });
   expect(first.user).toContain("Defeitos corrigidos. Sua resposta tem estes defeitos:");
+  log.mockRestore();
+});
+
+/** Draws a duel between the pool's first model and its last. */
+const nextIsDuel = () => draw.mockReturnValueOnce(0).mockReturnValueOnce(0.33).mockReturnValueOnce(0.99);
+/** A model that answers by model id (an Error is thrown) and records each request. */
+function byModel(answers: Record<string, string | Error>) {
+  const calls: RoastRequest[] = [];
+  const model: RoastModel = async (request) => {
+    calls.push(request);
+    const answer = answers[request.model];
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  return { model, calls };
+}
+const OTHER = answerWith((a) => (a.comentario = "Outra versão."));
+const REJECTED = ANSWER.replace('"nivel":"infantil"', '"nivel":"genio"');
+const rows = async () =>
+  (await db.prepare("SELECT id, duel_of AS duelOf, model, status FROM roast ORDER BY id").all()).results;
+
+test("one roast in three is a duel: two models on the same request, one free roast, both versions listed blind", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  nextIsDuel();
+  const { model, calls } = byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER });
+
+  const outcome = await roast(model);
+  const id = outcome && "roasted" in outcome ? outcome.roasted.id : NaN;
+  expect(outcome).toEqual({ roasted: { id, roast: JSON.parse(ANSWER), duel: { id: id + 1, roast: JSON.parse(OTHER) } } });
+  expect(calls).toEqual([calls[0], { ...calls[0], model: GPT_OSS }]);
+  expect(calls[0].model).toBe(GLM);
+  expect(await rows()).toEqual([
+    { id, duelOf: null, model: GLM, status: "done" },
+    { id: id + 1, duelOf: id, model: GPT_OSS, status: "done" },
+  ]);
+  const listed = await listRoasts(db, "ana", textId, at(1));
+  expect(listed).toMatchObject({
+    freeLeft: 0,
+    roasts: [{ id, roast: JSON.parse(ANSWER), duel: { id: id + 1, roast: JSON.parse(OTHER) } }],
+  });
+  expect(listed.roasts).toHaveLength(1);
+  expect(JSON.stringify(listed)).not.toContain("@cf/");
+  expect(await roast(answering(ANSWER))).toEqual(NO_FREE_LEFT);
+  log.mockRestore();
+});
+
+test("a duel with one valid version is a single roast and uses the attempt; with none, the free roast comes back", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  nextIsDuel();
+  const outcome = await roast(byModel({ [GLM]: REJECTED, [GPT_OSS]: ANSWER }).model);
+  const id = outcome && "roasted" in outcome ? outcome.roasted.id : NaN;
+
+  expect(outcome).toEqual({ roasted: { id, roast: JSON.parse(ANSWER) } });
+  // The attempt's row holds the valid version and its model.
+  expect(await rows()).toEqual([
+    { id, duelOf: null, model: GPT_OSS, status: "done" },
+    { id: id + 1, duelOf: id, model: GLM, status: "failed" },
+  ]);
+  const listed = await listRoasts(db, "ana", textId, at(1));
+  expect(listed).toMatchObject({ freeLeft: 0, roasts: [{ id, roast: JSON.parse(ANSWER) }] });
+  expect(listed.roasts[0].duel).toBeUndefined();
+
+  // The next São Paulo day: neither version is valid.
+  nextIsDuel();
+  expect(await roast(byModel({ [GLM]: REJECTED, [GPT_OSS]: new Error("roast: timed out") }).model, at(16))).toEqual({
+    error: TRY_AGAIN,
+  });
+  expect(await listRoasts(db, "ana", textId, at(16))).toMatchObject({ freeLeft: 1 });
+  log.mockRestore();
+});
+
+test("a duel counts as one attempt: three failed duels use the day's three free attempts", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const failing = byModel({ [GLM]: REJECTED, [GPT_OSS]: REJECTED });
+  const outcomes = [];
+  for (let i = 0; i < 4; i++) outcomes.push((nextIsDuel(), await roast(failing.model)));
+
+  expect(outcomes).toEqual([...Array(3).fill({ error: TRY_AGAIN }), NO_FREE_LEFT]);
+  expect(failing.calls).toHaveLength(6);
+  log.mockRestore();
+});
+
+test("a duel counts as one attempt in the global free and paid caps", async () => {
+  await give("ana", 3);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const { promptId } = (await db
+    .prepare("SELECT prompt_id AS promptId FROM text WHERE id = ?1")
+    .bind(textId)
+    .first<{ promptId: number }>())!;
+  const sent = await sendVersion(db, "bia", promptId, { title: "Outro", body: "Um texto de outra pessoa." }, T0);
+  const biaText = "sent" in sent ? sent.sent.textId : NaN;
+  await db
+    .prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 394)
+       INSERT INTO roast (text_version_id, model, tier, status, created_at)
+       SELECT v.id, 'm', CASE WHEN i <= 297 THEN 'free' ELSE 'paid' END, 'failed', ?1
+       FROM n, text_version v WHERE v.text_id = ?2`,
+    )
+    .bind(T0.getTime(), biaText)
+    .run();
+  const failing = byModel({ [GLM]: REJECTED, [GPT_OSS]: REJECTED }).model;
+  for (let i = 0; i < 2; i++) expect((nextIsDuel(), await roast(failing))).toEqual({ error: TRY_AGAIN });
+  const valid = byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER }).model;
+  for (let i = 0; i < 2; i++) expect((nextIsDuel(), await paid(valid))).toMatchObject({ roasted: { duel: {} } });
+
+  // Other users' 297 free and 97 paid attempts, plus two duels each: Ana's next roasts are the 300th and the 100th.
+  expect(await roast(answering(ANSWER))).toMatchObject({ roasted: {} });
+  expect(await paid(answering(ANSWER))).toMatchObject({ roasted: {} });
+  log.mockRestore();
+});
+
+test("a paid duel costs one credit, refunded only when neither version is valid, spent when every model refused", async () => {
+  await give("ana", 3);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const refused = new ModelRefusal("roast: refused");
+  const down = new Error("roast: timed out");
+  const outcomes = [];
+  for (const answers of [
+    { [GLM]: ANSWER, [GPT_OSS]: OTHER },
+    { [GLM]: down, [GPT_OSS]: down },
+    { [GLM]: refused, [GPT_OSS]: down },
+    { [GLM]: refused, [GPT_OSS]: refused },
+  ]) {
+    nextIsDuel();
+    outcomes.push(await paid(byModel(answers).model));
+  }
+
+  expect(outcomes).toEqual([
+    { roasted: expect.objectContaining({ duel: expect.anything() }) },
+    { error: TRY_AGAIN },
+    { error: TRY_AGAIN },
+    { error: "O modelo recusou este texto, e o crédito foi gasto." },
+  ]);
+  const debit = { reason: "roast", delta: -1 };
+  const refund = { reason: "refund", delta: 1 };
+  expect(await ledger("ana")).toEqual([debit, debit, refund, debit, refund, debit]);
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ paidLeft: 1 });
   log.mockRestore();
 });

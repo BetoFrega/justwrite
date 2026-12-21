@@ -35,8 +35,12 @@ export const PAID_MAX_BODY = 6_000;
  * (roasts took 4 to 31 s in the bake-off), since a call cut by the deadline is paid for in vain.
  */
 const REPAIR_MIN_MS = 15_000;
+/** One roast attempt in this many is a duel: two models, two versions, one vote. */
+const DUEL_ODDS = 3;
 
-export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: string };
+/** duel: the duel's second version, when both models gave a valid roast. */
+type Roasted = { id: number; roast: Roast; duel?: { id: number; roast: Roast } };
+export type RoastOutcome = { roasted: Roasted } | { error: string };
 
 const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
 const NO_FREE_LEFT = "Você já usou o roast grátis de hoje. Amanhã tem outro.";
@@ -53,7 +57,7 @@ const log = (event: string, data: object) => console.log(JSON.stringify({ event,
 /** The user's free attempts since a São Paulo midnight (positional parameters `user` and `since`). */
 const freeAttemptsSince = (user: string, since: string) => `FROM roast r
   JOIN text_version rv ON rv.id = r.text_version_id JOIN text rt ON rt.id = rv.text_id
-  WHERE rt.user_id = ${user} AND r.tier = 'free' AND r.created_at >= ${since}`;
+  WHERE rt.user_id = ${user} AND r.tier = 'free' AND r.duel_of IS NULL AND r.created_at >= ${since}`;
 /** Done, or pending and not yet stale: the attempts that use up the day's free roast. */
 const used = (now: string, stale: string) =>
   `r.status = 'done' OR (r.status = 'pending' AND r.created_at > ${now} - ${stale})`;
@@ -79,7 +83,7 @@ async function reserveFreeRoast(
        WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
          AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")} AND (${used("?5", "?8")})) < ?6
          AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")}) < ?7
-         AND (SELECT count(*) FROM roast WHERE tier = 'free' AND created_at >= ?9) < ?10
+         AND (SELECT count(*) FROM roast WHERE tier = 'free' AND duel_of IS NULL AND created_at >= ?9) < ?10
        RETURNING id`,
     )
     .bind(
@@ -100,7 +104,7 @@ async function reserveFreeRoast(
 
 const roastsToday = (d1: D1Database, tier: "free" | "paid", now: Date) =>
   d1
-    .prepare(`SELECT count(*) AS n FROM roast WHERE tier = ?1 AND created_at >= ?2`)
+    .prepare(`SELECT count(*) AS n FROM roast WHERE tier = ?1 AND duel_of IS NULL AND created_at >= ?2`)
     .bind(tier, saoPauloMidnight(saoPauloDay(now)))
     .first<{ n: number }>()
     .then((row) => row!.n);
@@ -127,9 +131,9 @@ async function reservePaidRoast(
          FROM text_version v JOIN text t ON t.id = v.text_id
          WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
            AND (SELECT count(*) FROM roast r JOIN text_version rv ON rv.id = r.text_version_id
-                WHERE rv.text_id = t.id AND r.tier = 'paid') < ?6
+                WHERE rv.text_id = t.id AND r.tier = 'paid' AND r.duel_of IS NULL) < ?6
            AND (SELECT coalesce(sum(delta), 0) FROM credit_entry WHERE user_id = ?1) >= 1
-           AND (SELECT count(*) FROM roast WHERE tier = 'paid' AND created_at >= ?7) < ?8
+           AND (SELECT count(*) FROM roast WHERE tier = 'paid' AND duel_of IS NULL AND created_at >= ?7) < ?8
          RETURNING id`,
       )
       .bind(
@@ -186,23 +190,49 @@ export type Tier = keyof typeof TIERS;
  * (its slot may be taken again, a paid one may be refunded), and a refunded one stays failed, so
  * neither is settled: false when no row changed.
  */
-async function finish(d1: D1Database, id: number, outcome: Roast | "failed" | "refused", at: number) {
-  const roast = typeof outcome === "string" ? null : outcome;
+async function finish(d1: D1Database, id: number, { modelId, outcome }: Version, at: number) {
+  const roast = typeof outcome === "string" ? null : outcome.roast;
   const { meta } = await d1
     .prepare(
-      `UPDATE roast SET status = ?2, result = ?3
+      `UPDATE roast SET status = ?2, result = ?3, model = ?6
        WHERE id = ?1 AND status = 'pending' AND created_at > ?4 - ?5
          AND NOT EXISTS (SELECT 1 FROM credit_entry WHERE roast_id = ?1 AND reason = 'refund')`,
     )
-    .bind(id, roast ? "done" : outcome, roast && JSON.stringify(roast), at, STALE_PENDING_MS)
+    .bind(id, roast ? "done" : outcome, roast && JSON.stringify(roast), at, STALE_PENDING_MS, modelId)
     .run();
   return meta.changes === 1;
 }
 
+type Valid = Extract<ParsedRoast, { ok: true }>;
+/** One model's version of the roast: the parsed answer, or why there is none. */
+type Version = { modelId: ModelId; outcome: Valid | "failed" | "refused" };
+
+/** One pool model at random; in one attempt out of DUEL_ODDS, a second, different one for a duel. */
+function drawModels(): ModelId[] {
+  const pool: ModelId[] = [...ROAST_MODELS];
+  const draw = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+  const first = draw();
+  return Math.random() < 1 / DUEL_ODDS ? [first, draw()] : [first];
+}
+
+/** The duel's second row: pending, same version, tier and start as the attempt's row. */
+const addDuel = (d1: D1Database, id: number, modelId: ModelId) =>
+  d1
+    .prepare(
+      `INSERT INTO roast (text_version_id, duel_of, model, tier, status, created_at)
+       SELECT text_version_id, id, ?2, tier, 'pending', created_at FROM roast WHERE id = ?1
+       RETURNING id`,
+    )
+    .bind(id, modelId)
+    .first<{ id: number }>()
+    .then((row) => row!.id);
+
 /**
  * Roasts one sent version of the author's text in a tier: free (one a day per user) or paid
  * (1 credit, refunded on a failure the text did not cause). Undefined when the text or version is not theirs or does
- * not exist. Logs carry ids and reasons, never the user's text.
+ * not exist. Logs carry ids, model ids and reasons, never the user's text.
+ * A duel runs two models in parallel and costs one attempt: it counts as done when either version
+ * is valid, and shows both only when both are.
  */
 export async function runRoast(
   d1: D1Database,
@@ -217,12 +247,13 @@ export async function runRoast(
   if (!text || !version) return undefined;
   const tier = TIERS[tierName];
   if (countCodePoints(version.body) > tier.maxBody) return { error: TOO_LONG_TO_PAY };
-  const modelId = ROAST_MODELS[Math.floor(Math.random() * ROAST_MODELS.length)];
-  const id = await tier.reserve(d1, userId, text.id, version.number, now, modelId);
+  const modelIds = drawModels();
+  const id = await tier.reserve(d1, userId, text.id, version.number, now, modelIds[0]);
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) {
     return { error: text.state.status === "open" ? await tier.refusal(d1, userId, now) : LOCKED };
   }
+  const ids = modelIds.length === 1 ? [id] : [id, await addDuel(d1, id, modelIds[1])];
 
   // The reservation used `now`; the finish adds the real time the call took.
   const started = Date.now();
@@ -232,58 +263,70 @@ export async function runRoast(
     if (status === "failed") await tier.afterFailure(d1, userId, new Date(finishedAt()));
     return { error: status === "refused" ? tier.textFault : TRY_AGAIN };
   };
-  const request = roastRequest(text.prompt, version, modelId);
-  let raw: string;
-  try {
-    raw = await model(request, ROAST_TIMEOUT_MS);
-  } catch (error) {
-    const status = error instanceof ModelRefusal ? "refused" : "failed";
-    await finish(d1, id, status, finishedAt());
-    log("roast_failed", {
-      roastId: id,
-      error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
-    });
-    return fail(status);
-  }
+  const request = roastRequest(text.prompt, version, modelIds[0]);
   const parse = (answer: string) => parseRoast(answer, version, text.prompt.freeConstraints.length, { clamp: tier.clamp });
-  let parsed = parse(raw);
-  // One repair turn, in the same attempt, within what is left of the roast's 60 s.
-  const defects = parsed.defects ?? [];
-  const left = ROAST_TIMEOUT_MS - (Date.now() - started);
-  if (defects.length > 0 && left >= REPAIR_MIN_MS) {
-    let repaired: ParsedRoast | undefined;
+  const roastWith = async (modelId: ModelId): Promise<Version["outcome"]> => {
+    const own = { ...request, model: modelId };
+    const ref = { roastId: id, model: modelId };
+    let raw: string;
     try {
-      repaired = parse(await model(repairRequest(request, raw, defects), left));
-    } catch {}
-    // A failed or refused repair keeps the first outcome: the answer settled, or its refusal.
-    if (repaired?.ok) parsed = repaired;
-    log("roast_repair", {
-      roastId: id,
-      defects: defects.map((d) => d.kind),
-      result: !repaired ? "call_failed" : repaired.ok ? "ok" : repaired.reason,
-      remaining: repaired?.defects?.map((d) => d.kind) ?? [],
-    });
-  }
-  if (!parsed.ok) {
-    const status = TEXT_FAULTS.has(parsed.reason) ? "refused" : "failed";
-    await finish(d1, id, status, finishedAt());
-    log("roast_rejected", { roastId: id, reason: parsed.reason });
-    return fail(status);
-  }
-  if (!(await finish(d1, id, parsed.roast, finishedAt()))) {
+      raw = await model(own, ROAST_TIMEOUT_MS);
+    } catch (error) {
+      log("roast_failed", { ...ref, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+      return error instanceof ModelRefusal ? "refused" : "failed";
+    }
+    let parsed = parse(raw);
+    // One repair turn, in the same attempt, within what is left of the roast's 60 s.
+    const defects = parsed.defects ?? [];
+    const left = ROAST_TIMEOUT_MS - (Date.now() - started);
+    if (defects.length > 0 && left >= REPAIR_MIN_MS) {
+      let repaired: ParsedRoast | undefined;
+      try {
+        repaired = parse(await model(repairRequest(own, raw, defects), left));
+      } catch {}
+      // A failed or refused repair keeps the first outcome: the answer settled, or its refusal.
+      if (repaired?.ok) parsed = repaired;
+      log("roast_repair", {
+        ...ref,
+        defects: defects.map((d) => d.kind),
+        result: !repaired ? "call_failed" : repaired.ok ? "ok" : repaired.reason,
+        remaining: repaired?.defects?.map((d) => d.kind) ?? [],
+      });
+    }
+    if (parsed.ok) return parsed;
+    log("roast_rejected", { ...ref, reason: parsed.reason });
+    return TEXT_FAULTS.has(parsed.reason) ? "refused" : "failed";
+  };
+  // Valid versions first: the attempt's row takes the best one, so the attempt is done when any
+  // version is, and is the text's fault only when every model refused it.
+  const rank = ({ outcome }: Version) => (typeof outcome !== "string" ? 0 : outcome === "failed" ? 1 : 2);
+  const versions = (
+    await Promise.all(modelIds.map(async (modelId): Promise<Version> => ({ modelId, outcome: await roastWith(modelId) })))
+  ).sort((a, b) => rank(a) - rank(b));
+  const settled = await Promise.all(ids.map((rowId, i) => finish(d1, rowId, versions[i], finishedAt())));
+  const [best, second] = versions;
+  if (typeof best.outcome === "string") return fail(best.outcome);
+  if (!settled[0]) {
     log("roast_stale", { roastId: id });
     return fail("failed");
   }
-  const { droppedQuotes, droppedSuggestions, strippedLinks, clamped } = parsed;
-  log("roast_done", { roastId: id, droppedQuotes, droppedSuggestions, strippedLinks, clamped });
-  return { roasted: { id, roast: parsed.roast } };
+  const done = (modelId: ModelId, { droppedQuotes, droppedSuggestions, strippedLinks, clamped }: Valid) =>
+    log("roast_done", { roastId: id, model: modelId, droppedQuotes, droppedSuggestions, strippedLinks, clamped });
+  done(best.modelId, best.outcome);
+  const roasted: Roasted = { id, roast: best.outcome.roast };
+  if (second && typeof second.outcome !== "string" && settled[1]) {
+    done(second.modelId, second.outcome);
+    roasted.duel = { id: ids[1], roast: second.outcome.roast };
+  }
+  return { roasted };
 }
 
-export type ShownRoast = { id: number; versionNumber: number; tier: Tier; roast: Roast; createdAt: Date };
+export type ShownRoast = Roasted & { versionNumber: number; tier: Tier; createdAt: Date };
 
 /**
- * The text's finished roasts, newest first; the user's free roasts left today and the text's paid
- * roasts left, at `now`.
+ * The text's finished roasts, newest first, a duel with both versions in row order (random per
+ * duel, since its models are drawn in random order); the user's free roasts left today and the
+ * text's paid roasts left, at `now`. Never the model ids: the writer votes blind.
  */
 export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
   const today = await d1
@@ -296,29 +339,37 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
   const freeLeft = Math.max(0, Math.min(FREE_ROASTS_PER_DAY - today!.done, FREE_ATTEMPTS_PER_DAY - today!.attempts));
   const { results } = await d1
     .prepare(
-      `SELECT r.id, v.number AS versionNumber, r.tier, r.status, r.result, r.created_at AS createdAt
+      `SELECT r.id, r.duel_of AS duelOf, v.number AS versionNumber, r.tier, r.status, r.result,
+         r.created_at AS createdAt
        FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
        WHERE t.id = ?1 AND t.user_id = ?2 ORDER BY r.id DESC`,
     )
     .bind(textId, userId)
     .all<{
       id: number;
+      duelOf: number | null;
       versionNumber: number;
       tier: string;
       status: string;
       result: string | null;
       createdAt: number;
     }>();
-  const paidLeft = Math.max(0, PAID_ROASTS_PER_TEXT - results.filter((r) => r.tier === "paid").length);
-  const roasts: ShownRoast[] = results
+  const attempts = results.filter((r) => r.duelOf === null);
+  const paidLeft = Math.max(0, PAID_ROASTS_PER_TEXT - attempts.filter((r) => r.tier === "paid").length);
+  const done = results.filter((r) => r.status === "done");
+  const roasts: ShownRoast[] = attempts
     .filter((r) => r.status === "done")
-    .map((r) => ({
-      id: r.id,
-      versionNumber: r.versionNumber,
-      tier: r.tier as Tier,
-      roast: JSON.parse(r.result!) as Roast,
-      createdAt: new Date(r.createdAt),
-    }));
+    .map((r) => {
+      const duel = done.find((d) => d.duelOf === r.id);
+      return {
+        id: r.id,
+        versionNumber: r.versionNumber,
+        tier: r.tier as Tier,
+        roast: JSON.parse(r.result!) as Roast,
+        createdAt: new Date(r.createdAt),
+        ...(duel && { duel: { id: duel.id, roast: JSON.parse(duel.result!) as Roast } }),
+      };
+    });
   return { roasts, freeLeft, paidLeft };
 }
 
