@@ -55,6 +55,22 @@ test("another user's text, or a malformed id, is not found", async () => {
     roast("5", {}, "https://evil.example"),
   ];
   expect(await Promise.all(attempts)).toEqual([404, 404, 404, 400, 403]);
+
+  // A vote names the duel and the pick, both roast ids; Ana's text is not Bia's to vote on.
+  const vote = (id: string, fields: Record<string, string>) => {
+    const body = new URLSearchParams({ intent: "votar", ...fields });
+    const request = new Request("https://x/", { method: "POST", body, headers: { Origin: ours } });
+    return action({ request, context, params: { id } } as never).catch(
+      (thrown: { init: ResponseInit }) => thrown.init.status,
+    );
+  };
+  const votes = [
+    vote("5", { duel: "1", escolha: "2" }),
+    vote("5", { duel: "1", escolha: "0" }),
+    vote("5", { duel: "1" }),
+    vote("5", { duel: "1", escolha: "2", version: "1" }),
+  ];
+  expect(await Promise.all(votes)).toEqual([404, 400, 400, 400]);
 });
 
 test("a locked text shows its versions and no editor", () => {
@@ -137,4 +153,55 @@ test("an open text offers today's free roast, then the paid one per version, dis
   expect(page(0)).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Sem créditos</button>');
   expect(page(2, 1)).toContain('<button type="submit" value="roast" class="btn vazado" name="intent">Pedir o roast grátis de hoje</button>');
   expect(page(2, 1)).not.toContain('value="roast-pago"');
+});
+
+test("a duel shows roasts A and B, each with a vote form, then marks the writer's pick", () => {
+  const locksAt = new Date("2026-12-22T15:00:00Z");
+  const roast = (comentario: string) => ({
+    nivel: "infantil" as const,
+    comentario,
+    restricoes: [],
+    sugestoes: [{ texto: "Corte.", trecho: "" }],
+    fecho: "Siga!",
+  });
+  const page = (chosen?: number) => {
+    const loaderData = {
+      id: 5,
+      title: "Chuva",
+      body: "Choveu.",
+      state: { status: "locked", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
+      prompt: { id: 1, theme: "Um guarda-chuva.", constraints: [], wordRange: { min: 1, max: 9 } },
+      versions: [{ number: 1, title: "Chuva", body: "Choveu.", checks: [], createdAt: locksAt }],
+      freeLeft: 0,
+      paidLeft: 5,
+      credits: 0,
+      roasts: [
+        {
+          id: 7,
+          versionNumber: 1,
+          tier: "free",
+          createdAt: locksAt,
+          roast: roast("Primeiro."),
+          duel: { id: 8, roast: roast("Segundo.") },
+          chosen,
+        },
+      ],
+    } as Route.ComponentProps["loaderData"];
+    const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
+    return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
+  };
+
+  const open = page();
+  expect(open).toMatch(/Primeiro\..*<h4>Roast A<\/h4>.*Segundo\..*<h4>Roast B<\/h4>/s);
+  for (const [side, id] of [["A", 7], ["B", 8]]) {
+    expect(open).toContain(
+      `<input type="hidden" name="duel" value="7"/><input type="hidden" name="escolha" value="${id}"/>` +
+        `<button type="submit" value="votar" class="btn" name="intent">Prefiro o roast ${side}</button>`,
+    );
+  }
+  const voted = page(8);
+  expect(voted).not.toContain("<form");
+  expect(voted).toContain("Você preferiu o roast B.");
+  expect(voted).toMatch(/<h4>Roast B<\/h4>.*<p class="escolha">Sua escolha<\/p>/s);
+  expect(voted.match(/Sua escolha/g)).toHaveLength(1);
 });

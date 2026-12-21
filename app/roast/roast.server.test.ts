@@ -6,7 +6,7 @@ import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { ROAST_TIMEOUT_MS, type RoastModel, roastModel } from "./model";
 import { CANARY, type RoastRequest, roastSchema } from "./roast";
-import { listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
+import { castVote, listRoasts, runRoast, TRY_AGAIN } from "./roast.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -781,5 +781,29 @@ test("a paid duel costs one credit, refunded only when neither version is valid,
   const refund = { reason: "refund", delta: 1 };
   expect(await ledger("ana")).toEqual([debit, debit, refund, debit, refund, debit]);
   expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ paidLeft: 1 });
+  log.mockRestore();
+});
+
+test("the author votes once per duel, for one of its two versions; anyone else learns nothing", async () => {
+  await give("ana", 1);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  nextIsDuel();
+  const duel = await roast(byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER }).model);
+  const id = duel && "roasted" in duel ? duel.roasted.id : NaN;
+  const single = await paid(answering(ANSWER));
+  const singleId = single && "roasted" in single ? single.roasted.id : NaN;
+  const vote = (chosenId: number, userId = "ana", duelId = id, text = textId) =>
+    castVote(db, userId, { textId: text, duelId, chosenId }, at(2));
+
+  // Not a version of this duel, not a duel, not this text, not the author: as if it did not exist.
+  expect(await vote(singleId)).toBeUndefined();
+  expect(await vote(singleId, "ana", singleId)).toBeUndefined();
+  expect(await vote(id + 1, "ana", id, textId + 1)).toBeUndefined();
+  expect(await vote(id + 1, "bia")).toBeUndefined();
+  expect(await vote(id + 1)).toEqual({ voted: true });
+  expect(await vote(id)).toEqual({ error: "Você já votou neste duelo." });
+  expect(await vote(id, "bia")).toBeUndefined();
+  expect((await listRoasts(db, "ana", textId, at(2))).roasts).toMatchObject([{ id: singleId }, { id, chosen: id + 1 }]);
+  expect((await listRoasts(db, "ana", textId, at(2))).roasts[0].chosen).toBeUndefined();
   log.mockRestore();
 });
