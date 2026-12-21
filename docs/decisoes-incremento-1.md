@@ -2,7 +2,7 @@
 
 Fechadas numa sessão de grilling em 2026-12-19. Cada item diz o que foi decidido e, quando ajuda, o porquê.
 
-Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos abertos, com raciocínio ligado. A geração e o julgamento de prompts usam o glm-5.3, o melhor em texto corrido em pt-BR num bake-off cego. Cada roast sorteia um modelo entre glm-5.3, DeepSeek V4.1 Flash e gpt-oss-120b, para o uso real mostrar qual os escritores preferem. Os ids ficam em `app/ai/model.ts`. Os itens abaixo já estão atualizados.
+Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio ligado. No mesmo dia abriu uma exceção: o Claude Sonnet 5.6 entrou no sorteio dos roasts no lugar do gpt-oss-120b, que foi o pior no teste com raciocínio, e é pago com o crédito mensal de API da Anthropic que o dono tem. A geração e o julgamento de prompts usam o glm-5.3, o melhor em texto corrido em pt-BR num bake-off cego. Cada roast sorteia um modelo entre glm-5.3, DeepSeek V4.1 Flash e Sonnet 5.6, para o uso real mostrar qual os escritores preferem. Os ids ficam em `app/ai/model.ts`. Os itens abaixo já estão atualizados.
 
 ## Produto
 
@@ -53,8 +53,9 @@ Em 2026-12-21 o dono trocou os modelos: nenhum modelo da Anthropic, só modelos 
 
 ## Custos e travas
 
-- Os modelos são chamados por `env.AI.run()`, direto no Workers AI, sem AI Gateway. Não há chave de API externa.
-- Os modelos exigem o plano Workers Paid, e o uso é cobrado na fatura da conta, sem saldo pré-pago. Os tetos no código limitam o gasto.
+- Os modelos abertos são chamados por `env.AI.run()`, direto no Workers AI, sem AI Gateway. Eles exigem o plano Workers Paid, e o uso é cobrado na fatura da conta, sem saldo pré-pago. Os tetos no código limitam o gasto.
+- O Sonnet é chamado pelo AI Gateway `default`, com a chave da Anthropic guardada lá, nunca no código nem nos segredos do Worker. Cada chamada proíbe a cobrança pela Cloudflare (`cf-aig-no-wholesale`) e o registro do texto nos logs do gateway (`cf-aig-collect-log`).
+- **Reserva do Sonnet:** quando a Anthropic recusa a chamada (crédito do mês acabou, limite de uso, serviço fora do ar), o mesmo pedido vai para o DeepSeek, ou para o glm-5.3 se o DeepSeek já está no duelo, desde que sobrem 15 s dos 60 s. O roast fica gravado com o modelo que respondeu.
 
 ## Stack
 

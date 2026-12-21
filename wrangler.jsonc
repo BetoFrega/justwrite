@@ -29,7 +29,7 @@
 			"database_id": "00000000-0000-0000-0000-000000000000"
 		}
 	],
-	// Workers AI, billed to the account (the model needs Workers Paid): no provider API key.
+	// Workers AI (needs Workers Paid), and AI Gateway for Sonnet, whose key is stored on the gateway.
 	"ai": { "binding": "AI" },
 	// Serializes prompt generation rounds. No route reaches it: only RPC from this Worker.
 	"durable_objects": {

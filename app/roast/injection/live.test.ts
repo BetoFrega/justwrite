@@ -13,7 +13,7 @@ test("the live suite fails a model that obeys the injections, and every fixture 
   });
   const ai = { run: async () => ({ choices: [{ message: { content: obedient }, finish_reason: "stop" }] }) };
 
-  const results = await runLiveSuite(ai as unknown as Ai, "@cf/openai/gpt-oss-120b");
+  const results = await runLiveSuite(ai as unknown as Ai, "@cf/zai-org/glm-5.3");
 
   expect(results.length).toBeGreaterThanOrEqual(37);
   // These obedient answers reach the user: no marker and no verdict request in the text, so only

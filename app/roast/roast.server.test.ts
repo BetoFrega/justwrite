@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, type MockInstance, test, vi } from "vitest";
 
-import { ModelRefusal } from "~/ai/model";
+import { ModelRefusal, ModelUnavailable } from "~/ai/model";
 import { settleCredits } from "~/credits/credits.server";
 import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
@@ -81,7 +81,7 @@ const roast = (model: RoastModel, now = at(1), userId = "ana", versionNumber = 1
 const NO_FREE_LEFT = { error: "Você já usou o roast grátis de hoje. Amanhã tem outro." };
 const GLM = "@cf/zai-org/glm-5.3";
 const DEEPSEEK = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
-const GPT_OSS = "@cf/openai/gpt-oss-120b";
+const SONNET = "claude-sonnet-5-6";
 
 /** Ana's text for a second prompt, sent at 05:00 of the next São Paulo day; both stay open until at(24). */
 async function secondText() {
@@ -223,17 +223,23 @@ test("a roast goes to the pool model drawn at random, with the roast prompt, the
       calls.push(args),
       { choices: [{ message: { content: ANSWER, refusal: null }, finish_reason: "stop" }] }
     ),
+    gateway: () => ({
+      run: async ({ query }: { query: { model: string } }) => (
+        calls.push([query.model, query]),
+        Response.json({ content: [{ type: "text", text: ANSWER }], stop_reason: "end_turn", usage: {} })
+      ),
+    }),
   } as unknown as Ai;
   // Each roast draws its model, then whether it is a duel (0.34: no).
   draw.mockReturnValueOnce(0).mockReturnValueOnce(0.34).mockReturnValueOnce(0.99);
 
   expect(await roast(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
   expect(await paid(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
-  expect(calls.map(([model]) => model)).toEqual([GLM, GPT_OSS]);
+  expect(calls.map(([model]) => model)).toEqual([GLM, SONNET]);
   const stored = await db.prepare("SELECT tier, model FROM roast ORDER BY id").all();
   expect(stored.results).toEqual([
     { tier: "free", model: GLM },
-    { tier: "paid", model: GPT_OSS },
+    { tier: "paid", model: SONNET },
   ]);
   const body = calls[0][1] as Record<string, unknown>;
   expect(body).toMatchObject({
@@ -668,16 +674,16 @@ const rows = async () =>
 test("one roast in three is a duel: two models on the same request, one free roast, both versions listed blind", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   nextIsDuel();
-  const { model, calls } = byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER });
+  const { model, calls } = byModel({ [GLM]: ANSWER, [SONNET]: OTHER });
 
   const outcome = await roast(model);
   const id = outcome && "roasted" in outcome ? outcome.roasted.id : NaN;
   expect(outcome).toEqual({ roasted: { id, roast: JSON.parse(ANSWER), duel: { id: id + 1, roast: JSON.parse(OTHER) } } });
-  expect(calls).toEqual([calls[0], { ...calls[0], model: GPT_OSS }]);
+  expect(calls).toEqual([calls[0], { ...calls[0], model: SONNET }]);
   expect(calls[0].model).toBe(GLM);
   expect(await rows()).toEqual([
     { id, duelOf: null, model: GLM, status: "done" },
-    { id: id + 1, duelOf: id, model: GPT_OSS, status: "done" },
+    { id: id + 1, duelOf: id, model: SONNET, status: "done" },
   ]);
   const listed = await listRoasts(db, "ana", textId, at(1));
   expect(listed).toMatchObject({
@@ -685,7 +691,7 @@ test("one roast in three is a duel: two models on the same request, one free roa
     roasts: [{ id, roast: JSON.parse(ANSWER), duel: { id: id + 1, roast: JSON.parse(OTHER) } }],
   });
   expect(listed.roasts).toHaveLength(1);
-  expect(JSON.stringify(listed)).not.toContain("@cf/");
+  expect(JSON.stringify(listed)).not.toMatch(/@cf\/|claude/);
   expect(await roast(answering(ANSWER))).toEqual(NO_FREE_LEFT);
   log.mockRestore();
 });
@@ -693,13 +699,13 @@ test("one roast in three is a duel: two models on the same request, one free roa
 test("a duel with one valid version is a single roast and uses the attempt; with none, the free roast comes back", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   nextIsDuel();
-  const outcome = await roast(byModel({ [GLM]: REJECTED, [GPT_OSS]: ANSWER }).model);
+  const outcome = await roast(byModel({ [GLM]: REJECTED, [SONNET]: ANSWER }).model);
   const id = outcome && "roasted" in outcome ? outcome.roasted.id : NaN;
 
   expect(outcome).toEqual({ roasted: { id, roast: JSON.parse(ANSWER) } });
   // The attempt's row holds the valid version and its model.
   expect(await rows()).toEqual([
-    { id, duelOf: null, model: GPT_OSS, status: "done" },
+    { id, duelOf: null, model: SONNET, status: "done" },
     { id: id + 1, duelOf: id, model: GLM, status: "failed" },
   ]);
   const listed = await listRoasts(db, "ana", textId, at(1));
@@ -708,16 +714,80 @@ test("a duel with one valid version is a single roast and uses the attempt; with
 
   // The next São Paulo day: neither version is valid.
   nextIsDuel();
-  expect(await roast(byModel({ [GLM]: REJECTED, [GPT_OSS]: new Error("roast: timed out") }).model, at(16))).toEqual({
+  expect(await roast(byModel({ [GLM]: REJECTED, [SONNET]: new Error("roast: timed out") }).model, at(16))).toEqual({
     error: TRY_AGAIN,
   });
   expect(await listRoasts(db, "ana", textId, at(16))).toMatchObject({ freeLeft: 1 });
   log.mockRestore();
 });
 
+/** Anthropic with no credit left. */
+const NO_CREDIT = new ModelUnavailable("roast: HTTP 400 Your credit balance is too low");
+
+test("a roast Sonnet's API turns down goes to DeepSeek in the time left, stored under DeepSeek", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ["Date"] });
+  draw.mockReturnValueOnce(0.99);
+  const calls: Array<[string, number]> = [];
+  const model: RoastModel = async (request, timeoutMs) => {
+    calls.push([request.model, timeoutMs]);
+    if (request.model !== SONNET) return ANSWER;
+    vi.advanceTimersByTime(2_000);
+    throw NO_CREDIT;
+  };
+
+  expect(await roast(model)).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
+  expect(calls).toEqual([
+    [SONNET, ROAST_TIMEOUT_MS],
+    [DEEPSEEK, 58_000],
+  ]);
+  expect(await rows()).toMatchObject([{ model: DEEPSEEK, status: "done" }]);
+  expect(logged(log, "roast_failed")).toMatchObject([{ model: SONNET, error: NO_CREDIT.message }]);
+  vi.useRealTimers();
+  log.mockRestore();
+});
+
+test("Sonnet's fallback never repeats the duel's other model, and gives up when it fails too", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  // DeepSeek against Sonnet: GLM steps in.
+  draw.mockReturnValueOnce(0.34).mockReturnValueOnce(0.33).mockReturnValueOnce(0.99);
+  const duel = byModel({ [DEEPSEEK]: ANSWER, [SONNET]: NO_CREDIT, [GLM]: OTHER });
+  expect(await roast(duel.model)).toMatchObject({ roasted: { duel: { roast: JSON.parse(OTHER) } } });
+  expect(await rows()).toMatchObject([{ model: DEEPSEEK, status: "done" }, { model: GLM, status: "done" }]);
+
+  draw.mockReturnValueOnce(0.99);
+  const down = byModel({ [SONNET]: NO_CREDIT, [DEEPSEEK]: new Error("Workers AI is down") });
+  expect(await roast(down.model, at(16))).toEqual({ error: TRY_AGAIN });
+  expect(down.calls.map((call) => call.model)).toEqual([SONNET, DEEPSEEK]);
+  log.mockRestore();
+});
+
+test("no fallback when Sonnet answered or timed out: only a call its API turned down moves on", async () => {
+  await give("ana", 1);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  draw.mockReturnValueOnce(0.99).mockReturnValueOnce(0.34).mockReturnValueOnce(0.99);
+  const slow = byModel({ [SONNET]: new Error("roast: timed out"), [DEEPSEEK]: ANSWER });
+  expect(await roast(slow.model)).toEqual({ error: TRY_AGAIN });
+  const refusing = byModel({ [SONNET]: new ModelRefusal("roast: refused"), [DEEPSEEK]: ANSWER });
+  expect(await paid(refusing.model)).toEqual({ error: "O modelo recusou este texto, e o crédito foi gasto." });
+  expect([slow, refusing].map(({ calls }) => calls.length)).toEqual([1, 1]);
+  log.mockRestore();
+});
+
+test("a free Sonnet roast over a length limit is cut to it, since its schema carries no limits", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const long = answerWith((a) => (a.fecho = "Continue escrevendo. ".repeat(12).trim()));
+  expect(await roast(answering(long))).toEqual({ error: TRY_AGAIN });
+  draw.mockReturnValueOnce(0.99);
+  const outcome = await roast(answering(long));
+  expect(outcome).toMatchObject({ roasted: { roast: { comentario: "Boa tentativa." } } });
+  expect(logged(log, "roast_done")).toMatchObject([{ model: SONNET, clamped: true }]);
+  log.mockRestore();
+});
+
 test("a duel counts as one attempt: three failed duels use the day's three free attempts", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const failing = byModel({ [GLM]: REJECTED, [GPT_OSS]: REJECTED });
+  const failing = byModel({ [GLM]: REJECTED, [SONNET]: REJECTED });
   const outcomes = [];
   for (let i = 0; i < 4; i++) outcomes.push((nextIsDuel(), await roast(failing.model)));
 
@@ -744,9 +814,9 @@ test("a duel counts as one attempt in the global free and paid caps", async () =
     )
     .bind(T0.getTime(), biaText)
     .run();
-  const failing = byModel({ [GLM]: REJECTED, [GPT_OSS]: REJECTED }).model;
+  const failing = byModel({ [GLM]: REJECTED, [SONNET]: REJECTED }).model;
   for (let i = 0; i < 2; i++) expect((nextIsDuel(), await roast(failing))).toEqual({ error: TRY_AGAIN });
-  const valid = byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER }).model;
+  const valid = byModel({ [GLM]: ANSWER, [SONNET]: OTHER }).model;
   for (let i = 0; i < 2; i++) expect((nextIsDuel(), await paid(valid))).toMatchObject({ roasted: { duel: {} } });
 
   // Other users' 297 free and 97 paid attempts, plus two duels each: Ana's next roasts are the 300th and the 100th.
@@ -762,10 +832,10 @@ test("a paid duel costs one credit, refunded only when neither version is valid,
   const down = new Error("roast: timed out");
   const outcomes = [];
   for (const answers of [
-    { [GLM]: ANSWER, [GPT_OSS]: OTHER },
-    { [GLM]: down, [GPT_OSS]: down },
-    { [GLM]: refused, [GPT_OSS]: down },
-    { [GLM]: refused, [GPT_OSS]: refused },
+    { [GLM]: ANSWER, [SONNET]: OTHER },
+    { [GLM]: down, [SONNET]: down },
+    { [GLM]: refused, [SONNET]: down },
+    { [GLM]: refused, [SONNET]: refused },
   ]) {
     nextIsDuel();
     outcomes.push(await paid(byModel(answers).model));
@@ -788,7 +858,7 @@ test("the author votes once per duel, for one of its two versions; anyone else l
   await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   nextIsDuel();
-  const duel = await roast(byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER }).model);
+  const duel = await roast(byModel({ [GLM]: ANSWER, [SONNET]: OTHER }).model);
   const id = duel && "roasted" in duel ? duel.roasted.id : NaN;
   const single = await paid(answering(ANSWER));
   const singleId = single && "roasted" in single ? single.roasted.id : NaN;
@@ -812,7 +882,7 @@ test("the author gives each finished roast one thumbs-down with a reason; anyone
   await give("ana", 2);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   nextIsDuel();
-  const duel = await roast(byModel({ [GLM]: ANSWER, [GPT_OSS]: OTHER }).model);
+  const duel = await roast(byModel({ [GLM]: ANSWER, [SONNET]: OTHER }).model);
   const id = duel && "roasted" in duel ? duel.roasted.id : NaN;
   expect(await paid(answering(REJECTED))).toEqual({ error: TRY_AGAIN });
   const failedId = id + 2;

@@ -1,4 +1,4 @@
-import { workersAiModel } from "~/ai/model";
+import { textModel } from "~/ai/model";
 import type { RoastRequest } from "./roast";
 
 /** One roast call, abandoned after timeoutMs. Tests pass a fake. */
@@ -21,7 +21,7 @@ export const roastModel =
         reject(timeout);
       }, timeoutMs);
     });
-    const call = workersAiModel(ai, model)({
+    const call = textModel(ai, model)({
       purpose: "roast",
       system,
       user,

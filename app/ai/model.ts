@@ -13,27 +13,39 @@ export type TextModel = (request: {
 }) => Promise<string>;
 export type FollowUp = { answer: string; request: string };
 
-// Open models on Workers AI. Each takes the chat format, a strict JSON schema and reasoning_effort
-// "high" (checked live on 2026-12-21). None can switch reasoning off: glm-5.3 maps "none" to max
-// and gpt-oss-120b rejects it. Check a model's page before adding it.
+// GLM and DeepSeek are open models on Workers AI: chat format, a strict JSON schema and
+// reasoning_effort (checked live on 2026-12-21). Check a model's page before adding it.
+const GLM = "@cf/zai-org/glm-5.3";
+const DEEPSEEK = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
+/** Billed to the owner's Anthropic key, stored on the AI Gateway, not to the Cloudflare account. */
+export const SONNET = "claude-sonnet-5-6";
 /** Prompts and judging: the best pt-BR prose in a blind bake-off. */
-export const GENERATION_MODEL = "@cf/zai-org/glm-5.3";
+export const GENERATION_MODEL = GLM;
 /** Each roast picks one at random, so real use shows which one writers prefer. */
-export const ROAST_MODELS = [
-  "@cf/zai-org/glm-5.3",
-  "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-  "@cf/openai/gpt-oss-120b",
-] as const;
-export type ModelId = typeof GENERATION_MODEL | (typeof ROAST_MODELS)[number];
+export const ROAST_MODELS = [GLM, DEEPSEEK, SONNET] as const;
+/** Take over a roast when Sonnet's API turns the call down. Cheapest first; both are on Workers AI. */
+export const FALLBACK_MODELS = [DEEPSEEK, GLM] as const;
+export type ModelId = (typeof ROAST_MODELS)[number];
+type WorkersAiModelId = Exclude<ModelId, typeof SONNET>;
+
+/** "low" for DeepSeek: at "medium" and "high" some roasts reasoned past the 4,000-token cap (seen live). */
+const REASONING: Record<WorkersAiModelId, "low" | "high"> = { [GLM]: "high", [DEEPSEEK]: "low" };
 
 // The generated binding types predate deepseek-v4.1-flash-1214 and give each model its own input type.
-type ChatRun = (model: ModelId, inputs: object, options: { signal?: AbortSignal }) => Promise<ChatCompletionsOutput>;
+type ChatRun = (model: WorkersAiModelId, inputs: object, options: { signal?: AbortSignal }) => Promise<ChatCompletionsOutput>;
 
 /** The model declined the request (a refusal or a content filter): the input caused it, not the service. */
 export class ModelRefusal extends Error {}
+/** The provider turned the call down before the model answered: no credit left, rate limit, outage. */
+export class ModelUnavailable extends Error {}
+
+const logUsage = (usage: object) => console.log(JSON.stringify({ event: "llm_usage", ...usage }));
+
+export const textModel = (ai: Ai, model: ModelId): TextModel =>
+  model === SONNET ? sonnetModel(ai) : workersAiModel(ai, model);
 
 /** A model on Workers AI, through the AI binding. Every call has a token cap and logs its usage. */
-export function workersAiModel(ai: Ai, model: ModelId): TextModel {
+export function workersAiModel(ai: Ai, model: WorkersAiModelId): TextModel {
   return async ({ purpose, system, user, maxTokens, schema, followUp, signal }) => {
     const response = await (ai as unknown as { run: ChatRun }).run(
       model,
@@ -49,24 +61,21 @@ export function workersAiModel(ai: Ai, model: ModelId): TextModel {
             : []),
         ],
         max_completion_tokens: maxTokens,
-        reasoning_effort: "high",
+        reasoning_effort: REASONING[model],
         ...(schema && { response_format: { type: "json_schema", json_schema: { name: purpose, schema, strict: true } } }),
       },
       { signal },
     );
     const choice = response.choices[0];
     const usage = response.usage;
-    console.log(
-      JSON.stringify({
-        event: "llm_usage",
-        purpose,
-        model,
-        input_tokens: usage?.prompt_tokens,
-        output_tokens: usage?.completion_tokens,
-        reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens,
-        finish_reason: choice?.finish_reason,
-      }),
-    );
+    logUsage({
+      purpose,
+      model,
+      input_tokens: usage?.prompt_tokens,
+      output_tokens: usage?.completion_tokens,
+      reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens,
+      finish_reason: choice?.finish_reason,
+    });
     if (choice?.finish_reason === "content_filter" || choice?.message.refusal) {
       throw new ModelRefusal(`${purpose}: refused`);
     }
@@ -75,5 +84,85 @@ export function workersAiModel(ai: Ai, model: ModelId): TextModel {
     const content = choice.message.content;
     if (!content) throw new Error(`${purpose}: no content in the response`);
     return content;
+  };
+}
+
+/** The gateway that holds the Anthropic key, under the "default" alias (docs/deploy.md, step 5). */
+const GATEWAY = "default";
+const SCHEMA_LIMITS = ["minLength", "maxLength", "minItems", "maxItems"];
+
+/** Anthropic's structured outputs refuse length and count limits: each becomes a description the model reads. */
+function describeLimits(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(describeLimits);
+  if (typeof schema !== "object" || schema === null) return schema;
+  const isLimit = ([key, value]: [string, unknown]) => SCHEMA_LIMITS.includes(key) && typeof value === "number";
+  const entries = Object.entries(schema);
+  const limits = entries.filter(isLimit).map(([key, value]) => `${key}: ${value}`);
+  return {
+    ...Object.fromEntries(entries.filter((entry) => !isLimit(entry)).map(([key, value]) => [key, describeLimits(value)])),
+    ...(limits.length > 0 && { description: limits.join(", ") }),
+  };
+}
+
+/** The fields we read of Anthropic's Messages API response. */
+type AnthropicMessage = {
+  content: Array<{ type: string; text?: string }>;
+  stop_reason: string;
+  usage: { input_tokens: number; output_tokens: number; output_tokens_details?: { thinking_tokens?: number } };
+};
+
+/** Claude Sonnet through AI Gateway. Its reasoning cannot be switched off; effort sets how much it does. */
+function sonnetModel(ai: Ai): TextModel {
+  return async ({ purpose, system, user, maxTokens, schema, followUp, signal }) => {
+    const response = await ai.gateway(GATEWAY).run(
+      {
+        provider: "anthropic",
+        endpoint: "v1/messages",
+        headers: {
+          "Content-Type": "application/json",
+          "anthropic-version": "2023-06-01",
+          // Without the stored key the call fails, instead of going on the Cloudflare bill.
+          "cf-aig-no-wholesale": "true",
+          // The gateway would keep the writer's text in its logs.
+          "cf-aig-collect-log": "false",
+        },
+        query: {
+          model: SONNET,
+          max_tokens: maxTokens,
+          system,
+          messages: [
+            { role: "user", content: user },
+            ...(followUp
+              ? [
+                  { role: "assistant", content: followUp.answer },
+                  { role: "user", content: followUp.request },
+                ]
+              : []),
+          ],
+          output_config: {
+            effort: "medium",
+            ...(schema && { format: { type: "json_schema", schema: describeLimits(schema) } }),
+          },
+        },
+      },
+      { signal },
+    );
+    if (!response.ok) {
+      throw new ModelUnavailable(`${purpose}: HTTP ${response.status} ${(await response.text()).slice(0, 160)}`);
+    }
+    const { content, stop_reason, usage } = await response.json<AnthropicMessage>();
+    logUsage({
+      purpose,
+      model: SONNET,
+      input_tokens: usage.input_tokens,
+      output_tokens: usage.output_tokens,
+      reasoning_tokens: usage.output_tokens_details?.thinking_tokens,
+      finish_reason: stop_reason,
+    });
+    if (stop_reason === "refusal") throw new ModelRefusal(`${purpose}: refused`);
+    if (stop_reason !== "end_turn") throw new Error(`${purpose}: finish_reason ${stop_reason}`);
+    const answer = content.map((block) => (block.type === "text" ? block.text : "")).join("");
+    if (!answer) throw new Error(`${purpose}: no content in the response`);
+    return answer;
   };
 }
