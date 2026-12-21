@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { startPlatform } from "~/testing/platform";
-import type { TextModel } from "./ai.server";
+import type { TextModel } from "~/ai/model";
 import { cycleRunner, refillQueueInBackground, runGenerationCycle } from "./generation.server";
 import { getTodaysPrompt, spendTodaysPrompt } from "./queue.server";
 
@@ -48,7 +48,7 @@ const generatedThemes = async () =>
   (await db.prepare("SELECT theme FROM prompt WHERE source = 'generated' ORDER BY id").all<{ theme: string }>())
     .results.map((row) => row.theme);
 
-test("a round enqueues what the judge approves, at low and medium effort with capped tokens", async () => {
+test("a round enqueues what the judge approves, with reasoning and capped tokens", async () => {
   const { model, requests } = fakeModel(
     `\`\`\`json\n${generated(candidate("A"), candidate("B"), candidate("C"))}\n\`\`\``,
     judged(true, false, true),
@@ -58,9 +58,9 @@ test("a round enqueues what the judge approves, at low and medium effort with ca
 
   expect(await generatedThemes()).toEqual(["A", "C"]);
   expect(await getTodaysPrompt(db, NOW)).toMatchObject({ theme: "A", source: "generated", status: "queued" });
-  expect(requests.map(({ purpose, effort, maxTokens }) => [purpose, effort, maxTokens])).toEqual([
-    ["generate", "low", 12000],
-    ["judge", "medium", 8000],
+  expect(requests.map(({ purpose, reasoning, maxTokens }) => [purpose, reasoning, maxTokens])).toEqual([
+    ["generate", true, 12000],
+    ["judge", true, 8000],
   ]);
   // Recent themes go in so the model does not repeat them; the judge reads rendered constraints.
   expect(requests[0].user).toContain("- Dois estranhos dividem um guarda-chuva");
