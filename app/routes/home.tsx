@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { getUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { DEFAULT_LANGUAGE } from "~/domain/language";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
@@ -21,15 +22,15 @@ export function meta({}: Route.MetaArgs) {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
-  refillQueueInBackground(env, context.get(executionContext));
+  refillQueueInBackground(env, context.get(executionContext), DEFAULT_LANGUAGE);
   const user = await getUser(request, env);
   const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
   const now = new Date();
-  const prompt = await getTodaysPrompt(env.DB, now);
+  const prompt = await getTodaysPrompt(env.DB, DEFAULT_LANGUAGE, now);
   const shown = {
     id: prompt.id,
     theme: prompt.theme,
-    constraints: constraintTexts(prompt),
+    constraints: constraintTexts(prompt, prompt.language),
     wordRange: wordRange(prompt),
     day: now,
   };

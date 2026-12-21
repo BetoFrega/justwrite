@@ -2,6 +2,7 @@ import { type ActionFunctionArgs, data } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
+import { DEFAULT_LANGUAGE } from "~/domain/language";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { type Draft, saveDraft, sendVersion } from "./texts.server";
 
@@ -96,7 +97,7 @@ export async function runEditorForm(
   }
   const result = await sendVersion(env.DB, userId, promptId, draft, now);
   if ("sent" in result && result.sent.number === 1) {
-    refillQueueInBackground(env, context.get(executionContext));
+    refillQueueInBackground(env, context.get(executionContext), DEFAULT_LANGUAGE);
   }
   return { intent, draft, result };
 }

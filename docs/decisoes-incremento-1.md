@@ -7,19 +7,19 @@ Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio liga
 ## Produto
 
 - **Privacidade:** cada pessoa vê só os próprios textos. A publicação opcional, com um feed do dia que só abre depois que você envia o seu, fica para o próximo incremento.
-- **Idioma:** só pt-BR, tanto na interface quanto nos prompts e nos roasts.
+- **Idioma:** pt-BR e inglês, na interface, nos prompts e nos roasts (decidido em 2026-12-21; antes era só pt-BR). É localização, não tradução: cada idioma tem textos, prompts e persona próprios. O app abre no idioma do navegador, com um botão PT/EN no topo, e a escolha fica salva na conta. O inglês entra em partes: por enquanto só a fila de prompts está pronta, e nenhuma tela a usa.
 - **Login:** GitHub, via Better Auth.
 
 ## Prompt diário
 
-- **Dia:** vira à meia-noite de `America/Sao_Paulo` (03:00 UTC), igual para todo mundo.
+- **Dia:** vira à meia-noite de `America/Sao_Paulo` (03:00 UTC), igual para todo mundo nos dois idiomas.
 - **Formato:** um tema de 1 ou 2 frases e de 5 a 10 restrições que dê para checar, com tamanho máximo de 400 palavras.
-- **Fila de prompts:**
+- **Fila de prompts:** uma por idioma, com o próprio prompt do dia, a própria reserva e o próprio teto de rodadas.
   - Os prompts aprovados ficam numa fila. O prompt do dia é o primeiro que ainda não foi gasto.
   - Exibir não gasta. O prompt é gasto quando recebe a primeira submissão de alguém, e vale para todo mundo no dia inteiro. Num dia sem nenhuma submissão, o mesmo prompt continua no dia seguinte.
   - Quando o último prompt é gasto, uma rodada nova de geração roda em segundo plano. Ninguém espera.
   - A fila é semeada no deploy. Se a rodada falhar, ela é tentada de novo no próximo acesso. Em último caso, entra um banco de reserva.
-  - Um Durable Object garante que só uma rodada roda por vez.
+  - Um Durable Object por idioma garante que só uma rodada roda por vez em cada fila.
 - **Rodada de geração:**
   - O modelo gera vários candidatos numa chamada, com raciocínio ligado. Ele recebe os temas recentes e os da fila, para não repetir.
   - O código confere o que é mecânico: quantidade de restrições, limite de palavras e JSON válido.

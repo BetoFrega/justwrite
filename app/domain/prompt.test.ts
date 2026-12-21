@@ -15,7 +15,7 @@ const VALID = {
 test("accepts a valid prompt and renders every constraint as text", () => {
   const parsed = parsePromptContent(VALID);
   expect(parsed).toEqual({ ok: true, content: VALID });
-  expect(parsed.ok && constraintTexts(parsed.content)).toEqual([
+  expect(parsed.ok && constraintTexts(parsed.content, "pt-BR")).toEqual([
     "Entre 100 e 250 palavras, sem contar o título.",
     "Exatamente 3 parágrafos.",
     'Palavras proibidas: "chuva".',

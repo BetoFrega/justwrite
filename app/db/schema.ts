@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import type { Check, CheckResult } from "~/domain/checks";
+import { DEFAULT_LANGUAGE, LANGUAGES } from "../domain/language";
 import type { Roast } from "~/roast/roast";
 
 // Better Auth tables (user, session, account, verification). Rate limiting uses the
@@ -78,26 +79,31 @@ export const verification = sqliteTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-// The daily prompt queue. A prompt is queued until the first submission of a day spends
+const language = () => text("language", { enum: LANGUAGES }).notNull().default(DEFAULT_LANGUAGE);
+
+// The daily prompt queues, one per language. A prompt is queued until the first submission of a day spends
 // it: then it is that day's prompt and accepts texts until closes_at (72h later).
 export const prompt = sqliteTable(
   "prompt",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
+    language: language(),
     theme: text("theme").notNull(),
     checks: text("checks", { mode: "json" }).$type<Check[]>().notNull(),
     freeConstraints: text("free_constraints", { mode: "json" }).$type<string[]>().notNull(),
     // Reserve prompts are seeded by hand and used only when no generated one is queued.
     source: text("source", { enum: ["generated", "reserve"] }).notNull(),
     status: text("status", { enum: ["queued", "spent"] }).notNull(),
-    // The America/Sao_Paulo day (YYYY-MM-DD) it was spent for; unique: one prompt a day.
-    spentDay: text("spent_day").unique(),
+    // The America/Sao_Paulo day (YYYY-MM-DD) it was spent for.
+    spentDay: text("spent_day"),
     firstSubmissionAt: integer("first_submission_at", { mode: "timestamp_ms" }),
     closesAt: integer("closes_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [
-    index("prompt_status_idx").on(t.status, t.source, t.id),
+    index("prompt_status_idx").on(t.language, t.status, t.source, t.id),
+    // One prompt a day in each language.
+    uniqueIndex("prompt_language_spent_day_unique").on(t.language, t.spentDay),
     check(
       "prompt_state",
       sql`(${t.status} = 'queued' AND ${t.spentDay} IS NULL AND ${t.firstSubmissionAt} IS NULL AND ${t.closesAt} IS NULL)
@@ -106,17 +112,18 @@ export const prompt = sqliteTable(
   ],
 );
 
-// One row per generation round, claimed before calling the model: caps rounds per day.
+// One row per generation round, claimed before calling the model: caps rounds per day and language.
 export const generationRound = sqliteTable(
   "generation_round",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
+    language: language(),
     day: text("day").notNull(),
     startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
     // Prompts the round enqueued; null until it finishes, so a crashed round counts as failed.
     enqueued: integer("enqueued"),
   },
-  (t) => [index("generation_round_day_idx").on(t.day)],
+  (t) => [index("generation_round_day_idx").on(t.language, t.day)],
 );
 
 // One text per user per prompt. title/body hold the autosaved draft. The first send sets

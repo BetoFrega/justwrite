@@ -110,7 +110,7 @@ export async function saveDraft(
   const open = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
   if (!open) return { error: PROMPT_CLOSED };
   if (open.status === "queued") {
-    const todays = await getTodaysPrompt(d1, now);
+    const todays = await getTodaysPrompt(d1, open.language, now);
     if (todays.id !== open.id) return { mismatch: todays };
   }
   const result = await upsertDraft(d1, userId, promptId, valid.draft, now).run();
@@ -137,11 +137,11 @@ export async function sendVersion(
   let target = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
   if (!target) return { error: PROMPT_CLOSED };
   if (target.status === "queued") {
-    const spend = await spendTodaysPrompt(d1, now, promptId);
+    const spend = await spendTodaysPrompt(d1, target.language, now, promptId);
     if ("mismatch" in spend) return spend;
     target = spend.spent;
   }
-  const checks = JSON.stringify(runChecks(title, body, target.checks));
+  const checks = JSON.stringify(runChecks(title, body, target.checks, target.language));
   const ms = now.getTime();
   const textId = `(SELECT id FROM text WHERE user_id = ?1 AND prompt_id = ?2)`;
   const [, inserted] = await d1.batch<{ textId: number; number: number }>([

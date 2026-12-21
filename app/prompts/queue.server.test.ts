@@ -6,7 +6,7 @@ import { getTodaysPrompt, listOpenPrompts, spendTodaysPrompt } from "./queue.ser
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
-let reserveRows: Array<{ theme: string; checks: string; free_constraints: string }>;
+let reserveRows: Array<{ language: string; theme: string; checks: string; free_constraints: string }>;
 
 beforeAll(async () => {
   proxy = await startPlatform();
@@ -18,13 +18,13 @@ afterAll(() => proxy?.dispose());
 
 const CHECKS = JSON.stringify([{ kind: "word_range", min: 100, max: 200 }]);
 const FREE = JSON.stringify(["Em primeira pessoa.", "No presente.", "Sem diálogo.", "Com um cheiro."]);
-async function insert(theme: string, source: "generated" | "reserve", checks = CHECKS) {
+async function insert(theme: string, source: "generated" | "reserve", checks = CHECKS, language = "pt-BR") {
   await db
     .prepare(
-      `INSERT INTO prompt (theme, checks, free_constraints, source, status, created_at)
-       VALUES (?, ?, ?, ?, 'queued', 0)`,
+      `INSERT INTO prompt (theme, checks, free_constraints, source, language, status, created_at)
+       VALUES (?, ?, ?, ?, ?, 'queued', 0)`,
     )
-    .bind(theme, checks, FREE, source)
+    .bind(theme, checks, FREE, source, language)
     .run();
 }
 
@@ -41,7 +41,7 @@ const spentCount = async () =>
 const HOUR = 60 * 60 * 1000;
 /** Submits as a user who loaded the page at `shownAt` (default: at `now`). */
 async function submit(now: Date, shownAt = now) {
-  return spendTodaysPrompt(db, now, (await getTodaysPrompt(db, shownAt)).id);
+  return spendTodaysPrompt(db, "pt-BR", now, (await getTodaysPrompt(db, "pt-BR", shownAt)).id);
 }
 async function spend(now: Date) {
   const result = await submit(now);
@@ -50,7 +50,8 @@ async function spend(now: Date) {
 }
 
 test("every seeded reserve prompt passes the same validation as generated ones", () => {
-  expect(reserveRows).toHaveLength(5);
+  const inLanguage = (language: string) => reserveRows.filter((row) => row.language === language);
+  expect([inLanguage("pt-BR").length, inLanguage("en").length]).toEqual([5, 5]);
   for (const row of reserveRows) {
     const content = {
       theme: row.theme,
@@ -62,8 +63,8 @@ test("every seeded reserve prompt passes the same validation as generated ones",
 });
 
 test("showing today's prompt spends nothing, so an idle day carries it over", async () => {
-  const monday = await getTodaysPrompt(db, new Date("2026-12-21T12:00:00Z"));
-  const wednesday = await getTodaysPrompt(db, new Date("2026-12-23T12:00:00Z"));
+  const monday = await getTodaysPrompt(db, "pt-BR", new Date("2026-12-21T12:00:00Z"));
+  const wednesday = await getTodaysPrompt(db, "pt-BR", new Date("2026-12-23T12:00:00Z"));
 
   expect(monday).toMatchObject({ theme: "primeiro", status: "queued", source: "generated" });
   expect(wednesday.id).toBe(monday.id);
@@ -83,7 +84,7 @@ test("the first submission spends the prompt for the whole São Paulo day", asyn
     closesAt: new Date("2026-12-24T12:00:00Z"),
   });
   expect(later).toEqual(spent);
-  expect(await getTodaysPrompt(db, first)).toEqual(spent);
+  expect(await getTodaysPrompt(db, "pt-BR", first)).toEqual(spent);
 });
 
 test("concurrent first submissions spend a single prompt", async () => {
@@ -106,10 +107,10 @@ test("the day turns at 03:00 UTC, while UTC already shows the next date at 00:00
 test("a submission against a prompt that is no longer today's spends nothing", async () => {
   await db.prepare("DELETE FROM prompt WHERE source = 'generated'").run();
   const now = new Date("2026-12-21T12:00:00Z");
-  const shown = await getTodaysPrompt(db, now);
+  const shown = await getTodaysPrompt(db, "pt-BR", now);
   await insert("gerado em segundo plano", "generated");
 
-  const result = await spendTodaysPrompt(db, now, shown.id);
+  const result = await spendTodaysPrompt(db, "pt-BR", now, shown.id);
 
   expect(shown.theme).toBe("reserva");
   expect(result).toMatchObject({ mismatch: { theme: "gerado em segundo plano", status: "queued" } });
@@ -160,4 +161,22 @@ test("open prompts are the ones within 72h of their first submission, newest fir
 
   expect(await themes(start + 72 * HOUR - 1)).toEqual(["segundo", "primeiro"]);
   expect(await themes(start + 72 * HOUR)).toEqual(["segundo"]);
+});
+
+test("each language spends and recycles its own queue, even on the same day", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await insert("english reserve", "reserve", CHECKS, "en");
+  const day21 = new Date("2026-12-21T12:00:00Z");
+  const day22 = new Date("2026-12-22T12:00:00Z");
+  const english = await getTodaysPrompt(db, "en", day21);
+
+  await spendTodaysPrompt(db, "en", day21, english.id);
+  const portuguese = await spend(day21);
+  const recycled = await getTodaysPrompt(db, "en", day22);
+
+  expect(english).toMatchObject({ theme: "english reserve", language: "en" });
+  expect(portuguese).toMatchObject({ theme: "primeiro", language: "pt-BR", day: "2026-12-21" });
+  expect(await getTodaysPrompt(db, "en", day21)).toMatchObject({ id: english.id, status: "spent" });
+  expect(recycled).toMatchObject({ theme: "english reserve", language: "en", status: "queued" });
+  log.mockRestore();
 });

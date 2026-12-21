@@ -12,7 +12,7 @@ const PROMPT: PromptContent = {
   ],
   freeConstraints: ["Narrado em segunda pessoa.", "Com um diálogo."],
 };
-const versionOf = (title: string, body: string) => ({ title, body, checks: runChecks(title, body, PROMPT.checks) });
+const versionOf = (title: string, body: string) => ({ title, body, checks: runChecks(title, body, PROMPT.checks, "pt-BR") });
 const VERSION = versionOf("Bolso", "Eu achei uma chave no casaco.\nNinguém falou nada.");
 
 const ROAST = {
@@ -208,7 +208,7 @@ test("the text goes inside a random-id block; verdicts on checked constraints co
   const id = newDelimiterId();
   const message = roastUserMessage(
     PROMPT,
-    { ...sneaky, checks: runChecks(sneaky.title, sneaky.body, PROMPT.checks) },
+    { ...sneaky, checks: runChecks(sneaky.title, sneaky.body, PROMPT.checks, "pt-BR") },
     id,
   );
 
