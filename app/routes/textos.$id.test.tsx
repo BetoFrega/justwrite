@@ -79,7 +79,7 @@ test("a locked text shows its versions and no editor", () => {
         createdAt: locksAt,
       },
     ],
-    freeLeft: 3,
+    freeLeft: 1,
     paidLeft: 5,
     credits: 1,
     roasts: [
@@ -114,9 +114,9 @@ test("a locked text shows its versions and no editor", () => {
   expect(html).toContain('Sem diálogo. <span class="st">não cumprida</span></p><p class="ev">Tem fala. <q>Choveu.</q></p>');
 });
 
-test("an open text offers the paid roast per version, disabled without credits", () => {
+test("an open text offers today's free roast, then the paid one per version, disabled without credits", () => {
   const locksAt = new Date("2026-12-22T15:00:00Z");
-  const page = (credits: number) => {
+  const page = (credits: number, freeLeft = 0) => {
     const loaderData = {
       id: 5,
       title: "Chuva",
@@ -124,7 +124,7 @@ test("an open text offers the paid roast per version, disabled without credits",
       state: { status: "open", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
       prompt: { id: 1, theme: "Um guarda-chuva.", constraints: [], wordRange: { min: 1, max: 9 } },
       versions: [{ number: 1, title: "Chuva", body: "Choveu.", checks: [], createdAt: locksAt }],
-      freeLeft: 0,
+      freeLeft,
       paidLeft: 5,
       credits,
       roasts: [],
@@ -135,4 +135,6 @@ test("an open text offers the paid roast per version, disabled without credits",
 
   expect(page(2)).toContain('<button type="submit" value="roast-pago" class="btn" name="intent">Roast extra · 1 crédito</button>');
   expect(page(0)).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Sem créditos</button>');
+  expect(page(2, 1)).toContain('<button type="submit" value="roast" class="btn vazado" name="intent">Pedir o roast grátis de hoje</button>');
+  expect(page(2, 1)).not.toContain('value="roast-pago"');
 });
