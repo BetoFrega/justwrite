@@ -29,7 +29,7 @@
 			"database_id": "00000000-0000-0000-0000-000000000000"
 		}
 	],
-	// Opus runs through AI Gateway with Unified Billing: no provider API key.
+	// Workers AI, billed to the account (the model needs Workers Paid): no provider API key.
 	"ai": { "binding": "AI" },
 	// Serializes prompt generation rounds. No route reaches it: only RPC from this Worker.
 	"durable_objects": {
