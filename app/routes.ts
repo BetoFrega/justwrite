@@ -4,5 +4,6 @@ export default [
   index("routes/home.tsx"),
   route("textos", "routes/textos.tsx"),
   route("textos/:id", "routes/textos.$id.tsx"),
+  route("idioma", "routes/idioma.ts"),
   route("api/auth/*", "routes/api.auth.ts"),
 ] satisfies RouteConfig;

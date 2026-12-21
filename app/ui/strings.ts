@@ -29,7 +29,7 @@ const PT = {
   /** Page. */
   title: { text: "Texto · justwrite", texts: "Meus textos · justwrite" },
   description: "Treino diário de escrita criativa.",
-  nav: { label: "Principal", today: "hoje", texts: "meus textos", signOut: "Sair" },
+  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", signOut: "Sair" },
   dateTime: (date: Date) => ptDateTime.format(date),
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
@@ -170,7 +170,7 @@ export type ForbiddenReason = keyof Strings["forbidden"];
 const EN: Strings = {
   title: { text: "Your piece · justwrite", texts: "My writing · justwrite" },
   description: "Daily creative writing practice.",
-  nav: { label: "Main", today: "today", texts: "my writing", signOut: "Sign out" },
+  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", signOut: "Sign out" },
   dateTime: (date) => enDateTime.format(date),
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
   credits: (n) => (n === 1 ? "1 credit" : `${n} credits`),

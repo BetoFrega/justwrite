@@ -7,7 +7,7 @@ Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio liga
 ## Produto
 
 - **Privacidade:** cada pessoa vê só os próprios textos. A publicação opcional, com um feed do dia que só abre depois que você envia o seu, fica para o próximo incremento.
-- **Idioma:** pt-BR e inglês, na interface, nos prompts e nos roasts (decidido em 2026-12-21; antes era só pt-BR). É localização, não tradução: cada idioma tem textos, prompts e persona próprios. O app abre no idioma do navegador, com um botão PT/EN no topo, e a escolha fica salva na conta. O inglês entra em partes: a fila de prompts e o roast estão prontos, e nenhuma tela os usa ainda. O roast sai no idioma do prompt.
+- **Idioma:** pt-BR e inglês, na interface, nos prompts e nos roasts (decidido em 2026-12-21; antes era só pt-BR). É localização, não tradução: cada idioma tem textos, prompts e persona próprios. O app abre no idioma do navegador, com um botão PT/EN no topo, e a escolha fica salva na conta. Quem usa o navegador em outro idioma vê o inglês. O roast sai no idioma do prompt.
 - **Login:** GitHub, via Better Auth.
 
 ## Prompt diário

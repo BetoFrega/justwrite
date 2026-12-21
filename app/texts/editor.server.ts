@@ -2,8 +2,8 @@ import { type ActionFunctionArgs, data } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
-import { DEFAULT_LANGUAGE } from "~/domain/language";
 import { refillQueueInBackground } from "~/prompts/generation.server";
+import { getPrompt } from "~/prompts/queue.server";
 import { type Draft, saveDraft, sendVersion } from "./texts.server";
 
 // A body at the 20,000 code point cap is at most 80 KB of UTF-8, plus the title.
@@ -97,7 +97,8 @@ export async function runEditorForm(
   }
   const result = await sendVersion(env.DB, userId, promptId, draft, now);
   if ("sent" in result && result.sent.number === 1) {
-    refillQueueInBackground(env, context.get(executionContext), DEFAULT_LANGUAGE);
+    const { language } = (await getPrompt(env.DB, promptId))!;
+    refillQueueInBackground(env, context.get(executionContext), language);
   }
   return { intent, draft, result };
 }

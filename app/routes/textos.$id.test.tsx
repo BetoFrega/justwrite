@@ -133,7 +133,7 @@ test("a locked text shows its versions and no editor", () => {
   expect(html).toContain("<h3>Versão 1: Chuva</h3>");
   expect(html).toContain('<p class="corpo">Choveu.\nMuito.</p>');
   // No editor and no roast to ask for; the roast's thumbs-down stays open after the lock.
-  expect(html.match(/<form[^>]*>/g)).toEqual(['<form data-discover="true" action="/" method="post">']);
+  expect(html.match(/<form(?! class="idioma")[^>]*>/g)).toEqual(['<form data-discover="true" action="/" method="post">']);
   expect(html).toContain('<input type="hidden" name="roast" value="1"/>');
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).toContain('<li class="sim">1<span class="sr-only">, cumprida</span></li>');
