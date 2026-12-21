@@ -396,6 +396,34 @@ test("a hundred paid roasts per São Paulo day across all users, then paid roast
   log.mockRestore();
 });
 
+test("three hundred free attempts per São Paulo day across all users, then free roasts wait for tomorrow", async () => {
+  const { promptId } = (await db
+    .prepare("SELECT prompt_id AS promptId FROM text WHERE id = ?1")
+    .bind(textId)
+    .first<{ promptId: number }>())!;
+  await sendVersion(db, "bia", promptId, { title: "Outro", body: "Um texto de outra pessoa." }, T0);
+  const others = (createdAt: Date, count: number) =>
+    db
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+         INSERT INTO roast (text_version_id, model, tier, status, created_at)
+         SELECT v.id, 'm', 'free', 'failed', ?1 FROM n, text_version v JOIN text t ON t.id = v.text_id
+         WHERE t.user_id = 'bia'`,
+      )
+      .bind(createdAt.getTime(), count)
+      .run();
+  // 02:59 UTC is still yesterday in São Paulo: those do not count today.
+  await others(new Date("2026-12-21T02:59:59Z"), 300);
+  await others(T0, 299);
+  // The 300th attempt fails, so Ana keeps her own free roast: only the global cap can stop her now.
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  expect(await roast(answering("não é JSON"))).toEqual({ error: TRY_AGAIN });
+  log.mockRestore();
+  const model = vi.fn(answering(ANSWER));
+  expect(await roast(model)).toEqual({ error: "Os roasts grátis chegaram ao limite de hoje. Amanhã tem mais." });
+  expect(model).not.toHaveBeenCalled();
+});
+
 test("a paid roast pending past two minutes is refunded once, and its late answer is discarded", async () => {
   await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});

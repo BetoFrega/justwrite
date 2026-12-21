@@ -14,6 +14,8 @@ import { parseRoast, type Roast, roastRequest, STALE_PENDING_MS, TEXT_FAULTS } f
 export const FREE_ROASTS_PER_DAY = 1;
 /** Failed attempts give the free roast back, so this caps what a model that keeps failing can spend. */
 export const FREE_ATTEMPTS_PER_DAY = 3;
+/** Free attempts per São Paulo day, across all users: a kill switch on what the owner pays. */
+export const FREE_ROASTS_GLOBAL_PER_DAY = 300;
 /** Paid attempts per text, refunded ones included: bounds what a stolen session can spend. */
 export const PAID_ROASTS_PER_TEXT = 5;
 /** Paid roasts per São Paulo day, across all users: a kill switch on what the owner pays. */
@@ -25,6 +27,7 @@ export type RoastOutcome = { roasted: { id: number; roast: Roast } } | { error: 
 
 const LOCKED = "Este texto já travou: passaram 24h do primeiro envio.";
 const NO_FREE_LEFT = "Você já usou o roast grátis de hoje. Amanhã tem outro.";
+const NO_FREE_TODAY = "Os roasts grátis chegaram ao limite de hoje. Amanhã tem mais.";
 const NO_CREDITS = "Você não tem créditos para mais um roast.";
 const NO_PAID_LEFT = "Este texto já teve todos os roasts pagos possíveis.";
 const NO_PAID_TODAY = "Os roasts pagos chegaram ao limite de hoje. Tente de novo amanhã.";
@@ -62,6 +65,7 @@ async function reserveFreeRoast(
        WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
          AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")} AND (${used("?5", "?8")})) < ?6
          AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")}) < ?7
+         AND (SELECT count(*) FROM roast WHERE tier = 'free' AND created_at >= ?9) < ?10
        RETURNING id`,
     )
     .bind(
@@ -74,15 +78,18 @@ async function reserveFreeRoast(
       FREE_ATTEMPTS_PER_DAY,
       STALE_PENDING_MS,
       saoPauloMidnight(saoPauloDay(now)),
+      FREE_ROASTS_GLOBAL_PER_DAY,
     )
     .first<{ id: number }>();
   return row?.id;
 }
 
-const paidRoastsToday = (d1: D1Database, now: Date) =>
+const roastsToday = (d1: D1Database, tier: "free" | "paid", now: Date) =>
   d1
-    .prepare(`SELECT count(*) AS n FROM roast WHERE tier = 'paid' AND created_at >= ?1`)
-    .bind(saoPauloMidnight(saoPauloDay(now)));
+    .prepare(`SELECT count(*) AS n FROM roast WHERE tier = ?1 AND created_at >= ?2`)
+    .bind(tier, saoPauloMidnight(saoPauloDay(now)))
+    .first<{ n: number }>()
+    .then((row) => row!.n);
 
 /**
  * Atomic (a D1 batch is a transaction): inserts a pending paid roast only for the author's sent
@@ -136,7 +143,8 @@ async function reservePaidRoast(
 const TIERS = {
   free: {
     reserve: reserveFreeRoast,
-    refusal: async () => NO_FREE_LEFT,
+    refusal: async (d1: D1Database, _userId: string, now: Date) =>
+      (await roastsToday(d1, "free", now)) >= FREE_ROASTS_GLOBAL_PER_DAY ? NO_FREE_TODAY : NO_FREE_LEFT,
     afterFailure: async () => {},
     textFault: TRY_AGAIN,
     clamp: false,
@@ -146,8 +154,7 @@ const TIERS = {
     reserve: reservePaidRoast,
     refusal: async (d1: D1Database, userId: string, now: Date) => {
       if ((await settleCredits(d1, userId, now)) < 1) return NO_CREDITS;
-      const today = await paidRoastsToday(d1, now).first<{ n: number }>();
-      return today!.n >= PAID_ROASTS_PER_DAY ? NO_PAID_TODAY : NO_PAID_LEFT;
+      return (await roastsToday(d1, "paid", now)) >= PAID_ROASTS_PER_DAY ? NO_PAID_TODAY : NO_PAID_LEFT;
     },
     // Refunds the credit: a failed or stale paid roast gets its refund entry (refused ones do not).
     afterFailure: (d1: D1Database, userId: string, at: Date) => settleCredits(d1, userId, at),

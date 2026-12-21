@@ -62,7 +62,9 @@ Tudo que usa IA (geração de prompts, julgamento e os dois tipos de roast) cham
 
 O uso é cobrado na fatura da conta, sem saldo pré-pago. O que limita o gasto são os tetos no código (ver Custos esperados).
 
-**Confira:** o modelo aparece no catálogo, e a conta mostra o plano Workers Paid.
+3. Crie um alerta de orçamento: **Manage Account** > **Billing** > **Billable Usage** > **Create budget alert**. Dê um nome, um valor em dólares (por exemplo US$ 30; o pior mês possível em Custos esperados é ~US$ 170, então o alerta chega bem antes) e o seu e-mail, e salve. O alerta só avisa, não bloqueia nada: quem limita o gasto são os tetos no código. Ele soma todo o gasto por uso da conta no período de cobrança; a [documentação](https://developers.cloudflare.com/billing/manage/budget-alerts/) não diz se o Workers AI entra na conta, e o [limite de gasto do Workers](https://developers.cloudflare.com/billing/manage/spend-management/) exclui o Workers AI.
+
+**Confira:** o modelo aparece no catálogo, a conta mostra o plano Workers Paid, e o alerta aparece em **Billable Usage**.
 
 **Desfazer:** cancele o Workers Paid na mesma página de planos.
 
@@ -126,9 +128,10 @@ Os tetos abaixo estão no código. Os preços vêm da página do kimi-k2.6 na do
 | --- | --- | --- |
 | Geração de prompts | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas, raciocínio ligado (`max_completion_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | até ~US$ 0,09 por rodada, ~US$ 0,18 por dia |
 | Roast (grátis e pago) | raciocínio desligado, `max_completion_tokens` 1.500 | até ~US$ 0,01 por roast pago (texto de até 6.000 caracteres) e ~US$ 0,015 por roast grátis (texto de até 20.000); ~US$ 0,004 num roast típico |
-| Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`) | até ~US$ 0,05 por usuário por dia; **sem teto global**: o total cresce com o número de usuários ativos |
+| Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`) | até ~US$ 0,05 por usuário por dia |
+| Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | até ~US$ 4,50 por dia, ~US$ 1,20 num dia típico no teto |
 | Roast pago | 100 por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto | até ~US$ 1 por dia |
 | Reembolsos | 2 por usuário a cada 24 horas (`REFUNDS_PER_DAY`) | um roast que falha devolve o crédito, mas a chamada já foi paga |
 | Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 1,50 no pior caso |
 
-Sem o AI Gateway e sem saldo pré-pago, nada fora do código limita o gasto: o uso entra na fatura da conta. Num dia com 1.000 usuários ativos, o roast grátis custaria até ~US$ 45 no pior caso e uns US$ 4 no típico, somados a ~US$ 1,20 da geração e do roast pago.
+Sem o AI Gateway e sem saldo pré-pago, nada fora do código limita o gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 5,70 (roast grátis no teto, roast pago no teto e geração) e o pior mês em ~US$ 170, além da assinatura do Workers Paid. O alerta de orçamento do passo 5 avisa antes disso.
