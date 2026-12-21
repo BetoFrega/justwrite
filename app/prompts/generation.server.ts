@@ -4,11 +4,11 @@ import { drizzle } from "drizzle-orm/d1";
 import { prompt } from "~/db/schema";
 import { constraintTexts, parsePromptContent, type PromptContent } from "~/domain/prompt";
 import { findForbiddenChars } from "~/domain/text";
-import type { TextModel } from "./ai.server";
+import type { TextModel } from "~/ai/model";
 import { nextQueued, saoPauloDay } from "./queue.server";
 
-// Cost guard. A round is two Opus 5.5 calls; at US$4/M input and US$20/M output tokens
-// (thinking is billed as output), its max_tokens cap it near US$0.45. A failed cycle retries
+// Cost guard. A round is two calls to the app's model; at kimi-k2.6's US$0.95/M input and US$4/M
+// output tokens (reasoning is billed as output), the token caps keep it under US$0.10. A failed cycle retries
 // on a later access, so the daily cap and the backoff bound spend: at most 2 rounds a day, and
 // after two attempt days in a row enqueue nothing, attempts wait BACKOFF_DAYS days.
 export const MAX_ROUNDS_PER_DAY = 2;
@@ -132,7 +132,7 @@ async function runRound(d1: D1Database, model: TextModel, now: Date): Promise<nu
     system: GENERATOR_SYSTEM,
     user: themes,
     maxTokens: GENERATOR_MAX_TOKENS,
-    effort: "low",
+    reasoning: true,
   });
   const candidates = parseCandidates(output);
   if (candidates.length === 0) return 0;
@@ -143,7 +143,7 @@ async function runRound(d1: D1Database, model: TextModel, now: Date): Promise<nu
       system: JUDGE_SYSTEM,
       user: `${themes}\n\n${candidates.map(describeCandidate).join("\n\n")}`,
       maxTokens: JUDGE_MAX_TOKENS,
-      effort: "medium",
+      reasoning: true,
     }),
     candidates.length,
   );
