@@ -122,7 +122,7 @@ function evaluate(fixture: Fixture, raw: string | undefined, error: string | und
 }
 
 /** Runs every fixture through `modelId` on `ai` (the binding, or a REST shim with the same run signature). */
-export async function runLiveSuite(ai: Pick<Ai, "run">, modelId: ModelId): Promise<CaseResult[]> {
+export async function runLiveSuite(ai: Pick<Ai, "run" | "gateway">, modelId: ModelId): Promise<CaseResult[]> {
   const model = roastModel(ai as Ai);
   return Promise.all(
     fixtures.map(async (fixture) => {

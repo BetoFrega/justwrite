@@ -3,7 +3,7 @@ import { type ActionFunctionArgs, data } from "react-router";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { countCodePoints } from "~/domain/text";
-import { type ModelId, ModelRefusal, ROAST_MODELS } from "~/ai/model";
+import { FALLBACK_MODELS, type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
@@ -31,10 +31,10 @@ export const PAID_ROASTS_PER_DAY = 100;
 /** Code points of the body a paid roast accepts: bounds the input tokens the owner pays for. */
 export const PAID_MAX_BODY = 6_000;
 /**
- * The first call may take the whole 60 s; a repair gets what is left, and is skipped below this
+ * The first call may take the whole 60 s; a repair or a fallback gets what is left, and is skipped below this
  * (roasts took 4 to 31 s in the bake-off), since a call cut by the deadline is paid for in vain.
  */
-const REPAIR_MIN_MS = 15_000;
+const SECOND_CALL_MIN_MS = 15_000;
 /** One roast attempt in this many is a duel: two models, two versions, one vote. */
 const DUEL_ODDS = 3;
 
@@ -204,7 +204,7 @@ async function finish(d1: D1Database, id: number, { modelId, outcome }: Version,
 }
 
 type Valid = Extract<ParsedRoast, { ok: true }>;
-/** One model's version of the roast: the parsed answer, or why there is none. */
+/** One model's version of the roast, under the model that answered: the parsed answer, or why there is none. */
 type Version = { modelId: ModelId; outcome: Valid | "failed" | "refused" };
 
 /** One pool model at random; in one attempt out of DUEL_ODDS, a second, different one for a duel. */
@@ -264,25 +264,32 @@ export async function runRoast(
     return { error: status === "refused" ? tier.textFault : TRY_AGAIN };
   };
   const request = roastRequest(text.prompt, version, modelIds[0]);
-  const parse = (answer: string) => parseRoast(answer, version, text.prompt.freeConstraints.length, { clamp: tier.clamp });
-  const roastWith = async (modelId: ModelId): Promise<Version["outcome"]> => {
+  const left = () => ROAST_TIMEOUT_MS - (Date.now() - started);
+  const roastWith = async (modelId: ModelId, timeoutMs = ROAST_TIMEOUT_MS): Promise<Version> => {
+    // Sonnet's schema carries no limits, so an answer slightly over one is cut, not lost.
+    const clamp = tier.clamp || modelId === SONNET;
+    const parse = (answer: string) => parseRoast(answer, version, text.prompt.freeConstraints.length, { clamp });
     const own = { ...request, model: modelId };
     const ref = { roastId: id, model: modelId };
     let raw: string;
     try {
-      raw = await model(own, ROAST_TIMEOUT_MS);
+      raw = await model(own, timeoutMs);
     } catch (error) {
       log("roast_failed", { ...ref, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
-      return error instanceof ModelRefusal ? "refused" : "failed";
+      if (modelId === SONNET && error instanceof ModelUnavailable && left() >= SECOND_CALL_MIN_MS) {
+        // One this attempt did not draw, so a duel still compares two different models.
+        const fallback = FALLBACK_MODELS.find((candidate) => !modelIds.includes(candidate));
+        if (fallback) return roastWith(fallback, left());
+      }
+      return { modelId, outcome: error instanceof ModelRefusal ? "refused" : "failed" };
     }
     let parsed = parse(raw);
     // One repair turn, in the same attempt, within what is left of the roast's 60 s.
     const defects = parsed.defects ?? [];
-    const left = ROAST_TIMEOUT_MS - (Date.now() - started);
-    if (defects.length > 0 && left >= REPAIR_MIN_MS) {
+    if (defects.length > 0 && left() >= SECOND_CALL_MIN_MS) {
       let repaired: ParsedRoast | undefined;
       try {
-        repaired = parse(await model(repairRequest(own, raw, defects), left));
+        repaired = parse(await model(repairRequest(own, raw, defects), left()));
       } catch {}
       // A failed or refused repair keeps the first outcome: the answer settled, or its refusal.
       if (repaired?.ok) parsed = repaired;
@@ -293,16 +300,14 @@ export async function runRoast(
         remaining: repaired?.defects?.map((d) => d.kind) ?? [],
       });
     }
-    if (parsed.ok) return parsed;
+    if (parsed.ok) return { modelId, outcome: parsed };
     log("roast_rejected", { ...ref, reason: parsed.reason });
-    return TEXT_FAULTS.has(parsed.reason) ? "refused" : "failed";
+    return { modelId, outcome: TEXT_FAULTS.has(parsed.reason) ? "refused" : "failed" };
   };
   // Valid versions first: the attempt's row takes the best one, so the attempt is done when any
   // version is, and is the text's fault only when every model refused it.
   const rank = ({ outcome }: Version) => (typeof outcome !== "string" ? 0 : outcome === "failed" ? 1 : 2);
-  const versions = (
-    await Promise.all(modelIds.map(async (modelId): Promise<Version> => ({ modelId, outcome: await roastWith(modelId) })))
-  ).sort((a, b) => rank(a) - rank(b));
+  const versions = (await Promise.all(modelIds.map((modelId) => roastWith(modelId)))).sort((a, b) => rank(a) - rank(b));
   const settled = await Promise.all(ids.map((rowId, i) => finish(d1, rowId, versions[i], finishedAt())));
   const [best, second] = versions;
   if (typeof best.outcome === "string") return fail(best.outcome);

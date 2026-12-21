@@ -1,6 +1,6 @@
 # Duelos de modelos
 
-Uma tentativa de roast em três vira um duelo: dois modelos diferentes de `ROAST_MODELS` (em `app/ai/model.ts`) escrevem um roast cada um, e o autor do texto vê os dois como "Roast A" e "Roast B", sem saber qual modelo escreveu qual. Ele pode votar uma vez no que preferiu. O voto fica na tabela `duel_vote`, e o modelo de cada versão fica na coluna `model` da tabela `roast`.
+Uma tentativa de roast em três vira um duelo: dois modelos diferentes de `ROAST_MODELS` (em `app/ai/model.ts`) escrevem um roast cada um, e o autor do texto vê os dois como "Roast A" e "Roast B", sem saber qual modelo escreveu qual. Se a Anthropic recusar a chamada do Sonnet (por exemplo, sem crédito), um modelo aberto que não está no duelo escreve no lugar dele, e o voto conta para esse modelo. O autor pode votar uma vez no que preferiu. O voto fica na tabela `duel_vote`, e o modelo de cada versão fica na coluna `model` da tabela `roast`.
 
 ## Placar por modelo
 
