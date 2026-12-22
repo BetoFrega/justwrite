@@ -1,6 +1,6 @@
 # Duelos de modelos
 
-Uma tentativa de roast em três vira um duelo: dois modelos diferentes de `ROAST_MODELS` (em `app/ai/model.ts`) escrevem um roast cada um, e o autor do texto vê os dois como "Roast A" e "Roast B", sem saber qual modelo escreveu qual. Se a Anthropic recusar a chamada do Sonnet (por exemplo, sem crédito), um modelo aberto que não está no duelo escreve no lugar dele, e o voto conta para esse modelo. O autor pode votar uma vez no que preferiu. O voto fica na tabela `duel_vote`, e o modelo de cada versão fica na coluna `model` da tabela `roast`.
+Os duelos acabaram em 2026-12-22, quando o Sonnet passou a escrever todos os roasts. Até então, uma tentativa em três mostrava dois roasts de modelos diferentes, como "Roast A" e "Roast B", sem dizer de quem era cada um, e o autor do texto podia votar uma vez no que preferiu. Os duelos antigos continuam nos textos e ainda aceitam voto. O voto fica na tabela `duel_vote`, e o modelo de cada versão, na coluna `model` da tabela `roast`.
 
 ## Placar por modelo
 
@@ -22,7 +22,7 @@ Cada linha é um modelo: em quantos duelos votados ele apareceu, quantos venceu 
 
 ## "Este roast não ajudou"
 
-Embaixo de cada roast pronto, roast avulso ou lado de um duelo, o autor do texto pode dizer que o roast não ajudou e explicar por quê, uma vez por roast. O motivo fica na tabela `roast_feedback`, ligado ao roast e, por ele, ao modelo. O motivo é texto do usuário: só o dono do app o lê, por esta consulta, e ele nunca vai para um modelo.
+Embaixo de cada roast pronto, roast avulso ou lado de um duelo antigo, o autor do texto pode dizer que o roast não ajudou e explicar por quê, uma vez por roast. O motivo fica na tabela `roast_feedback`, ligado ao roast e, por ele, ao modelo. O motivo é texto do usuário: só o dono do app o lê, por esta consulta, e ele nunca vai para um modelo.
 
 Contagem por modelo, com os cinco motivos mais recentes de cada um:
 

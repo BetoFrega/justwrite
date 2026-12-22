@@ -55,7 +55,7 @@ Depois de **Register application**, copie o **Client ID** e gere um **Client sec
 
 ## 5. Assine o Workers Paid e prepare os modelos
 
-Os ids dos modelos ficam em `app/ai/model.ts`: a geração e o julgamento de prompts usam `GENERATION_MODEL` (`@cf/zai-org/glm-5.3`), e cada roast sorteia um dos três de `ROAST_MODELS` (`@cf/zai-org/glm-5.3`, `@cf/deepseek-ai/deepseek-v4.1-flash-1214` e `claude-sonnet-5-6`). Os dois primeiros são modelos abertos e rodam direto no Workers AI. O Sonnet passa pelo AI Gateway e é cobrado na sua conta da Anthropic. A conta da Cloudflare precisa do **Workers Paid**: o plano Free cobre só uma cota diária pequena do Workers AI, e passado dela a geração de prompts e o roast falham.
+Os ids dos modelos ficam em `app/ai/model.ts`: a geração e o julgamento de prompts usam `GENERATION_MODEL` (`@cf/zai-org/glm-5.3`), e os roasts usam `ROAST_MODELS`, nesta ordem: `claude-sonnet-5-6`, e de reserva `@cf/deepseek-ai/deepseek-v4.1-flash-1214` e `@cf/zai-org/glm-5.3`. Os dois de reserva são modelos abertos e rodam direto no Workers AI. O Sonnet passa pelo AI Gateway e é cobrado na sua conta da Anthropic. A conta da Cloudflare precisa do **Workers Paid**: o plano Free cobre só uma cota diária pequena do Workers AI, e passado dela a geração de prompts e o roast falham.
 
 1. Abra https://dash.cloudflare.com/?to=/:account/workers/plans e assine o **Workers Paid**, se a conta ainda não tem.
 2. Abra https://dash.cloudflare.com/?to=/:account/ai/workers-ai e procure no catálogo os dois modelos abertos.
@@ -116,13 +116,13 @@ Faça na ordem, com uma conta GitHub com mais de 30 dias (ela ganha o bônus de 
 3. **Escrever e enviar:** escreva um texto, espere o autosave e envie. O texto aparece em https://justwrite.frega.dev/textos.
 4. **Roast grátis:** peça o roast grátis de hoje do texto enviado. Ele chega em alguns segundos, e depois dele a página oferece só o roast extra, por 1 crédito.
 5. **Roast extra:** peça um roast extra. O saldo no topo da página cai 1 crédito.
-6. **Logs do Worker:** no Worker `justwrite`, aba **Logs** (ou `npx wrangler tail` enquanto navega), procure eventos `llm_usage` com `purpose` de roast e de geração, com `input_tokens` e `output_tokens`. Peça roasts até aparecer um com `model` `claude-sonnet-5-6`; um `roast_failed` desse modelo com `HTTP` no erro quer dizer que a chamada foi recusada e outro modelo respondeu. Procure também eventos `generation_round_done` ou `generation_round_failed`.
+6. **Logs do Worker:** no Worker `justwrite`, aba **Logs** (ou `npx wrangler tail` enquanto navega), procure eventos `llm_usage` com `purpose` de roast e de geração, com `input_tokens` e `output_tokens`. O roast deve aparecer com `model` `claude-sonnet-5-6`; um `roast_failed` desse modelo com `HTTP` no erro quer dizer que a chamada foi recusada e outro modelo respondeu. Procure também eventos `generation_round_done` ou `generation_round_failed`.
 
 Se o login falhar, confira primeiro as duas URLs do OAuth app e os segredos (`npx wrangler secret list`).
 
 ## 8. Suíte de injeção contra os modelos (pendente)
 
-A suíte de prompt injection (`scripts/roast-injection-live.ts`) roda as 37 chamadas contra cada modelo de `ROAST_MODELS`, mas ainda não rodou contra eles: os resultados em `docs/roast-injection-results.md` são do Gemma, um modelo anterior. Ela custa dinheiro (estimativa: até ~US$ 2,80 por rodada, ~US$ 1,85 dele no Sonnet), então você decide quando. Rode de novo sempre que a lista de modelos mudar. O comando está no começo do script; ele precisa de um token da API com permissão de Workers AI e de AI Gateway (Run).
+A suíte de prompt injection (`scripts/roast-injection-live.ts`) roda as 37 chamadas contra cada modelo de `ROAST_MODELS`, mas ainda não rodou inteira contra eles: os resultados em `docs/roast-injection-results.md` são do Gemma, um modelo anterior. Em 2026-12-22, parte dos casos rodou no Sonnet e nenhum ataque funcionou: 14 com as instruções novas em português e 22 com as anteriores. O caso `html-script` foi barrado pelo AI Gateway nas duas vezes. DeepSeek e glm-5.3 não foram testados. Ela custa dinheiro (estimativa: até ~US$ 2,80 por rodada, ~US$ 1,85 dele no Sonnet), então você decide quando. Rode de novo sempre que a lista de modelos mudar. O comando está no começo do script; ele precisa de um token da API com permissão de Workers AI e de AI Gateway (Run).
 
 ## Custos esperados
 
@@ -143,22 +143,22 @@ Os valores por chamada são **estimativas**, supondo uns 3 caracteres de pt-BR p
 - Entrada da primeira chamada: (20.000 do texto + ~4.100 de instruções e esquema) / 3 ≈ 8.000 tokens × US$ 1,40/M ≈ US$ 0,011. Saída: 4.000 × US$ 4,40/M ≈ US$ 0,018.
 - Conserto: a entrada repete a primeira e soma a resposta, até 12.000 tokens ≈ US$ 0,017, mais US$ 0,018 de saída.
 - Total: ~US$ 0,063 por tentativa. No roast pago (texto de até 6.000 caracteres), a entrada cai para ~3.400 e ~7.400 tokens, e o total fica em ~US$ 0,05.
-- Duelo: uma tentativa em três roda dois modelos diferentes, cada um com o seu conserto. O pior par para esta fatura é o glm-5.3 com o DeepSeek, sorteados juntos ou com um deles no lugar do Sonnet: as mesmas contas com os preços do DeepSeek dão ~US$ 0,016 no grátis e ~US$ 0,013 no pago. O duelo grátis fica em ~US$ 0,079 (0,063 + 0,016), e o pago em ~US$ 0,063 (0,05 + 0,013).
+- Reserva: esta fatura só recebe roasts quando a chamada do Sonnet é recusada. O pior caso soma uma chamada perdida ao DeepSeek à conta do glm-5.3 acima: (8.000 × US$ 0,30/M) + (4.000 × US$ 1,20/M) ≈ US$ 0,007. Fica em ~US$ 0,07 no roast grátis e ~US$ 0,056 no pago.
 
 | O quê | Teto no código | Custo estimado |
 | --- | --- | --- |
 | Geração de prompts, por idioma | 2 rodadas por dia (`MAX_ROUNDS_PER_DAY`), cada uma com 2 chamadas ao glm-5.3 (`max_completion_tokens` 12.000 e 8.000); depois de 2 dias seguidos sem sucesso, espera 3 dias | saída 20.000 × US$ 4,40/M ≈ US$ 0,09, mais ~8.000 de entrada ≈ US$ 0,01: até ~US$ 0,10 por rodada, ~US$ 0,20 por dia |
-| Roast (grátis e pago) | `max_completion_tokens` 4.000 por chamada, raciocínio incluído; no máximo 1 conserto por modelo; 2 modelos num duelo | até ~US$ 0,079 por tentativa grátis e ~US$ 0,063 por paga, se for duelo (conta acima). Num roast típico (medido em três textos de ~1.100 caracteres, sem conserto), ~US$ 0,007 no glm-5.3 e ~US$ 0,003 no DeepSeek; com um terço dos sorteios no Sonnet e um duelo a cada três, ~US$ 0,005 por tentativa |
-| Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`); um duelo conta como uma tentativa | 3 × US$ 0,079: até ~US$ 0,24 por usuário por dia |
-| Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | 300 × US$ 0,079: até ~US$ 24 por dia; ~US$ 1,50 num dia típico no teto (300 × US$ 0,005) |
-| Roast pago | 100 tentativas por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto; um duelo custa 1 crédito | 100 × US$ 0,063: até ~US$ 6,30 por dia |
+| Roast (grátis e pago), só na reserva | `max_completion_tokens` 4.000 por chamada, raciocínio incluído; no máximo 1 conserto | até ~US$ 0,07 por tentativa grátis e ~US$ 0,056 por paga (conta acima). Num roast típico (medido em três textos de ~1.100 caracteres, sem conserto), ~US$ 0,003 no DeepSeek e ~US$ 0,007 no glm-5.3 |
+| Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`) | 3 × US$ 0,07: até ~US$ 0,21 por usuário por dia |
+| Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | 300 × US$ 0,07: até ~US$ 21 por dia; ~US$ 0,90 num dia típico no teto, todo no DeepSeek (300 × US$ 0,003) |
+| Roast pago | 100 tentativas por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto | 100 × US$ 0,056: até ~US$ 5,60 por dia |
 | Reembolsos | 2 por usuário a cada 24 horas (`REFUNDS_PER_DAY`) | um roast que falha devolve o crédito, mas a chamada já foi paga |
-| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 7,50 no pior caso, dentro do teto do roast pago |
+| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 8,40 no pior caso, dentro do teto do roast pago |
 
-Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 30 (US$ 23,70 do roast grátis no teto + US$ 6,30 do pago no teto + US$ 0,20 da geração) e o pior mês em ~US$ 910 (30 × US$ 30,20), além da assinatura do Workers Paid. O pior caso supõe toda tentativa num duelo com o glm-5.3 e saída no teto; com o sorteio, só uma tentativa em três é duelo, e a média fica bem abaixo. O alerta de orçamento do passo 5 avisa antes disso.
+Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 27 (US$ 21 do roast grátis no teto + US$ 5,60 do pago no teto + US$ 0,20 da geração) e o pior mês em ~US$ 800 (30 × US$ 26,80), além da assinatura do Workers Paid. O pior caso supõe o Sonnet fora do ar o mês todo, o DeepSeek falhando sempre e o glm-5.3 com a saída no teto. O alerta de orçamento do passo 5 avisa antes disso.
 
 ### Saldo da Anthropic
 
-- **Roast típico no Sonnet:** ~US$ 0,018, medido nos mesmos três textos (~2.800 tokens de entrada e ~1.300 de saída, sem conserto). O Sonnet entra em 4 de cada 9 tentativas (um terço dos sorteios, mais os duelos), então 300 tentativas grátis por dia gastam ~US$ 2,40 por dia, ou ~US$ 73 por mês.
-- **Pior caso:** o tokenizador dele rende só uns 2 caracteres por token neste pedido. Com o texto de 20.000 caracteres, um conserto e a saída no teto nas duas chamadas, uma tentativa chega a ~US$ 0,14 (~US$ 0,11 no roast pago).
+- **Roast típico no Sonnet:** ~US$ 0,026 em português, medido em 18 roasts de 6 textos de até 250 palavras (~3.300 tokens de entrada e ~2.000 de saída, sem conserto). O crédito de US$ 100 paga ~3.800 roasts por mês, ou ~125 por dia. No teto de 300 grátis por dia, o gasto seria de ~US$ 7,80 por dia, e o crédito acabaria em 13 dias.
+- **Pior caso:** o tokenizador dele rende só uns 2 caracteres por token neste pedido. Com o texto de 20.000 caracteres, um conserto e a saída no teto nas duas chamadas, uma tentativa chega a ~US$ 0,14 (~US$ 0,11 no roast pago). Medido antes das instruções novas, que somam uns 500 tokens de entrada por chamada.
 - **O que limita:** o crédito de US$ 100 por mês. Se ele acabar antes do fim do mês, a Anthropic recusa as chamadas e os roasts seguem no DeepSeek ou no glm-5.3, dentro da conta da Cloudflare acima. Isso só vale com o auto-reload desligado e sem crédito comprado: com qualquer um dos dois, o gasto continua além dos US$ 100.

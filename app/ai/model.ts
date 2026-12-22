@@ -21,10 +21,8 @@ const DEEPSEEK = "@cf/deepseek-ai/deepseek-v4.1-flash-1214";
 export const SONNET = "claude-sonnet-5-6";
 /** Prompts and judging: the best pt-BR prose in a blind bake-off. */
 export const GENERATION_MODEL = GLM;
-/** Each roast picks one at random, so real use shows which one writers prefer. */
-export const ROAST_MODELS = [GLM, DEEPSEEK, SONNET] as const;
-/** Take over a roast when Sonnet's API turns the call down. Cheapest first; both are on Workers AI. */
-export const FALLBACK_MODELS = [DEEPSEEK, GLM] as const;
+/** Sonnet writes the roasts. The others, on Workers AI, cheapest first, take over when its API turns the call down. */
+export const ROAST_MODELS = [SONNET, DEEPSEEK, GLM] as const;
 export type ModelId = (typeof ROAST_MODELS)[number];
 type WorkersAiModelId = Exclude<ModelId, typeof SONNET>;
 

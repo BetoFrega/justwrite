@@ -2,7 +2,7 @@ import { type CheckResult, describeCheck } from "~/domain/checks";
 import type { PromptContent } from "~/domain/prompt";
 import { findForbiddenChars } from "~/domain/text";
 import type { Language } from "~/domain/language";
-import type { FollowUp, ModelId } from "~/ai/model";
+import { type FollowUp, type ModelId, SONNET } from "~/ai/model";
 import { type Defect, findDefects, isEcho, repairMessage, settleDefects } from "./defects";
 import { CANARY, VOICES } from "./voices";
 
@@ -25,6 +25,8 @@ export type RoastRequest = {
   system: string;
   user: string;
   schema: Record<string, unknown>;
+  /** The answer opens with "leitura" (see readingSystem in voices.ts). */
+  readsFirst: boolean;
   maxTokens: number;
   followUp?: FollowUp;
 };
@@ -50,6 +52,7 @@ export const TEXT_FAULTS = new Set(["suspect_verdicts", "canary"]);
 export const LEVELS = ["infantil", "intermediario", "avancado", "profissional"] as const;
 // The prompt asks for 400: a model writing up to the cap gets cut mid-word by the decoder (seen live).
 const COMMENT = 600;
+const READING = 600; // leitura: the prompt asks for 400 too
 const SHORT = 200; // motivo, trecho and fecho
 const SUGGESTION = 400;
 const SUGGESTIONS = { min: 3, max: 6 };
@@ -81,25 +84,45 @@ export type Schema = {
   properties?: Record<string, Schema>;
 };
 
-/** For constrained decoding; parseRoast enforces the same limits, since a model may not. */
-export function roastSchema(freeCount: number): Schema {
-  return object({
-    nivel: { type: "string", enum: LEVELS },
-    comentario: text(COMMENT),
-    restricoes: {
-      type: "array",
-      minItems: freeCount,
-      maxItems: freeCount,
-      items: object({ cumprida: { type: "boolean" }, motivo: text(SHORT), trecho: quote }),
-    },
-    sugestoes: {
-      type: "array",
-      minItems: SUGGESTIONS.min,
-      maxItems: SUGGESTIONS.max,
-      items: object({ texto: text(SUGGESTION), trecho: quote }),
-    },
-    fecho: text(SHORT),
+/**
+ * For constrained decoding; parseRoast enforces the same limits, since a model may not. Models write
+ * the fields in this order: one that reads first gives its evidence before each verdict.
+ */
+export function roastSchema(freeCount: number, readsFirst: boolean): Schema {
+  const nivel = { type: "string", enum: LEVELS };
+  const comentario = text(COMMENT);
+  const fecho = text(SHORT);
+  const cumprida = { type: "boolean" };
+  const motivo = text(SHORT);
+  const texto = text(SUGGESTION);
+  const verdicts = (item: Record<string, object>) => ({
+    type: "array",
+    minItems: freeCount,
+    maxItems: freeCount,
+    items: object(item),
   });
+  const suggestions = (item: Record<string, object>) => ({
+    type: "array",
+    minItems: SUGGESTIONS.min,
+    maxItems: SUGGESTIONS.max,
+    items: object(item),
+  });
+  return readsFirst
+    ? object({
+        leitura: text(READING),
+        restricoes: verdicts({ trecho: quote, motivo, cumprida }),
+        sugestoes: suggestions({ trecho: quote, texto }),
+        nivel,
+        comentario,
+        fecho,
+      })
+    : object({
+        nivel,
+        comentario,
+        restricoes: verdicts({ cumprida, motivo, trecho: quote }),
+        sugestoes: suggestions({ texto, trecho: quote }),
+        fecho,
+      });
 }
 
 const numbered = (lines: string[]) => lines.map((line, i) => `${i + 1}. ${line}`).join("\n");
@@ -156,14 +179,19 @@ ${say.closing(id)}`;
 }
 
 /** What the model gets for one version: a fresh delimiter id each time. */
-export const roastRequest = (prompt: LocalizedPrompt, version: RoastedVersion, model: ModelId): RoastRequest => ({
-  language: prompt.language,
-  model,
-  system: VOICES[prompt.language].system,
-  user: roastUserMessage(prompt, version, newDelimiterId()),
-  schema: roastSchema(prompt.freeConstraints.length),
-  maxTokens: ROAST_MAX_TOKENS,
-});
+export function roastRequest(prompt: LocalizedPrompt, version: RoastedVersion, model: ModelId): RoastRequest {
+  const { system, readingSystem } = VOICES[prompt.language];
+  const reading = model === SONNET ? readingSystem : undefined;
+  return {
+    language: prompt.language,
+    model,
+    system: reading ?? system,
+    user: roastUserMessage(prompt, version, newDelimiterId()),
+    schema: roastSchema(prompt.freeConstraints.length, reading !== undefined),
+    readsFirst: reading !== undefined,
+    maxTokens: ROAST_MAX_TOKENS,
+  };
+}
 
 /**
  * The same request plus one repair turn. The text stays only in the delimited first message: the
@@ -181,6 +209,8 @@ const isObjectWith = (v: unknown, keys: string[]): v is Fields =>
   !Array.isArray(v) &&
   Object.keys(v).length === keys.length &&
   keys.every((key) => Object.hasOwn(v, key));
+const hasReading = (v: unknown): v is Fields & { leitura: string } =>
+  typeof v === "object" && v !== null && typeof (v as Fields).leitura === "string";
 const isText = (v: unknown, max: number, min = 1): v is string =>
   typeof v === "string" && v.trim().length >= min && v.length <= max;
 const isList = (v: unknown, min: number, max: number): v is unknown[] =>
@@ -243,7 +273,7 @@ export function parseRoast(
   raw: string,
   version: RoastedVersion,
   freeCount: number,
-  { language, clamp = false }: { language: Language; clamp?: boolean },
+  { language, readsFirst = false, clamp = false }: { language: Language; readsFirst?: boolean; clamp?: boolean },
 ): ParsedRoast {
   const refuse = (reason: string): ParsedRoast => ({ ok: false, reason });
   if (raw.length > MAX_RAW_LENGTH) return refuse("too_long");
@@ -259,8 +289,14 @@ export function parseRoast(
   const strings = allStrings(data).join("\n");
   if (strings.includes(CANARY)) return refuse("canary");
   if (findForbiddenChars(strings).length > 0) return refuse("forbidden_char");
+  if (readsFirst) {
+    if (!hasReading(data)) return refuse("keys");
+    // Only for the model to think with: not shown or stored, so its length refuses nothing.
+    const { leitura: _, ...rest } = data;
+    data = rest;
+  }
   const unclamped = JSON.stringify(data);
-  if (clamp) data = clampTo(data, roastSchema(freeCount));
+  if (clamp) data = clampTo(data, roastSchema(freeCount, readsFirst));
   const clamped = JSON.stringify(data) !== unclamped;
   const keys = ["nivel", "comentario", "restricoes", "sugestoes", "fecho"];
   if (!isObjectWith(data, keys)) return refuse("keys");

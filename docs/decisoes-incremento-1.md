@@ -2,7 +2,9 @@
 
 Fechadas numa sessão de grilling em 2026-12-19. Cada item diz o que foi decidido e, quando ajuda, o porquê.
 
-Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio ligado. No mesmo dia abriu uma exceção: o Claude Sonnet 5.6 entrou no sorteio dos roasts no lugar do gpt-oss-120b, que foi o pior no teste com raciocínio, e é pago com o crédito mensal de API da Anthropic que o dono tem. A geração e o julgamento de prompts usam o glm-5.3, o melhor em texto corrido em pt-BR num bake-off cego. Cada roast sorteia um modelo entre glm-5.3, DeepSeek V4.1 Flash e Sonnet 5.6, para o uso real mostrar qual os escritores preferem. Os ids ficam em `app/ai/model.ts`. Os itens abaixo já estão atualizados.
+Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio ligado. No mesmo dia abriu uma exceção: o Claude Sonnet 5.6 entrou no sorteio dos roasts no lugar do gpt-oss-120b, que foi o pior no teste com raciocínio, e é pago com o crédito mensal de API da Anthropic que o dono tem. A geração e o julgamento de prompts usam o glm-5.3, o melhor em texto corrido em pt-BR num bake-off cego. Os ids ficam em `app/ai/model.ts`.
+
+Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4.1 Flash e o glm-5.3 de reserva, e o fim do sorteio e dos duelos. No mesmo dia o Sonnet ganhou instruções novas em português. Os itens abaixo já estão atualizados.
 
 ## Produto
 
@@ -40,7 +42,7 @@ Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio liga
 
 - **Persona:** o modelo estima o nível do texto (infantil, intermediário, avançado ou profissional) e escolhe o professor certo, que vai do professor do fundamental ao editor literário.
 - **Roast grátis:** um por pessoa por dia, somando todos os textos. O dia é o de `America/Sao_Paulo`. Uma tentativa que falha devolve o roast, até 3 tentativas por dia.
-- **Roast pago:** depois do grátis, cada roast do dia custa 1 crédito. Os dois sorteiam o modelo do mesmo jeito. O cadastro dá 3 créditos de bônus, mas só para contas do GitHub com mais de 30 dias, e dentro de um teto mensal de bônus. O checkout com Pix fica para o próximo incremento.
+- **Roast pago:** depois do grátis, cada roast do dia custa 1 crédito. Os dois usam o mesmo modelo. O cadastro dá 3 créditos de bônus, mas só para contas do GitHub com mais de 30 dias, e dentro de um teto mensal de bônus. O checkout com Pix fica para o próximo incremento.
 - **Cada roast lê uma versão específica do texto.**
 - **Defesas contra prompt injection:**
   - A saída é um JSON com schema fixo e limites por campo: nível de uma lista fechada; cada restrição com status e evidência de até 200 caracteres; de 3 a 6 sugestões de até 400 caracteres; e um fecho de até 200. O servidor valida e descarta o que não obedece.
@@ -49,14 +51,15 @@ Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio liga
   - Toda evidência citada precisa aparecer literalmente no texto, e o código confere.
   - O texto do usuário vai delimitado como dado. Os roasts recusados ficam registrados.
 - **Conserto de defeitos:** quando a resposta passa nas checagens mas tem defeitos (sugestão que só copia uma frase do texto, prosa cortada no meio da frase, palavra colada, em camelCase ou em inglês), o app faz uma única chamada extra ao mesmo modelo, na mesma tentativa, pedindo o JSON corrigido. O pedido lista só o campo e o tipo de cada defeito, nunca o texto do aluno. A resposta nova passa pelas mesmas checagens. Se sobrar defeito, as sugestões copiadas saem e a prosa cortada termina na última frase completa. A primeira chamada pode usar os 60 s do roast; o conserto usa o que sobrar e só roda se sobrarem 15 s.
-- **Duelo:** uma tentativa de roast em três, grátis ou paga, roda dois modelos diferentes em paralelo, cada um com o seu conserto, e custa uma tentativa só: um roast grátis ou um crédito. Se as duas versões saem válidas, a pessoa vê as duas sem saber de que modelo é cada uma. Se só uma sai, ela aparece como roast comum, e a tentativa conta como feita. Se nenhuma sai, vale a regra de sempre: o roast grátis volta, e o crédito volta, a menos que todos os modelos tenham recusado o texto. O teto global continua em 300 tentativas grátis por dia.
-- **Teste de qualidade:** o sorteio de modelos no roast mostra qual os escritores preferem. A suíte de injeção (`scripts/roast-injection-live.ts`) roda contra cada um, mas ainda não rodou.
+- **Duelos encerrados:** até 2026-12-22, uma tentativa em três mostrava dois roasts de modelos diferentes, às cegas, e a pessoa votava. Os duelos antigos continuam nos textos e ainda aceitam voto. O placar está em [arena.md](arena.md).
+- **Instruções do Sonnet em português:** antes de julgar, o modelo escreve no campo `leitura` o que entendeu do texto. O app descarta esse campo. As instruções também pedem que ele respeite gíria, oralidade e palavra inventada que combinam com a voz do narrador. Os modelos de reserva usam as instruções anteriores, porque com as novas eles passaram do limite de 4.000 tokens em 3 de 5 chamadas. O inglês também continua com as anteriores, porque as novas só foram testadas em português.
+- **Teste de qualidade:** as instruções novas foram comparadas às anteriores no Sonnet em 6 textos guardados para a prova, 3 vezes cada. Elas respeitaram o estilo do autor em 15 de 18 roasts, contra 11 de 18, e empataram nos outros critérios. Numa leitura às cegas de 18 pares, o Claude Fable preferiu as novas em 14.
 
 ## Custos e travas
 
 - Os modelos abertos são chamados por `env.AI.run()`, direto no Workers AI, sem AI Gateway. Eles exigem o plano Workers Paid, e o uso é cobrado na fatura da conta, sem saldo pré-pago. Os tetos no código limitam o gasto.
 - O Sonnet é chamado pelo AI Gateway `default`, com a chave da Anthropic guardada lá, nunca no código nem nos segredos do Worker. Cada chamada proíbe a cobrança pela Cloudflare (`cf-aig-no-wholesale`) e o registro do texto nos logs do gateway (`cf-aig-collect-log`).
-- **Reserva do Sonnet:** quando a Anthropic recusa a chamada (crédito do mês acabou, limite de uso, serviço fora do ar), o mesmo pedido vai para o DeepSeek, ou para o glm-5.3 se o DeepSeek já está no duelo, desde que sobrem 15 s dos 60 s. O roast fica gravado com o modelo que respondeu.
+- **Reserva do Sonnet:** quando a chamada do Sonnet é recusada (crédito do mês acabou, limite de uso, serviço fora do ar, bloqueio do AI Gateway), o roast vai para o DeepSeek e, se ele falhar, para o glm-5.3, desde que sobrem 15 s dos 60 s. O roast fica gravado com o modelo que respondeu.
 
 ## Stack
 

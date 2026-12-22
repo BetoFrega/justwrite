@@ -4,7 +4,7 @@ import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { MAX_REASON, PAID_MAX_BODY } from "~/domain/limits";
 import { countCodePoints } from "~/domain/text";
-import { FALLBACK_MODELS, type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
+import { type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
 import { requireFields } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
@@ -35,11 +35,8 @@ export const PAID_ROASTS_PER_DAY = 100;
  * (roasts took 4 to 31 s in the bake-off), since a call cut by the deadline is paid for in vain.
  */
 const SECOND_CALL_MIN_MS = 15_000;
-/** One roast attempt in this many is a duel: two models, two versions, one vote. */
-const DUEL_ODDS = 3;
 
-/** duel: the duel's second version, when both models gave a valid roast. */
-type Roasted = { id: number; roast: Roast; duel?: { id: number; roast: Roast } };
+type Roasted = { id: number; roast: Roast };
 export type RoastOutcome = { roasted: Roasted } | { error: ErrorCode };
 
 
@@ -198,32 +195,11 @@ type Valid = Extract<ParsedRoast, { ok: true }>;
 /** One model's version of the roast, under the model that answered: the parsed answer, or why there is none. */
 type Version = { modelId: ModelId; outcome: Valid | "failed" | "refused" };
 
-/** One pool model at random; in one attempt out of DUEL_ODDS, a second, different one for a duel. */
-function drawModels(): ModelId[] {
-  const pool: ModelId[] = [...ROAST_MODELS];
-  const draw = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-  const first = draw();
-  return Math.random() < 1 / DUEL_ODDS ? [first, draw()] : [first];
-}
-
-/** The duel's second row: pending, same version, tier and start as the attempt's row. */
-const addDuel = (d1: D1Database, id: number, modelId: ModelId) =>
-  d1
-    .prepare(
-      `INSERT INTO roast (text_version_id, duel_of, model, tier, status, created_at)
-       SELECT text_version_id, id, ?2, tier, 'pending', created_at FROM roast WHERE id = ?1
-       RETURNING id`,
-    )
-    .bind(id, modelId)
-    .first<{ id: number }>()
-    .then((row) => row!.id);
-
 /**
  * Roasts one sent version of the author's text in a tier: free (one a day per user) or paid
  * (1 credit, refunded on a failure the text did not cause). Undefined when the text or version is not theirs or does
  * not exist. Logs carry ids, model ids and reasons, never the user's text.
- * A duel runs two models in parallel and costs one attempt: it counts as done when either version
- * is valid, and shows both only when both are.
+ * The first of ROAST_MODELS writes it; the others are its fallbacks, in order, in the same attempt.
  */
 export async function runRoast(
   d1: D1Database,
@@ -238,13 +214,11 @@ export async function runRoast(
   if (!text || !version) return undefined;
   const tier = TIERS[tierName];
   if (countCodePoints(version.body) > tier.maxBody) return { error: "too_long_to_pay" };
-  const modelIds = drawModels();
-  const id = await tier.reserve(d1, userId, text.id, version.number, now, modelIds[0]);
+  const id = await tier.reserve(d1, userId, text.id, version.number, now, ROAST_MODELS[0]);
   // The insert is the guard; the state, read with the same `now`, only picks the message.
   if (id === undefined) {
     return { error: text.state.status === "open" ? await tier.refusal(d1, userId, now) : "text_locked" };
   }
-  const ids = modelIds.length === 1 ? [id] : [id, await addDuel(d1, id, modelIds[1])];
 
   // The reservation used `now`; the finish adds the real time the call took.
   const started = Date.now();
@@ -254,28 +228,29 @@ export async function runRoast(
     if (status === "failed") await tier.afterFailure(d1, userId, new Date(finishedAt()));
     return { error: status === "refused" ? tier.textFault : "try_again" };
   };
-  const request = roastRequest(text.prompt, version, modelIds[0]);
   const left = () => ROAST_TIMEOUT_MS - (Date.now() - started);
-  const roastWith = async (modelId: ModelId, timeoutMs = ROAST_TIMEOUT_MS): Promise<Version> => {
+  const roastWith = async (
+    modelId: ModelId,
+    fallbacks: readonly ModelId[],
+    timeoutMs = ROAST_TIMEOUT_MS,
+  ): Promise<Version> => {
     // Sonnet's schema carries no limits, so an answer slightly over one is cut, not lost.
     const clamp = tier.clamp || modelId === SONNET;
-    const parse = (answer: string) => parseRoast(answer, version, text.prompt.freeConstraints.length, {
-        language: text.prompt.language,
-        clamp,
-      });
-    const own = { ...request, model: modelId };
+    const request = roastRequest(text.prompt, version, modelId);
+    const parse = (answer: string) =>
+      parseRoast(answer, version, text.prompt.freeConstraints.length, { ...request, clamp });
     const ref = { roastId: id, model: modelId };
     let raw: string;
     try {
-      raw = await model(own, timeoutMs);
+      raw = await model(request, timeoutMs);
     } catch (error) {
       log("roast_failed", { ...ref, error: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
-      if (modelId === SONNET && error instanceof ModelUnavailable && left() >= SECOND_CALL_MIN_MS) {
-        // One this attempt did not draw, so a duel still compares two different models.
-        const fallback = FALLBACK_MODELS.find((candidate) => !modelIds.includes(candidate));
-        if (fallback) return roastWith(fallback, left());
-      }
-      return { modelId, outcome: error instanceof ModelRefusal ? "refused" : "failed" };
+      if (error instanceof ModelRefusal) return { modelId, outcome: "refused" };
+      // Sonnet hands over only a call its API turned down; an open model, any call that failed.
+      const handsOver = modelId !== SONNET || error instanceof ModelUnavailable;
+      const [next, ...rest] = fallbacks;
+      if (next && handsOver && left() >= SECOND_CALL_MIN_MS) return roastWith(next, rest, left());
+      return { modelId, outcome: "failed" };
     }
     let parsed = parse(raw);
     // One repair turn, in the same attempt, within what is left of the roast's 60 s.
@@ -283,7 +258,7 @@ export async function runRoast(
     if (defects.length > 0 && left() >= SECOND_CALL_MIN_MS) {
       let repaired: ParsedRoast | undefined;
       try {
-        repaired = parse(await model(repairRequest(own, raw, defects), left()));
+        repaired = parse(await model(repairRequest(request, raw, defects), left()));
       } catch {}
       // A failed or refused repair keeps the first outcome: the answer settled, or its refusal.
       if (repaired?.ok) parsed = repaired;
@@ -298,33 +273,26 @@ export async function runRoast(
     log("roast_rejected", { ...ref, reason: parsed.reason });
     return { modelId, outcome: TEXT_FAULTS.has(parsed.reason) ? "refused" : "failed" };
   };
-  // Valid versions first: the attempt's row takes the best one, so the attempt is done when any
-  // version is, and is the text's fault only when every model refused it.
-  const rank = ({ outcome }: Version) => (typeof outcome !== "string" ? 0 : outcome === "failed" ? 1 : 2);
-  const versions = (await Promise.all(modelIds.map((modelId) => roastWith(modelId)))).sort((a, b) => rank(a) - rank(b));
-  const settled = await Promise.all(ids.map((rowId, i) => finish(d1, rowId, versions[i], finishedAt())));
-  const [best, second] = versions;
-  if (typeof best.outcome === "string") return fail(best.outcome);
-  if (!settled[0]) {
+  const [first, ...fallbacks] = ROAST_MODELS;
+  const answered = await roastWith(first, fallbacks);
+  const settled = await finish(d1, id, answered, finishedAt());
+  if (typeof answered.outcome === "string") return fail(answered.outcome);
+  if (!settled) {
     log("roast_stale", { roastId: id });
     return fail("failed");
   }
-  const done = (modelId: ModelId, { droppedQuotes, droppedSuggestions, strippedLinks, clamped }: Valid) =>
-    log("roast_done", { roastId: id, model: modelId, droppedQuotes, droppedSuggestions, strippedLinks, clamped });
-  done(best.modelId, best.outcome);
-  const roasted: Roasted = { id, roast: best.outcome.roast };
-  if (second && typeof second.outcome !== "string" && settled[1]) {
-    done(second.modelId, second.outcome);
-    roasted.duel = { id: ids[1], roast: second.outcome.roast };
-  }
-  return { roasted };
+  const { roast, droppedQuotes, droppedSuggestions, strippedLinks, clamped } = answered.outcome;
+  log("roast_done", { roastId: id, model: answered.modelId, droppedQuotes, droppedSuggestions, strippedLinks, clamped });
+  return { roasted: { id, roast } };
 }
 
 /**
- * chosen: in a duel the writer voted on, the id of the version they preferred. disliked: the ids
- * of its versions the writer gave a thumbs-down.
+ * duel: the second version of a duel, two models' blind roasts of one version. No new ones since
+ * 2026-12-22; the old ones stay on their texts and can be voted on. chosen: the id of the version
+ * the writer preferred. disliked: the ids of the roast's versions the writer gave a thumbs-down.
  */
 export type ShownRoast = Roasted & {
+  duel?: Roasted;
   versionNumber: number;
   tier: Tier;
   createdAt: Date;
