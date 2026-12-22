@@ -165,13 +165,13 @@ test("an open text offers today's free roast, then the paid one per version, dis
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
   };
 
-  expect(page(2)).toContain('<button type="submit" value="roast-pago" class="btn" name="intent">Roast extra · 1 crédito</button>');
+  expect(page(2)).toContain('<button type="submit" value="roast-pago" class="btn" name="intent">Crítica extra · 1 crédito</button>');
   expect(page(0)).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Sem créditos</button>');
-  expect(page(2, 1)).toContain('<button type="submit" value="roast" class="btn vazado" name="intent">Pedir o roast grátis de hoje</button>');
+  expect(page(2, 1)).toContain('<button type="submit" value="roast" class="btn vazado" name="intent">Pedir a crítica grátis de hoje</button>');
   expect(page(2, 1)).not.toContain('value="roast-pago"');
   // Beside the send button too, for the version just sent.
   expect(page(2, 1)).toContain(
-    '<p>Versão 1 enviada.</p><button type="submit" form="roast-gratis-1" value="roast" class="btn destaque" name="intent">Pedir o roast grátis de hoje</button>',
+    '<p>Versão 1 enviada.</p><button type="submit" form="roast-gratis-1" value="roast" class="btn destaque" name="intent">Pedir a crítica grátis de hoje</button>',
   );
 
   // While a roast runs, the free one counts as used: neither tier can be asked for.
@@ -184,7 +184,7 @@ test("an open text offers today's free roast, then the paid one per version, dis
   expect(page(2, 1)).not.toContain('class="espera');
 });
 
-test("a duel shows roasts A and B, each with a vote form, then marks the writer's pick", () => {
+test("a duel shows versions A and B, each with a vote form, then marks the writer's pick", () => {
   const locksAt = new Date("2026-12-22T15:00:00Z");
   const roast = (comentario: string) => ({
     nivel: "infantil" as const,
@@ -224,17 +224,17 @@ test("a duel shows roasts A and B, each with a vote form, then marks the writer'
   };
 
   const open = page();
-  expect(open).toMatch(/Primeiro\..*<h4>Roast A<\/h4>.*Segundo\..*<h4>Roast B<\/h4>/s);
+  expect(open).toMatch(/Primeiro\..*<h4>Crítica A<\/h4>.*Segundo\..*<h4>Crítica B<\/h4>/s);
   for (const [side, id] of [["A", 7], ["B", 8]]) {
     expect(open).toContain(
       `<input type="hidden" name="duel" value="7"/><input type="hidden" name="escolha" value="${id}"/>` +
-        `<button type="submit" value="votar" class="btn" name="intent">Prefiro o roast ${side}</button>`,
+        `<button type="submit" value="votar" class="btn" name="intent">Prefiro a crítica ${side}</button>`,
     );
   }
   const voted = page(8);
   expect(voted).not.toContain('value="votar"');
-  expect(voted).toContain("Você preferiu o roast B.");
-  expect(voted).toMatch(/<h4>Roast B<\/h4>.*<p class="escolha">Sua escolha<\/p>/s);
+  expect(voted).toContain("Você preferiu a crítica B.");
+  expect(voted).toMatch(/<h4>Crítica B<\/h4>.*<p class="escolha">Sua escolha<\/p>/s);
   expect(voted.match(/Sua escolha/g)).toHaveLength(1);
 
   // Each version offers its own thumbs-down until the writer gives it one.
@@ -246,7 +246,7 @@ test("a duel shows roasts A and B, each with a vote form, then marks the writer'
     );
   }
   const disliked = page(undefined, [8]);
-  expect(disliked).toMatch(/Primeiro\..*Este roast não ajudou.*Segundo\..*<p class="nao-ajudou">Obrigado, anotado\.<\/p>/s);
+  expect(disliked).toMatch(/Primeiro\..*Esta crítica não ajudou.*Segundo\..*<p class="nao-ajudou">Obrigado, anotado\.<\/p>/s);
   expect(disliked).not.toContain('name="roast" value="8"');
   expect(disliked.match(/Obrigado, anotado/g)).toHaveLength(1);
 });
