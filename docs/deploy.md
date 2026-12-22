@@ -22,11 +22,11 @@ npx wrangler whoami
 npx wrangler d1 create justwrite
 ```
 
-Copie o `database_id` que o comando imprime e cole no lugar de `00000000-0000-0000-0000-000000000000` em `wrangler.jsonc`. Faça commit dessa troca: o id não é segredo, e o deploy lê o arquivo.
+O banco de produção foi criado em 2026-12-21, e o id dele já está em `wrangler.jsonc`: pule este passo. Se um dia recriar o banco, copie o `database_id` que o comando imprime para lá e faça commit. O id não é segredo, e o deploy lê o arquivo.
 
 **Confira:** `npx wrangler d1 list` mostra `justwrite` com o mesmo id.
 
-**Desfazer:** enquanto o banco estiver vazio, `npx wrangler d1 delete justwrite` e volte o placeholder.
+**Desfazer:** enquanto o banco estiver vazio, `npx wrangler d1 delete justwrite` e tire o id do `wrangler.jsonc`.
 
 ## 3. Aplique as migrações no banco remoto
 
