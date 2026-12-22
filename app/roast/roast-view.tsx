@@ -151,7 +151,7 @@ export function DuelView(props: {
         <RoastView
           key={side.id}
           id={side.id}
-          heading={`Roast ${SIDES[i]}`}
+          heading={t.heading(SIDES[i])}
           roast={side.roast}
           disliked={!!duel.disliked?.includes(side.id)}
           lang={lang}
