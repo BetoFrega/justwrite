@@ -100,6 +100,8 @@ export function waitingScenes(language: Language, seed: number): Scene[] {
   const opening = shuffled
     .filter(([, pose], i) => pose !== "reading" && shuffled.findIndex((scene) => scene[1] === pose) === i)
     .slice(0, OPENING_SCENES);
+  // An empty desk is funny only once the teacher has been seen there.
+  if (opening[0][1] === "away") opening.push(opening.shift()!);
   const scenes = [...opening, ...shuffled.filter((scene) => !opening.includes(scene))];
   late.forEach((scene, i) => scenes.splice(FIRST_LATE_SCENE + 2 * i, 0, scene));
   return scenes;

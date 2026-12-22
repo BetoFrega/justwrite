@@ -5,7 +5,7 @@ import { FIRST_LATE_SCENE, OPENING_SCENES, WAITING_SCENES, waitingScenes } from 
 
 test.each(LANGUAGES)("a wait in %s shows every scene once, the late ones in order and only after a usual roast", (language) => {
   const { any, late } = WAITING_SCENES[language];
-  for (const seed of [0, 1, 2, 12345]) {
+  for (const seed of Array.from({ length: 50 }, (_, i) => i)) {
     const scenes = waitingScenes(language, seed);
     expect(new Set(scenes.map(([phrase]) => phrase)).size).toBe(any.length + late.length);
     expect(scenes.filter((scene) => late.includes(scene))).toEqual(late);
@@ -13,6 +13,7 @@ test.each(LANGUAGES)("a wait in %s shows every scene once, the late ones in orde
     const opening = scenes.slice(0, OPENING_SCENES).map(([, pose]) => pose);
     expect(new Set(opening).size).toBe(OPENING_SCENES);
     expect(opening).not.toContain("reading");
+    expect(opening[0]).not.toBe("away");
   }
 });
 
