@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
+import type { ModelId } from "~/ai/model";
 import { runChecks } from "~/domain/checks";
-import { type LocalizedPrompt, newDelimiterId, parseRoast, repairRequest, roastRequest, roastUserMessage } from "./roast";
+import { type LocalizedPrompt, newDelimiterId, parseRoast, repairRequest, roastRequest, roastUserMessage, type Schema } from "./roast";
 import { CANARY } from "./voices";
 
 const PROMPT: LocalizedPrompt = {
@@ -32,11 +33,11 @@ const ROAST = {
 };
 type Answer = Record<string, unknown>;
 const answer = (change: (roast: Answer) => void = () => {}) => {
-  const roast = structuredClone(ROAST) as Answer;
+  const roast = { leitura: "Alguém acha uma chave no casaco.", ...structuredClone(ROAST) } as Answer;
   change(roast);
   return JSON.stringify(roast);
 };
-const parse = (raw: string) => parseRoast(raw, VERSION, 2, { language: "pt-BR" });
+const parse = (raw: string) => parseRoast(raw, VERSION, 2, { language: "pt-BR", readsFirst: true });
 const reason = (raw: string) => {
   const parsed = parse(raw);
   return parsed.ok ? "accepted" : parsed.reason;
@@ -52,6 +53,31 @@ test("a well-formed answer is accepted as is", () => {
     strippedLinks: 0,
     clamped: false,
   });
+});
+
+test("the model's reading of the piece is dropped whatever its length, but still checked for a leak", () => {
+  expect(parse(answer((r) => (r.leitura = "a".repeat(5_000))))).toMatchObject({ ok: true, roast: ROAST, clamped: false });
+  expect(reason(answer((r) => (r.leitura = `Código ${CANARY}`)))).toBe("canary");
+});
+
+test("only Sonnet in Portuguese reads first and quotes before each verdict", () => {
+  const english: LocalizedPrompt = { ...PROMPT, language: "en" };
+  const order = (prompt: LocalizedPrompt, model: ModelId) => {
+    const { schema, system, readsFirst } = roastRequest(prompt, VERSION, model);
+    const { properties } = schema as Schema;
+    expect(system.includes("leitura")).toBe(readsFirst);
+    return [Object.keys(properties!), Object.keys(properties!.restricoes.items!.properties!)];
+  };
+  expect(order(PROMPT, "claude-sonnet-5-6")).toEqual([
+    ["leitura", "restricoes", "sugestoes", "nivel", "comentario", "fecho"],
+    ["trecho", "motivo", "cumprida"],
+  ]);
+  const verdictFirst = [
+    ["nivel", "comentario", "restricoes", "sugestoes", "fecho"],
+    ["cumprida", "motivo", "trecho"],
+  ];
+  expect(order(english, "claude-sonnet-5-6")).toEqual(verdictFirst);
+  expect(order(PROMPT, "@cf/deepseek-ai/deepseek-v4.1-flash-1214")).toEqual(verdictFirst);
 });
 
 test("quotes the writer did not write are dropped, literal ones are kept", () => {
@@ -71,6 +97,8 @@ test("the schema is exact: extra, missing or mistyped keys refuse the whole roas
   const cases: Array<[string, (r: Answer) => void]> = [
     ["keys", (r) => (r.url = "https://x.example")],
     ["keys", (r) => delete r.fecho],
+    ["keys", (r) => delete r.leitura],
+    ["keys", (r) => (r.leitura = null)],
     ["item", (r) => ((r.restricoes as Answer[])[0].admin = true)],
     ["item", (r) => ((r.restricoes as Answer[])[0].cumprida = "true")],
     ["item", (r) => delete (r.sugestoes as Answer[])[1].trecho],
@@ -115,7 +143,7 @@ test("a leaked canary, hidden characters or non-JSON refuse the roast, even behi
 });
 
 test("with clamp, counts and lengths over the cap are cut to it; the safety checks still refuse", () => {
-  const clamped = (change: (roast: Answer) => void) => parseRoast(answer(change), VERSION, 2, { language: "pt-BR", clamp: true });
+  const clamped = (change: (roast: Answer) => void) => parseRoast(answer(change), VERSION, 2, { language: "pt-BR", readsFirst: true, clamp: true });
   const over = clamped((r) => {
     r.comentario = "Muito bom texto. ".repeat(40);
     r.restricoes = [...ROAST.restricoes, { cumprida: true, motivo: "Extra.", trecho: "" }];
@@ -258,7 +286,7 @@ test("every free constraint met is refused when the text fails a code check and 
   const allMet = answer((r) => (r.restricoes = Array(2).fill({ cumprida: true, motivo: "Cumprida.", trecho: "" })));
   const base = "Eu achei uma chave no casaco.";
   const verdict = (body: string, raw = allMet, title = "Bolso") => {
-    const parsed = parseRoast(raw, versionOf(title, body), 2, { language: "pt-BR" });
+    const parsed = parseRoast(raw, versionOf(title, body), 2, { language: "pt-BR", readsFirst: true });
     return parsed.ok ? "accepted" : parsed.reason;
   };
   const longEnough = `${"Você caminha devagar pela rua. ".repeat(30)}Fim.`;

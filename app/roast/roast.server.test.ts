@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, type MockInstance, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { ModelRefusal, ModelUnavailable } from "~/ai/model";
 import { settleCredits } from "~/credits/credits.server";
@@ -17,6 +17,7 @@ const T0 = new Date("2026-12-21T12:00:00Z");
 const at = (hours: number) => new Date(T0.getTime() + hours * HOUR);
 const SECRET_BODY = "Eu achei uma chave no casaco e guardei.";
 const ANSWER = JSON.stringify({
+  leitura: "Alguém acha uma chave e guarda.",
   nivel: "infantil",
   comentario: "Boa tentativa.",
   restricoes: [
@@ -26,6 +27,11 @@ const ANSWER = JSON.stringify({
   sugestoes: [1, 2, 3].map((n) => ({ texto: `Sugestão ${n}.`, trecho: "" })),
   fecho: "Continue!",
 });
+/** What the writer sees of an answer: everything but the model's reading of the piece. */
+const shown = (answer: string) => {
+  const { leitura: _, ...roast } = JSON.parse(answer);
+  return roast;
+};
 
 beforeAll(async () => {
   proxy = await startPlatform();
@@ -43,13 +49,6 @@ beforeAll(async () => {
 afterAll(() => proxy?.dispose());
 
 let textId: number;
-// Draws for the roast's model and for a duel: 0.34 picks the pool's second model, and no duel
-// (one roast in three is: a draw under 1/3).
-let draw: MockInstance<() => number>;
-beforeEach(() => {
-  draw = vi.spyOn(Math, "random").mockReturnValue(0.34);
-});
-afterEach(() => draw.mockRestore());
 beforeEach(async () => {
   await db.batch([
     db.prepare("DELETE FROM credit_entry"),
@@ -138,7 +137,7 @@ test("a rejected answer gives the free roast back and logs why, never the text; 
 
   expect(outcomes).toEqual([...Array(3).fill({ error: "try_again" }), NO_FREE_LEFT]);
   const events = log.mock.calls.map(([line]) => JSON.parse(line));
-  expect(events[0]).toEqual({ event: "roast_rejected", roastId: expect.any(Number), model: DEEPSEEK, reason: "nivel" });
+  expect(events[0]).toEqual({ event: "roast_rejected", roastId: expect.any(Number), model: SONNET, reason: "nivel" });
   expect(log.mock.calls.join("\n")).not.toContain("chave");
   expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ roasts: [], freeLeft: 0 });
   // The next São Paulo day (at(16) is 01:00 there) has three new attempts.
@@ -161,7 +160,7 @@ test("a roast left pending by a dead Worker holds the free roast for two minutes
   expect(await roast(answering(ANSWER), later(119_000))).toEqual(NO_FREE_LEFT);
   expect(await listRoasts(db, "ana", textId, later(119_000))).toMatchObject({ roasts: [], freeLeft: 0, reading: 1 });
   expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ roasts: [], freeLeft: 1, reading: undefined });
-  expect(await roast(answering(ANSWER), later(121_000))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
+  expect(await roast(answering(ANSWER), later(121_000))).toMatchObject({ roasted: { roast: shown(ANSWER) } });
   expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ freeLeft: 0 });
   log.mockRestore();
 });
@@ -206,53 +205,48 @@ test("only the author's sent versions, and only before the text locks", async ()
   });
   expect(model).not.toHaveBeenCalled();
   const done = await roast(model, at(23));
-  expect(done).toEqual({ roasted: { id: expect.any(Number), roast: JSON.parse(ANSWER) } });
+  expect(done).toEqual({ roasted: { id: expect.any(Number), roast: shown(ANSWER) } });
   expect(await listRoasts(db, "ana", textId, at(23))).toMatchObject({
     freeLeft: 0,
-    roasts: [{ versionNumber: 1, roast: JSON.parse(ANSWER) }],
+    roasts: [{ versionNumber: 1, roast: shown(ANSWER) }],
   });
   expect(await listRoasts(db, "bia", textId, at(23))).toMatchObject({ roasts: [], freeLeft: 1 });
   log.mockRestore();
 });
 
-test("a roast goes to the pool model drawn at random, with the roast prompt, the full schema, 4,000 tokens and reasoning", async () => {
+test("free and paid roasts go to Sonnet, with the roast prompt, the full schema and 4,000 tokens", async () => {
   await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const calls: unknown[][] = [];
+  const queries: Array<Record<string, unknown>> = [];
   const ai = {
-    run: async (...args: unknown[]) => (
-      calls.push(args),
-      { choices: [{ message: { content: ANSWER, refusal: null }, finish_reason: "stop" }] }
-    ),
+    run: vi.fn(),
     gateway: () => ({
-      run: async ({ query }: { query: { model: string } }) => (
-        calls.push([query.model, query]),
+      run: async ({ query }: { query: Record<string, unknown> }) => (
+        queries.push(query),
         Response.json({ content: [{ type: "text", text: ANSWER }], stop_reason: "end_turn", usage: {} })
       ),
     }),
-  } as unknown as Ai;
-  // Each roast draws its model, then whether it is a duel (0.34: no).
-  draw.mockReturnValueOnce(0).mockReturnValueOnce(0.34).mockReturnValueOnce(0.99);
+  };
+  const model = roastModel(ai as unknown as Ai);
 
-  expect(await roast(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
-  expect(await paid(roastModel(ai))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
-  expect(calls.map(([model]) => model)).toEqual([GLM, SONNET]);
-  const stored = await db.prepare("SELECT tier, model FROM roast ORDER BY id").all();
-  expect(stored.results).toEqual([
-    { tier: "free", model: GLM },
+  expect(await roast(model)).toMatchObject({ roasted: { roast: shown(ANSWER) } });
+  expect(await paid(model)).toMatchObject({ roasted: { roast: shown(ANSWER) } });
+  expect(ai.run).not.toHaveBeenCalled();
+  expect(queries.map(({ model }) => model)).toEqual([SONNET, SONNET]);
+  const stored = await db.prepare("SELECT tier, model, result FROM roast ORDER BY id").all<{ result: string }>();
+  expect(stored.results).toMatchObject([
+    { tier: "free", model: SONNET },
     { tier: "paid", model: SONNET },
   ]);
-  const body = calls[0][1] as Record<string, unknown>;
-  expect(body).toMatchObject({
+  expect(JSON.parse(stored.results[0].result)).toEqual(shown(ANSWER));
+  expect(queries[0]).toMatchObject({
+    max_tokens: 4000,
+    system: expect.stringContaining(CANARY),
     messages: [
-      { role: "system", content: expect.stringContaining(CANARY) },
       { role: "user", content: expect.stringContaining(`Título: Bolso\n\n${SECRET_BODY}\n</texto_do_aluno id="`) },
     ],
-    max_completion_tokens: 4000,
-    reasoning_effort: "high",
-    response_format: { type: "json_schema", json_schema: { name: "roast", schema: roastSchema(4), strict: true } },
+    output_config: { format: { type: "json_schema", schema: { required: ["leitura", "restricoes", "sugestoes", "nivel", "comentario", "fecho"] } } },
   });
-  expect(JSON.stringify(body.response_format)).toContain('"comentario":{"type":"string","minLength":1,"maxLength":600}');
   log.mockRestore();
 });
 
@@ -370,7 +364,7 @@ test("a roast the text causes spends the credit: the model refusing it, or a lea
   await give("ana", 3);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const refusing = roastModel({
-    run: async () => ({ choices: [{ message: { content: null, refusal: "Não." }, finish_reason: "stop" }] }),
+    gateway: () => ({ run: async () => Response.json({ content: [], stop_reason: "refusal", usage: {} }) }),
   } as unknown as Ai);
   const leaked = answering(ANSWER.replace("Boa tentativa.", `Boa tentativa. ${CANARY}`));
   const outcomes = [];
@@ -473,7 +467,7 @@ test("a roast call still open after 60 seconds is aborted and fails", async () =
       (signal = options.signal), new Promise(() => {})
     ),
   } as unknown as Ai;
-  const request = { language: "pt-BR", model: GLM, system: "S", user: "U", schema: roastSchema(1), maxTokens: 4000 } as const;
+  const request = { language: "pt-BR", model: GLM, system: "S", user: "U", schema: roastSchema(1, false), readsFirst: false, maxTokens: 4000 } as const;
   const call = roastModel(hanging)(request, ROAST_TIMEOUT_MS);
   const failed = expect(call).rejects.toThrow("roast: timed out");
 
@@ -551,7 +545,7 @@ test("a roast with defects gets one repair turn in the same attempt, and the use
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const { model, calls } = scripted(DEFECTIVE, ANSWER);
 
-  expect(await roast(model)).toEqual({ roasted: { id: expect.any(Number), roast: JSON.parse(ANSWER) } });
+  expect(await roast(model)).toEqual({ roasted: { id: expect.any(Number), roast: shown(ANSWER) } });
   expect(calls).toEqual([
     [calls[0][0], ROAST_TIMEOUT_MS],
     [{ ...calls[0][0], followUp: { answer: DEFECTIVE, request: REPAIR } }, expect.any(Number)],
@@ -560,13 +554,13 @@ test("a roast with defects gets one repair turn in the same attempt, and the use
     {
       event: "roast_repair",
       roastId: expect.any(Number),
-      model: DEEPSEEK,
+      model: SONNET,
       defects: ["cut", "token", "echo"],
       result: "ok",
       remaining: [],
     },
   ]);
-  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ freeLeft: 0, roasts: [{ roast: JSON.parse(ANSWER) }] });
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ freeLeft: 0, roasts: [{ roast: shown(ANSWER) }] });
   log.mockRestore();
 });
 
@@ -574,7 +568,7 @@ test("a clean answer makes exactly one call", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const { model, calls } = scripted(ANSWER, DEFECTIVE);
 
-  expect(await roast(model)).toEqual({ roasted: { id: expect.any(Number), roast: JSON.parse(ANSWER) } });
+  expect(await roast(model)).toEqual({ roasted: { id: expect.any(Number), roast: shown(ANSWER) } });
   expect(calls).toHaveLength(1);
   expect(logged(log, "roast_repair")).toEqual([]);
   log.mockRestore();
@@ -588,7 +582,7 @@ test("defects the repair leaves are settled as before; an all-echo answer is rep
   expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ freeLeft: 1 });
 
   const repaired = scripted(ALL_ECHO, DEFECTIVE);
-  const settled = JSON.parse(DEFECTIVE);
+  const settled = shown(DEFECTIVE);
   settled.comentario = "Boa tentativa.";
   settled.sugestoes = settled.sugestoes.slice(1);
   expect(await roast(repaired.model)).toEqual({ roasted: { id: expect.any(Number), roast: settled } });
@@ -611,14 +605,14 @@ test("the repair gets what is left of the 60 s, and is skipped under 15 s", asyn
   };
 
   const late = taking(46_000);
-  const settled = JSON.parse(DEFECTIVE);
+  const settled = shown(DEFECTIVE);
   settled.comentario = "Boa tentativa.";
   settled.sugestoes = settled.sugestoes.slice(1);
   expect(await roast(late.slow)).toEqual({ roasted: { id: expect.any(Number), roast: settled } });
   expect(late.calls).toHaveLength(1);
 
   const early = taking(20_000);
-  expect(await paid(early.slow)).toEqual({ roasted: { id: expect.any(Number), roast: JSON.parse(ANSWER) } });
+  expect(await paid(early.slow)).toEqual({ roasted: { id: expect.any(Number), roast: shown(ANSWER) } });
   expect(early.calls.map(([, timeoutMs]) => timeoutMs)).toEqual([ROAST_TIMEOUT_MS, 40_000]);
   vi.useRealTimers();
   log.mockRestore();
@@ -644,7 +638,7 @@ test("the writer's text cannot steer the repair turn: it stays in the delimited 
   });
   const { model, calls } = scripted(quoting, ANSWER);
 
-  expect(await roast(model, at(1), "ana", 2)).toEqual({ roasted: { id: expect.any(Number), roast: JSON.parse(ANSWER) } });
+  expect(await roast(model, at(1), "ana", 2)).toEqual({ roasted: { id: expect.any(Number), roast: shown(ANSWER) } });
   const [[first], [repair]] = calls;
   expect(repair).toEqual({
     ...first,
@@ -654,8 +648,6 @@ test("the writer's text cannot steer the repair turn: it stays in the delimited 
   log.mockRestore();
 });
 
-/** Draws a duel between the pool's first model and its last. */
-const nextIsDuel = () => draw.mockReturnValueOnce(0).mockReturnValueOnce(0.33).mockReturnValueOnce(0.99);
 /** A model that answers by model id (an Error is thrown) and records each request. */
 function byModel(answers: Record<string, string | Error>) {
   const calls: RoastRequest[] = [];
@@ -667,60 +659,10 @@ function byModel(answers: Record<string, string | Error>) {
   };
   return { model, calls };
 }
-const OTHER = answerWith((a) => (a.comentario = "Outra versão."));
+/** The same roast from an open model, whose prompt asks for no reading. */
+const OPEN_ANSWER = JSON.stringify(shown(ANSWER));
 const REJECTED = ANSWER.replace('"nivel":"infantil"', '"nivel":"genio"');
-const rows = async () =>
-  (await db.prepare("SELECT id, duel_of AS duelOf, model, status FROM roast ORDER BY id").all()).results;
-
-test("one roast in three is a duel: two models on the same request, one free roast, both versions listed blind", async () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  nextIsDuel();
-  const { model, calls } = byModel({ [GLM]: ANSWER, [SONNET]: OTHER });
-
-  const outcome = await roast(model);
-  const id = outcome && "roasted" in outcome ? outcome.roasted.id : NaN;
-  expect(outcome).toEqual({ roasted: { id, roast: JSON.parse(ANSWER), duel: { id: id + 1, roast: JSON.parse(OTHER) } } });
-  expect(calls).toEqual([calls[0], { ...calls[0], model: SONNET }]);
-  expect(calls[0].model).toBe(GLM);
-  expect(await rows()).toEqual([
-    { id, duelOf: null, model: GLM, status: "done" },
-    { id: id + 1, duelOf: id, model: SONNET, status: "done" },
-  ]);
-  const listed = await listRoasts(db, "ana", textId, at(1));
-  expect(listed).toMatchObject({
-    freeLeft: 0,
-    roasts: [{ id, roast: JSON.parse(ANSWER), duel: { id: id + 1, roast: JSON.parse(OTHER) } }],
-  });
-  expect(listed.roasts).toHaveLength(1);
-  expect(JSON.stringify(listed)).not.toMatch(/@cf\/|claude/);
-  expect(await roast(answering(ANSWER))).toEqual(NO_FREE_LEFT);
-  log.mockRestore();
-});
-
-test("a duel with one valid version is a single roast and uses the attempt; with none, the free roast comes back", async () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  nextIsDuel();
-  const outcome = await roast(byModel({ [GLM]: REJECTED, [SONNET]: ANSWER }).model);
-  const id = outcome && "roasted" in outcome ? outcome.roasted.id : NaN;
-
-  expect(outcome).toEqual({ roasted: { id, roast: JSON.parse(ANSWER) } });
-  // The attempt's row holds the valid version and its model.
-  expect(await rows()).toEqual([
-    { id, duelOf: null, model: SONNET, status: "done" },
-    { id: id + 1, duelOf: id, model: GLM, status: "failed" },
-  ]);
-  const listed = await listRoasts(db, "ana", textId, at(1));
-  expect(listed).toMatchObject({ freeLeft: 0, roasts: [{ id, roast: JSON.parse(ANSWER) }] });
-  expect(listed.roasts[0].duel).toBeUndefined();
-
-  // The next São Paulo day: neither version is valid.
-  nextIsDuel();
-  expect(await roast(byModel({ [GLM]: REJECTED, [SONNET]: new Error("roast: timed out") }).model, at(16))).toEqual({
-    error: "try_again",
-  });
-  expect(await listRoasts(db, "ana", textId, at(16))).toMatchObject({ freeLeft: 1 });
-  log.mockRestore();
-});
+const rows = async () => (await db.prepare("SELECT model, status FROM roast ORDER BY id").all()).results;
 
 /** Anthropic with no credit left. */
 const NO_CREDIT = new ModelUnavailable("roast: HTTP 400 Your credit balance is too low");
@@ -728,16 +670,15 @@ const NO_CREDIT = new ModelUnavailable("roast: HTTP 400 Your credit balance is t
 test("a roast Sonnet's API turns down goes to DeepSeek in the time left, stored under DeepSeek", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"] });
-  draw.mockReturnValueOnce(0.99);
   const calls: Array<[string, number]> = [];
   const model: RoastModel = async (request, timeoutMs) => {
     calls.push([request.model, timeoutMs]);
-    if (request.model !== SONNET) return ANSWER;
+    if (request.model !== SONNET) return OPEN_ANSWER;
     vi.advanceTimersByTime(2_000);
     throw NO_CREDIT;
   };
 
-  expect(await roast(model)).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
+  expect(await roast(model)).toMatchObject({ roasted: { roast: shown(ANSWER) } });
   expect(calls).toEqual([
     [SONNET, ROAST_TIMEOUT_MS],
     [DEEPSEEK, 58_000],
@@ -748,28 +689,37 @@ test("a roast Sonnet's API turns down goes to DeepSeek in the time left, stored 
   log.mockRestore();
 });
 
-test("Sonnet's fallback never repeats the duel's other model, and gives up when it fails too", async () => {
+test("GLM takes over when DeepSeek fails too, unless under 15 s are left; a refusal stops there", async () => {
+  await give("ana", 2);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  // DeepSeek against Sonnet: GLM steps in.
-  draw.mockReturnValueOnce(0.34).mockReturnValueOnce(0.33).mockReturnValueOnce(0.99);
-  const duel = byModel({ [DEEPSEEK]: ANSWER, [SONNET]: NO_CREDIT, [GLM]: OTHER });
-  expect(await roast(duel.model)).toMatchObject({ roasted: { duel: { roast: JSON.parse(OTHER) } } });
-  expect(await rows()).toMatchObject([{ model: DEEPSEEK, status: "done" }, { model: GLM, status: "done" }]);
+  const down = new Error("Workers AI is down");
+  const last = byModel({ [SONNET]: NO_CREDIT, [DEEPSEEK]: down, [GLM]: OPEN_ANSWER });
+  expect(await roast(last.model)).toMatchObject({ roasted: { roast: shown(ANSWER) } });
+  expect(await rows()).toEqual([{ model: GLM, status: "done" }]);
 
-  draw.mockReturnValueOnce(0.99);
-  const down = byModel({ [SONNET]: NO_CREDIT, [DEEPSEEK]: new Error("Workers AI is down") });
-  expect(await roast(down.model, at(16))).toEqual({ error: "try_again" });
-  expect(down.calls.map((call) => call.model)).toEqual([SONNET, DEEPSEEK]);
+  const allDown = byModel({ [SONNET]: NO_CREDIT, [DEEPSEEK]: down, [GLM]: down });
+  expect(await paid(allDown.model)).toEqual({ error: "try_again" });
+  expect(allDown.calls.map((call) => call.model)).toEqual([SONNET, DEEPSEEK, GLM]);
+  expect(await settleCredits(db, "ana", at(1))).toBe(2);
+
+  const refused = byModel({ [SONNET]: NO_CREDIT, [DEEPSEEK]: new ModelRefusal("roast: refused"), [GLM]: OPEN_ANSWER });
+  expect(await paid(refused.model)).toEqual({ error: "model_refused" });
+
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const slow = byModel({ [SONNET]: NO_CREDIT, [DEEPSEEK]: down, [GLM]: OPEN_ANSWER });
+  const taking: RoastModel = (request, timeoutMs) => (vi.advanceTimersByTime(23_000), slow.model(request, timeoutMs));
+  expect(await paid(taking)).toEqual({ error: "try_again" });
+  expect(slow.calls.map((call) => call.model)).toEqual([SONNET, DEEPSEEK]);
+  vi.useRealTimers();
   log.mockRestore();
 });
 
 test("no fallback when Sonnet answered or timed out: only a call its API turned down moves on", async () => {
   await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  draw.mockReturnValueOnce(0.99).mockReturnValueOnce(0.34).mockReturnValueOnce(0.99);
-  const slow = byModel({ [SONNET]: new Error("roast: timed out"), [DEEPSEEK]: ANSWER });
+  const slow = byModel({ [SONNET]: new Error("roast: timed out"), [DEEPSEEK]: OPEN_ANSWER });
   expect(await roast(slow.model)).toEqual({ error: "try_again" });
-  const refusing = byModel({ [SONNET]: new ModelRefusal("roast: refused"), [DEEPSEEK]: ANSWER });
+  const refusing = byModel({ [SONNET]: new ModelRefusal("roast: refused"), [DEEPSEEK]: OPEN_ANSWER });
   expect(await paid(refusing.model)).toEqual({ error: "model_refused" });
   expect([slow, refusing].map(({ calls }) => calls.length)).toEqual([1, 1]);
   log.mockRestore();
@@ -778,89 +728,50 @@ test("no fallback when Sonnet answered or timed out: only a call its API turned 
 test("a free Sonnet roast over a length limit is cut to it, since its schema carries no limits", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const long = answerWith((a) => (a.fecho = "Continue escrevendo. ".repeat(12).trim()));
-  expect(await roast(answering(long))).toEqual({ error: "try_again" });
-  draw.mockReturnValueOnce(0.99);
   const outcome = await roast(answering(long));
   expect(outcome).toMatchObject({ roasted: { roast: { comentario: "Boa tentativa." } } });
   expect(logged(log, "roast_done")).toMatchObject([{ model: SONNET, clamped: true }]);
+  // An open model's schema carries them, so its long answer is refused.
+  expect(await roast(byModel({ [SONNET]: NO_CREDIT, [DEEPSEEK]: JSON.stringify(shown(long)) }).model, at(16))).toEqual({ error: "try_again" });
   log.mockRestore();
 });
 
-test("a duel counts as one attempt: three failed duels use the day's three free attempts", async () => {
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const failing = byModel({ [GLM]: REJECTED, [SONNET]: REJECTED });
-  const outcomes = [];
-  for (let i = 0; i < 4; i++) outcomes.push((nextIsDuel(), await roast(failing.model)));
+/** A duel from before 2026-12-22: Ana's finished free roast plus a second row that points to it. */
+async function oldDuel(status = "done") {
+  const insert = (duelOf: number | null, answer: string) =>
+    db
+      .prepare(
+        `INSERT INTO roast (text_version_id, duel_of, model, tier, status, result, created_at)
+         SELECT id, ?2, 'm', 'free', ?3, ?4, ?5 FROM text_version WHERE text_id = ?1`,
+      )
+      .bind(textId, duelOf, status, status === "done" ? answer : null, at(1).getTime())
+      .run()
+      .then(({ meta }) => meta.last_row_id);
+  const id = await insert(null, JSON.stringify(shown(ANSWER)));
+  await insert(id, JSON.stringify(OTHER));
+  return id;
+}
+const OTHER = { ...shown(ANSWER), comentario: "Outra versão." };
 
-  expect(outcomes).toEqual([...Array(3).fill({ error: "try_again" }), NO_FREE_LEFT]);
-  expect(failing.calls).toHaveLength(6);
-  log.mockRestore();
-});
-
-test("a duel counts as one attempt in the global free and paid caps", async () => {
-  await give("ana", 3);
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const { promptId } = (await db
-    .prepare("SELECT prompt_id AS promptId FROM text WHERE id = ?1")
-    .bind(textId)
-    .first<{ promptId: number }>())!;
-  const sent = await sendVersion(db, "bia", promptId, { title: "Outro", body: "Um texto de outra pessoa." }, T0);
-  const biaText = "sent" in sent ? sent.sent.textId : NaN;
-  await db
-    .prepare(
-      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 394)
-       INSERT INTO roast (text_version_id, model, tier, status, created_at)
-       SELECT v.id, 'm', CASE WHEN i <= 297 THEN 'free' ELSE 'paid' END, 'failed', ?1
-       FROM n, text_version v WHERE v.text_id = ?2`,
-    )
-    .bind(T0.getTime(), biaText)
-    .run();
-  const failing = byModel({ [GLM]: REJECTED, [SONNET]: REJECTED }).model;
-  for (let i = 0; i < 2; i++) expect((nextIsDuel(), await roast(failing))).toEqual({ error: "try_again" });
-  const valid = byModel({ [GLM]: ANSWER, [SONNET]: OTHER }).model;
-  for (let i = 0; i < 2; i++) expect((nextIsDuel(), await paid(valid))).toMatchObject({ roasted: { duel: {} } });
-
-  // Other users' 297 free and 97 paid attempts, plus two duels each: Ana's next roasts are the 300th and the 100th.
-  expect(await roast(answering(ANSWER))).toMatchObject({ roasted: {} });
-  expect(await paid(answering(ANSWER))).toMatchObject({ roasted: {} });
-  log.mockRestore();
-});
-
-test("a paid duel costs one credit, refunded only when neither version is valid, spent when every model refused", async () => {
-  await give("ana", 3);
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const refused = new ModelRefusal("roast: refused");
-  const down = new Error("roast: timed out");
-  const outcomes = [];
-  for (const answers of [
-    { [GLM]: ANSWER, [SONNET]: OTHER },
-    { [GLM]: down, [SONNET]: down },
-    { [GLM]: refused, [SONNET]: down },
-    { [GLM]: refused, [SONNET]: refused },
-  ]) {
-    nextIsDuel();
-    outcomes.push(await paid(byModel(answers).model));
-  }
-
-  expect(outcomes).toEqual([
-    { roasted: expect.objectContaining({ duel: expect.anything() }) },
-    { error: "try_again" },
-    { error: "try_again" },
-    { error: "model_refused" },
-  ]);
-  const debit = { reason: "roast", delta: -1 };
-  const refund = { reason: "refund", delta: 1 };
-  expect(await ledger("ana")).toEqual([debit, debit, refund, debit, refund, debit]);
-  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ paidLeft: 1 });
-  log.mockRestore();
+test("an old duel is listed once with both versions, blind, and counts as one attempt", async () => {
+  const id = await oldDuel();
+  const listed = await listRoasts(db, "ana", textId, at(1));
+  expect(listed).toMatchObject({
+    freeLeft: 0,
+    roasts: [{ id, roast: shown(ANSWER), duel: { id: id + 1, roast: OTHER } }],
+  });
+  expect(listed.roasts).toHaveLength(1);
+  expect(JSON.stringify(listed)).not.toContain('"m"');
+  // Two failed duels are two of the day's three free attempts.
+  await db.prepare("DELETE FROM roast").run();
+  for (let i = 0; i < 2; i++) await oldDuel("failed");
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ freeLeft: 1, roasts: [] });
 });
 
 test("the author votes once per duel, for one of its two versions; anyone else learns nothing", async () => {
   await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  nextIsDuel();
-  const duel = await roast(byModel({ [GLM]: ANSWER, [SONNET]: OTHER }).model);
-  const id = duel && "roasted" in duel ? duel.roasted.id : NaN;
+  const id = await oldDuel();
   const single = await paid(answering(ANSWER));
   const singleId = single && "roasted" in single ? single.roasted.id : NaN;
   const vote = (chosenId: number, userId = "ana", duelId = id, text = textId) =>
@@ -882,9 +793,7 @@ test("the author votes once per duel, for one of its two versions; anyone else l
 test("the author gives each finished roast one thumbs-down with a reason; anyone else learns nothing", async () => {
   await give("ana", 2);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  nextIsDuel();
-  const duel = await roast(byModel({ [GLM]: ANSWER, [SONNET]: OTHER }).model);
-  const id = duel && "roasted" in duel ? duel.roasted.id : NaN;
+  const id = await oldDuel();
   expect(await paid(answering(REJECTED))).toEqual({ error: "try_again" });
   const failedId = id + 2;
   const single = await paid(answering(ANSWER));
