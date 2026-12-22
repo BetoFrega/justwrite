@@ -31,7 +31,8 @@ Em 2026-12-21 o dono trocou os modelos por modelos abertos, com raciocínio liga
 ## Escrita
 
 - **Um texto por pessoa por prompt.** O título é obrigatório, numa linha só, com até 100 caracteres.
-- **Versões:** cada clique em "Enviar" congela uma versão. A primeira versão é a submissão. Entre um envio e outro, o rascunho é salvo sozinho.
+- **Versões:** cada clique em "Enviar" congela uma versão. A primeira versão é a submissão. Entre um envio e outro, o rascunho é salvo sozinho, como foi digitado: as regras de título e de caracteres só valem no envio. Se o salvamento falha, o editor continua aberto, o texto fica guardado no navegador e o app tenta de novo.
+- **Virada do dia:** quem já está escrevendo continua no tema em que começou, mesmo depois da meia-noite.
 - **Janela:** a partir do primeiro envio da pessoa, o texto aceita versões novas e roasts por 24h. Depois disso trava, mas continua disponível para leitura.
 - **Caracteres:** texto puro, sempre exibido sem markdown e sem HTML. Emojis são permitidos. Caracteres invisíveis e de controle são bloqueados: largura zero, controles bidi e tag characters (U+E0000 em diante). O app bloqueia o envio e marca o caractere.
 

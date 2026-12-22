@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
@@ -6,6 +6,7 @@ import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
+import { orKeepEditor } from "~/texts/editor.client-action";
 import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
@@ -41,7 +42,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null } };
   const text = await getText(env.DB, user.id, { promptId: prompt.id }, now);
   return {
-    user: { name: user.name, credits: await settleCredits(env.DB, user.id, now) },
+    user: { id: user.id, name: user.name, credits: await settleCredits(env.DB, user.id, now) },
     loginFailed,
     today: {
       prompt: shown,
@@ -50,7 +51,22 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   };
 }
 
-export const action = editorAction;
+/** A sent text goes on at its own page, where the roast is. */
+export async function action(args: Route.ActionArgs) {
+  const { result, ...form } = await editorAction(args);
+  if ("sent" in result) throw redirect(`/textos/${result.sent.textId}`);
+  return { ...form, result };
+}
+
+export async function clientAction({ request, serverAction }: Route.ClientActionArgs) {
+  const form = await request.clone().formData();
+  const draft = { title: String(form.get("title")), body: String(form.get("body")) };
+  return orKeepEditor(serverAction, () => ({ intent: "enviar" as const, draft, result: { error: "not_sent" as const } }));
+}
+
+/** A refused send keeps the prompt on screen, even past midnight; only a changed prompt loads the new one. */
+export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) =>
+  !(actionResult?.result && "error" in actionResult.result) && defaultShouldRevalidate;
 
 async function postAuth(path: string, body: object) {
   const response = await fetch(`/api/auth/${path}`, {
@@ -86,7 +102,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         </button>
       </SiteHeader>
       <main>
-        <TodaysPrompt {...today} outcome={actionData} />
+        <TodaysPrompt {...today} userId={user.id} outcome={actionData} />
       </main>
     </>
   );
@@ -133,7 +149,7 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
   );
 }
 
-function TodaysPrompt({ prompt, text, outcome }: Today & { outcome: Route.ComponentProps["actionData"] }) {
+function TodaysPrompt({ prompt, text, userId, outcome }: Today & { userId: string; outcome: Route.ComponentProps["actionData"] }) {
   const t = useStrings();
   const status = text && (
     <p>
@@ -149,5 +165,6 @@ function TodaysPrompt({ prompt, text, outcome }: Today & { outcome: Route.Compon
       </PromptPlane>
     );
   }
-  return <Editor key={prompt.id} prompt={prompt} draft={text ?? { title: "", body: "" }} outcome={outcome} status={status} />;
+  const draft = text ?? { title: "", body: "" };
+  return <Editor key={prompt.id} userId={userId} prompt={prompt} draft={draft} outcome={outcome} status={status} />;
 }

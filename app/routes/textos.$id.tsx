@@ -1,13 +1,15 @@
-import { data, Form } from "react-router";
+import { useEffect, useRef } from "react";
+import { data, Form, redirect, type ShouldRevalidateFunctionArgs, useNavigation, useRevalidator } from "react-router";
 
-import { requireUser } from "~/auth/auth.server";
+import { getUser, requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, voteIntent } from "~/roast/roast.server";
 import { DuelView, RoastView } from "~/roast/roast-view";
 import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
-import { parseEditorForm, readForm, requireSameOrigin, runEditorForm } from "~/texts/editor.server";
+import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
+import { parseEditorForm, readForm, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
@@ -26,6 +28,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   const { prompt, ...rest } = text;
   return {
     ...rest,
+    userId: user.id,
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
     prompt: {
@@ -41,8 +44,12 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
 export async function action({ request, context, params }: Route.ActionArgs) {
   const env = context.get(envContext);
   requireSameOrigin(request, env);
-  const user = await requireUser(request, env);
+  const user = await getUser(request, env);
   const fields = await readForm(request);
+  if (!user) {
+    if (fields.intent === "enviar" || fields.intent === "salvar") return signedOut(parseEditorForm(fields));
+    throw redirect("/");
+  }
   if (fields.intent === "votar") {
     const outcome = await voteIntent(context, user.id, params.id, fields);
     if (!outcome) throw data("Texto não encontrado.", { status: 404 });
@@ -59,13 +66,108 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   return { intent: "roast" as const, outcome };
 }
 
+export async function clientAction({ request, serverAction }: Route.ClientActionArgs) {
+  const form = await request.clone().formData();
+  const intent = form.get("intent");
+  return orKeepEditor(serverAction, () => {
+    if (intent !== "enviar" && intent !== "salvar") {
+      const error = String(intent).startsWith("roast") ? ("roast_unknown" as const) : ("not_sent" as const);
+      return { intent: "roast" as const, outcome: { error } };
+    }
+    const draft = { title: String(form.get("title")), body: String(form.get("body")) };
+    return { intent: "enviar" as const, draft, result: { error: "not_sent" as const } };
+  });
+}
+
+export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) =>
+  !keepsPage({ actionResult }) && defaultShouldRevalidate;
+
+const READING_POLL_MS = 4000;
+
+/** The version a roast is reading now: asked for on this page, or before it was loaded. */
+function useReading(onLoad: number | undefined): number | undefined {
+  const { formData } = useNavigation();
+  const { revalidate } = useRevalidator();
+  const asked = String(formData?.get("intent")).startsWith("roast") ? Number(formData?.get("version")) : undefined;
+  const waiting = onLoad !== undefined && asked === undefined;
+  useEffect(() => {
+    if (!waiting) return;
+    // Offline, a reload of the data would put the error page in place of the editor.
+    const timer = setInterval(() => navigator.onLine && revalidate(), READING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, revalidate]);
+  return asked ?? onLoad;
+}
+
+/** Brings a roast that just arrived into view, unless the writer is typing: then the notice says it is ready. */
+function useShowNewRoast(newest: number | undefined) {
+  const shown = useRef(newest);
+  useEffect(() => {
+    if (newest === undefined || newest === shown.current) return;
+    shown.current = newest;
+    if (document.activeElement?.matches(".titulo, .texto")) return;
+    const roast = document.getElementById(`roast-${newest}`);
+    // A duel starts at its introduction, above the first of its two roasts.
+    (roast?.closest(".duelo") ?? roast)?.scrollIntoView();
+    roast?.focus({ preventScroll: true });
+  }, [newest]);
+}
+
+const freeFormId = (version: number) => `roast-gratis-${version}`;
+
+/** Beside the send button, what comes after the latest version: ask for its roast, wait for it, or read it. */
+function NextStep(props: { version: number; reading: boolean; roastId?: number; free: boolean; problem?: string }) {
+  const t = useStrings().versions;
+  const { version, roastId } = props;
+  if (props.reading) {
+    return (
+      <p className="lendo">
+        <b>{t.reading}</b> {t.wait}
+      </p>
+    );
+  }
+  if (roastId !== undefined && !props.problem) {
+    return (
+      <p>
+        {t.ready(version)} <a href={`#roast-${roastId}`}>{t.seeRoast}</a>
+      </p>
+    );
+  }
+  return (
+    <>
+      <p>{props.problem ?? t.sent(version)}</p>
+      {props.free ? (
+        <button type="submit" form={freeFormId(version)} name="intent" value="roast" className="btn destaque">
+          {t.freeRoast}
+        </button>
+      ) : (
+        <a href={`#versao-${version}`}>{t.see}</a>
+      )}
+    </>
+  );
+}
+
 export default function TextPage({ loaderData, actionData }: Route.ComponentProps) {
   const { prompt, state, versions, roasts, freeLeft, paidLeft, credits: balance } = loaderData;
+  const reading = useReading(loaderData.reading);
+  // Newest first, as listRoasts gives them.
+  useShowNewRoast(roasts[0]?.id);
   const t = useStrings();
   const lang = useLangOf(prompt.language);
   // Roast, vote and thumbs-down outcomes show above the versions; the editor's go to the editor.
   const roastOutcome = actionData && "outcome" in actionData ? actionData.outcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
+  const latest = versions.at(-1);
+  const roastOfLatest = roasts.find((r) => r.versionNumber === latest?.number);
+  const nextStep = latest && (
+    <NextStep
+      version={latest.number}
+      reading={reading !== undefined}
+      roastId={roastOfLatest?.id}
+      free={freeLeft > 0}
+      problem={roastOutcome && "error" in roastOutcome ? t.errors[roastOutcome.error] : undefined}
+    />
+  );
   return (
     <>
       <SiteHeader nav>
@@ -83,10 +185,12 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
         ) : (
           <Editor
             key={loaderData.id}
+            userId={loaderData.userId}
             prompt={prompt}
             draft={loaderData}
             outcome={editorOutcome}
             status={<p>{stateLabel(state, t)}</p>}
+            notice={latest && { of: latest, node: nextStep }}
           />
         )}
         <section className="versoes" aria-labelledby="versoes">
@@ -94,7 +198,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
           {roastOutcome && "error" in roastOutcome && <p role="alert">{t.errors[roastOutcome.error]}</p>}
           {versions.length === 0 && <p>{t.versions.none}</p>}
           {versions.map((version) => (
-            <article key={version.number}>
+            <article key={version.number} id={`versao-${version.number}`}>
               <div className="versao">
                 <div>
                   <h3>{t.versions.name(version.number, version.title)}</h3>
@@ -106,18 +210,22 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                 </div>
                 <div className="acoes">
                   {state.status === "open" && freeLeft > 0 && (
-                    <Form method="post">
+                    <Form method="post" id={freeFormId(version.number)} preventScrollReset>
                       <input type="hidden" name="version" value={version.number} />
-                      <button type="submit" name="intent" value="roast" className="btn vazado">
-                        {t.versions.freeRoast}
+                      <button type="submit" name="intent" value="roast" disabled={reading !== undefined} className="btn vazado">
+                        {reading === version.number ? t.versions.reading : t.versions.freeRoast}
                       </button>
                     </Form>
                   )}
                   {state.status === "open" && freeLeft === 0 && paidLeft > 0 && (
-                    <Form method="post">
+                    <Form method="post" preventScrollReset>
                       <input type="hidden" name="version" value={version.number} />
-                      <button type="submit" name="intent" value="roast-pago" disabled={balance < 1} className="btn">
-                        {balance < 1 ? t.versions.noCredits : t.versions.paidRoast}
+                      <button type="submit" name="intent" value="roast-pago" disabled={balance < 1 || reading !== undefined} className="btn">
+                        {reading === version.number
+                          ? t.versions.reading
+                          : balance < 1
+                            ? t.versions.noCredits
+                            : t.versions.paidRoast}
                       </button>
                     </Form>
                   )}

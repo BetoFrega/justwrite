@@ -36,7 +36,7 @@ export function RoastView(props: {
   ];
   const met = verdicts.filter((v) => v.met).length;
   return (
-    <section className="roast">
+    <section className="roast" id={`roast-${props.id}`} tabIndex={-1}>
       <div className="faixa">
         <div className="plano">
           <p className="prof">

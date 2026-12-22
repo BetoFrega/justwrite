@@ -358,10 +358,11 @@ a {
 .estado a {
   color: var(--tinta);
 }
-.estado [role="status"] {
+.estado .feito {
   color: var(--tinta);
 }
-.estado [role="status"]::before {
+.estado .feito::before,
+.lendo::before {
   content: "";
   display: inline-block;
   width: 8px;
@@ -431,6 +432,47 @@ a {
   font-variant-numeric: tabular-nums;
   transition: left 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* what comes next, or what went wrong, on the ruler so it stays on screen */
+.aviso {
+  grid-column: 1 / -1;
+  margin-top: -20px;
+  padding: 0 0 12px var(--margem);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.aviso:not(:has(p)) {
+  display: none;
+}
+.aviso [role="status"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.aviso a {
+  text-decoration: underline;
+}
+.aviso .btn {
+  padding: 8px 14px;
+  font-size: 15px;
+}
+.btn.destaque {
+  background: var(--amarelo);
+  color: var(--tinta);
+}
+.btn.destaque:hover {
+  background: var(--tinta);
+  border-color: var(--tinta);
+  color: var(--papel);
+}
+.lendo::before {
+  animation: lendo 1.2s steps(2, jump-none) infinite;
+}
+@keyframes lendo {
+  to {
+    background: var(--amarelo);
+  }
+}
 .acoes {
   display: flex;
   gap: 12px;
@@ -464,18 +506,30 @@ a {
 .texto {
   display: block;
   width: 100%;
-  max-width: 64ch;
   min-height: 60vh;
+  padding: 20px 24px;
+  border: 2px solid var(--tinta);
   field-sizing: content;
   font: 400 20px/1.7 var(--texto);
   font-variation-settings: "opsz" 18;
-  background: transparent;
+  background: #fff;
   resize: none;
   caret-color: var(--azul);
 }
+.texto::placeholder {
+  color: var(--cinza);
+}
 .texto:focus-visible {
+  border-color: var(--azul);
   outline: 2px solid var(--azul);
-  outline-offset: 12px;
+  outline-offset: 0;
+}
+.rotulo {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 650;
+  font-stretch: 112%;
 }
 
 /* versions and roasts: the teacher speaks from the plane; verdicts as large squares */
@@ -522,6 +576,9 @@ a {
   align-self: start;
   flex-wrap: wrap;
   padding-left: 26px;
+}
+.roast:focus {
+  outline: none;
 }
 .roast {
   border-top: 2px solid var(--tinta);
@@ -821,6 +878,10 @@ q {
   .regua {
     gap: 14px;
   }
+  .aviso {
+    margin-top: -6px;
+    font-size: 14px;
+  }
   .escala {
     height: 52px;
   }
@@ -882,6 +943,7 @@ q {
     font-size: 19px;
     line-height: 1.65;
     min-height: 50vh;
+    padding: 14px 16px;
   }
   .versao {
     grid-template-columns: 1fr;
@@ -926,5 +988,8 @@ q {
   .marcador,
   .agora {
     transition: none;
+  }
+  .lendo::before {
+    animation: none;
   }
 }

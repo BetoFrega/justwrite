@@ -3,8 +3,8 @@ import { drizzle } from "drizzle-orm/d1";
 
 import { prompt, textVersion, userText } from "~/db/schema";
 import { type CheckResult, runChecks } from "~/domain/checks";
-import { type ForbiddenChar, validateBody, validateTitle } from "~/domain/text";
-import { MAX_VERSIONS } from "~/domain/limits";
+import { countCodePoints, type ForbiddenChar, normalizeText, validateBody, validateTitle } from "~/domain/text";
+import { MAX_BODY_CODE_POINTS, MAX_TITLE_CODE_POINTS, MAX_VERSIONS } from "~/domain/limits";
 import type { ErrorCode } from "~/ui/strings";
 import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/prompts/queue.server";
 
@@ -53,12 +53,18 @@ function stateOf(row: Pick<Row, "firstSentAt" | "locksAt"> | undefined, now: Dat
   return { status, firstSentAt: row.firstSentAt, locksAt: row.locksAt };
 }
 
-/** Strict for sends. Drafts may leave title and body empty while the writer is starting. */
-function validate(input: Draft, allowEmpty: boolean): { ok: true; draft: Draft } | Refusal {
-  const empty = (raw: string) => allowEmpty && raw.trim() === "";
-  const title = empty(input.title) ? { ok: true as const, title: "" } : validateTitle(input.title);
+/** A draft is kept as typed, up to the size caps: the rules for a version wait for the send. */
+function draftOf(input: Draft): { ok: true; draft: Draft } | Refusal {
+  const [title, body] = [input.title, input.body].map((raw) => normalizeText(raw).trim());
+  if (countCodePoints(title) > MAX_TITLE_CODE_POINTS) return { error: "title_too_long" };
+  if (countCodePoints(body) > MAX_BODY_CODE_POINTS) return { error: "body_too_long" };
+  return { ok: true, draft: { title, body } };
+}
+
+function validate(input: Draft): { ok: true; draft: Draft } | Refusal {
+  const title = validateTitle(input.title);
   if (!title.ok) return { error: title.error, field: "title", forbidden: title.forbidden };
-  const body = empty(input.body) ? { ok: true as const, body: "" } : validateBody(input.body);
+  const body = validateBody(input.body);
   if (!body.ok) return { error: body.error, field: "body", forbidden: body.forbidden };
   return { ok: true, draft: { title: title.title, body: body.body } };
 }
@@ -100,12 +106,13 @@ export async function saveDraft(
   input: Draft,
   now: Date,
 ): Promise<SaveResult> {
-  const valid = validate(input, true);
+  const valid = draftOf(input);
   if (!("ok" in valid)) return valid;
   const row = await findRow(d1, userId, promptId);
   const open = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
   if (!open) return { error: "prompt_closed" };
-  if (open.status === "queued") {
+  // Who already started on this prompt keeps writing it, even if another one took its day.
+  if (open.status === "queued" && !row) {
     const todays = await getTodaysPrompt(d1, open.language, now);
     if (todays.id !== open.id) return { mismatch: todays };
   }
@@ -126,7 +133,7 @@ export async function sendVersion(
   input: Draft,
   now: Date,
 ): Promise<SendResult> {
-  const valid = validate(input, false);
+  const valid = validate(input);
   if (!("ok" in valid)) return valid;
   const { title, body } = valid.draft;
   const row = await findRow(d1, userId, promptId);

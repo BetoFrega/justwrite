@@ -1,14 +1,11 @@
 import type { ErrorCode, ForbiddenReason } from "~/ui/strings";
-import { MAX_BODY_CODE_POINTS, MAX_TITLE_GRAPHEMES } from "./limits";
+import { MAX_BODY_CODE_POINTS, MAX_TITLE_CODE_POINTS, MAX_TITLE_GRAPHEMES } from "./limits";
 
 export type ForbiddenChar = { index: number; codePoint: string; reason: ForbiddenReason };
 
 type Invalid = { ok: false; error: ErrorCode; forbidden: ForbiddenChar[] };
 export type TitleValidation = { ok: true; title: string } | Invalid;
 export type BodyValidation = { ok: true; body: string } | Invalid;
-
-// One grapheme can hide an unbounded ZWJ chain, so the title also has a code point cap.
-const MAX_TITLE_CODE_POINTS = 1000;
 
 export function normalizeText(raw: string): string {
   return raw.replace(/\r\n?/g, "\n").normalize("NFC");

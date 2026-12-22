@@ -1,15 +1,15 @@
-import { Fragment, useEffect, useRef, useState } from "react";
-import { Form, useFetcher } from "react-router";
+import { Fragment, useState } from "react";
+import { Form } from "react-router";
 
 import type { Language } from "~/domain/language";
 import { countWords } from "~/domain/text";
 import type { Strings } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { editorAction } from "./editor.server";
-import type { Draft, TextState } from "./texts.server";
+import type { Draft, Refusal, TextState } from "./texts.server";
+import { sameDraft, type SaveState, useDraft } from "./use-draft";
 
-const AUTOSAVE_EVERY_MS = 3000;
-type Outcome = Awaited<ReturnType<typeof editorAction>>;
+type Outcome = Pick<Awaited<ReturnType<typeof editorAction>>, "draft" | "result">;
 
 export function stateLabel(state: TextState, t: Strings): string {
   return state.status === "draft" ? t.state.draft : t.state[state.status](t.dateTime(state.locksAt));
@@ -62,7 +62,8 @@ export function Constraints({ prompt }: { prompt: Pick<ShownPrompt, "constraints
 }
 
 /** The plane's bottom edge: a scale up to 1.6x the maximum, the asked range in yellow, the count in cobalt. */
-function Ruler({ words, range, children }: { words: number; range: ShownPrompt["wordRange"]; children: React.ReactNode }) {
+function Ruler(props: { words: number; range: ShownPrompt["wordRange"]; notice: React.ReactNode; children: React.ReactNode }) {
+  const { words, range, notice, children } = props;
   const t = useStrings().editor;
   const { min, max } = range;
   const end = Math.ceil((max * 1.6) / 50) * 50;
@@ -91,73 +92,76 @@ function Ruler({ words, range, children }: { words: number; range: ShownPrompt["
       </div>
       <p className="sr-only">{t.inRange(t.words(words), where, min, max)}</p>
       <div className="acoes">{children}</div>
+      {notice}
     </div>
   );
 }
 
-function OutcomeMessage({ outcome }: { outcome: Outcome | undefined }) {
+/** What went wrong with a send or a save, beside the buttons: the ruler stays on screen. */
+function Problem({ result }: { result: Refusal | { mismatch: unknown } | "offline" }) {
   const t = useStrings();
-  if (!outcome) return null;
-  const { result } = outcome;
-  if ("mismatch" in result) {
-    return <p role="alert">{t.editor.promptChanged}</p>;
-  }
-  if ("error" in result) {
-    return (
-      <div role="alert">
-        <p>{t.errors[result.error]}</p>
-        {result.field && (
-          <ul>
-            {result.forbidden.map((char) => (
-              <li key={char.index}>
-                {t.editor.forbiddenChar(t.editor.field[result.field], char.index + 1, t.forbidden[char.reason], char.codePoint)}
-              </li>
-            ))}
-          </ul>
+  if (result === "offline") return <p role="alert">{t.editor.offline}</p>;
+  if ("mismatch" in result) return <p role="alert">{t.editor.promptChanged}</p>;
+  return (
+    <div role="alert">
+      <p>
+        {t.errors[result.error]}{" "}
+        {result.error === "signed_out" && (
+          <a href="/" target="_blank" rel="noreferrer">
+            {t.editor.signInAgain}
+          </a>
         )}
-      </div>
-    );
-  }
-  if ("sent" in result) return <p role="status">{t.editor.sent(result.sent.number)}</p>;
-  return <p role="status">{t.editor.saved}</p>;
+      </p>
+      {result.field && (
+        <ul>
+          {result.forbidden.map((char) => (
+            <li key={char.index}>
+              {t.editor.forbiddenChar(t.editor.field[result.field], char.index + 1, t.forbidden[char.reason], char.codePoint)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
+const problemOf = (state: Outcome["result"] | SaveState) =>
+  state && state !== "saved" && (state === "offline" || "error" in state || "mismatch" in state) ? state : undefined;
+
 /**
- * Title and body with a save and a send button. While it changes, the draft
- * autosaves every few seconds; across tabs the last save wins. After a refused send the
- * page keeps what the user typed, also without JavaScript. The ruler counts words with the
- * server's countWords, so it agrees with the check.
+ * Title and body with a save and a send button. The draft saves itself (useDraft); a send is a
+ * plain form post, also without JavaScript, and a refused one keeps what the user typed. `notice`
+ * tells what comes next for the version `of`, and shows while the text still is that version. The
+ * ruler counts words with the server's countWords, so it agrees with the check.
  */
-export function Editor(props: { prompt: ShownPrompt; draft: Draft; outcome: Outcome | undefined; status: React.ReactNode }) {
-  const { prompt, outcome } = props;
+export function Editor(props: {
+  userId: string;
+  prompt: ShownPrompt;
+  draft: Draft;
+  outcome: Outcome | undefined;
+  status: React.ReactNode;
+  notice?: { of: Draft; node: React.ReactNode };
+}) {
+  const { prompt, outcome, notice } = props;
   const t = useStrings().editor;
   const lang = useLangOf(prompt.language);
-  const promptId = prompt.id;
-  const [title, setTitle] = useState(outcome?.draft.title ?? props.draft.title);
-  const [body, setBody] = useState(outcome?.draft.body ?? props.draft.body);
-  const autosave = useFetcher<typeof editorAction>();
-  const current = useRef({ title, body });
-  current.current = { title, body };
-  const saved = useRef(current.current);
-
-  const { submit } = autosave;
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const draft = current.current;
-      if (draft.title === saved.current.title && draft.body === saved.current.body) return;
-      saved.current = draft;
-      const form = new FormData();
-      Object.entries({ intent: "salvar", promptId: String(promptId), ...draft }).forEach(
-        ([name, value]) => form.set(name, value),
-      );
-      submit(form, { method: "post", encType: "multipart/form-data" });
-    }, AUTOSAVE_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [promptId, submit]);
+  // A refused send stops applying once the text changes; a lost session, once a save goes through.
+  const [settled, setSettled] = useState<Outcome>();
+  const signedOut = outcome && "error" in outcome.result && outcome.result.error === "signed_out";
+  const typed = outcome?.draft ?? props.draft;
+  const { draft, edit, saveNow, saveState } = useDraft(props.userId, prompt.id, typed, props.draft, () => {
+    if (signedOut) setSettled(outcome);
+  });
+  const type = (change: Partial<Draft>) => {
+    edit(change);
+    setSettled(outcome);
+  };
+  const saved = saveState === "saved" || (outcome && "saved" in outcome.result);
+  const problem = (outcome !== settled && problemOf(outcome?.result)) || problemOf(saveState);
 
   return (
     <Form method="post" encType="multipart/form-data">
-      <input type="hidden" name="promptId" value={promptId} />
+      <input type="hidden" name="promptId" value={prompt.id} />
       <PromptPlane prompt={prompt}>
         <label>
           <span className="sr-only">{t.field.title}</span>
@@ -166,18 +170,35 @@ export function Editor(props: { prompt: ShownPrompt; draft: Draft; outcome: Outc
             name="title"
             lang={lang}
             placeholder={t.field.title}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            value={draft.title}
+            onChange={(e) => type({ title: e.target.value })}
           />
         </label>
         <div className="estado">
           {props.status}
-          <OutcomeMessage outcome={outcome} />
-          <OutcomeMessage outcome={autosave.data} />
+          <div role="status">{saved && !problem && <p className="feito">{t.saved}</p>}</div>
         </div>
       </PromptPlane>
-      <Ruler words={countWords(body)} range={prompt.wordRange}>
-        <button type="submit" name="intent" value="salvar" className="btn vazado">
+      <Ruler
+        words={countWords(draft.body)}
+        range={prompt.wordRange}
+        notice={
+          <div className="aviso">
+            {problem && <Problem result={problem} />}
+            <div role="status">{!problem && notice && sameDraft(notice.of, draft) && notice.node}</div>
+          </div>
+        }
+      >
+        <button
+          type="submit"
+          name="intent"
+          value="salvar"
+          className="btn vazado"
+          onClick={(e) => {
+            e.preventDefault();
+            saveNow();
+          }}
+        >
           {t.save}
           <span className="so-largo">{t.saveWhat}</span>
         </button>
@@ -188,14 +209,15 @@ export function Editor(props: { prompt: ShownPrompt; draft: Draft; outcome: Outc
       <div className="mesa">
         <Constraints prompt={prompt} />
         <label className="escrita">
-          <span className="sr-only">{t.field.body}</span>
+          <span className="rotulo">{t.yourText}</span>
           <textarea
             className="texto"
             lang={lang}
             name="body"
             rows={16}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
+            placeholder={t.placeholder}
+            value={draft.body}
+            onChange={(e) => type({ body: e.target.value })}
           />
         </label>
       </div>

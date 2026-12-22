@@ -6,7 +6,8 @@ import { startPlatform } from "~/testing/platform";
 import { editorAction, parseEditorForm, readForm, requireSameOrigin } from "./editor.server";
 
 vi.mock("~/auth/auth.server", () => ({
-  requireUser: async () => ({ id: "ana", name: "Ana", githubLogin: "ana" }),
+  getUser: async (request: Request) =>
+    request.headers.get("Cookie") === "nobody" ? null : { id: "ana", name: "Ana", githubLogin: "ana" },
 }));
 
 const ORIGIN = "https://justwrite.frega.dev";
@@ -104,4 +105,17 @@ test("the action saves and sends as the signed-in user; only the first send refi
     result: { sent: { number: 2 } },
   });
   expect(waitUntil).toHaveBeenCalledTimes(1);
+});
+
+test("without a session, the action hands the text back instead of redirecting", async () => {
+  const context = new RouterContextProvider();
+  context.set(envContext, { BETTER_AUTH_URL: ORIGIN } as unknown as Env);
+  const request = post();
+  request.headers.set("Cookie", "nobody");
+
+  expect(await editorAction({ request, context, params: {} } as never)).toEqual({
+    intent: "salvar",
+    draft: { title: "Chuva", body: "Choveu." },
+    result: { error: "signed_out" },
+  });
 });

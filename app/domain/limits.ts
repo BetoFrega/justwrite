@@ -7,4 +7,6 @@ export const PAID_MAX_BODY = 6_000;
 /** Code points a thumbs-down's reason may have, after trimming. */
 export const MAX_REASON = 500;
 export const MAX_TITLE_GRAPHEMES = 100;
+/** One grapheme can hide an unbounded ZWJ chain, so the title also has a code point cap. */
+export const MAX_TITLE_CODE_POINTS = 1000;
 export const MAX_BODY_CODE_POINTS = 20_000;
