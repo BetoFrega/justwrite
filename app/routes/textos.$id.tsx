@@ -7,6 +7,7 @@ import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, voteIntent } from "~/roast/roast.server";
 import { DuelView, RoastView } from "~/roast/roast-view";
+import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
@@ -85,7 +86,7 @@ export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: Shou
 const READING_POLL_MS = 4000;
 
 /** The version a roast is reading now: asked for on this page, or before it was loaded. */
-function useReading(onLoad: number | undefined): number | undefined {
+function useReading(onLoad: number | undefined): { reading?: number; asked?: number } {
   const { formData } = useNavigation();
   const { revalidate } = useRevalidator();
   const asked = String(formData?.get("intent")).startsWith("roast") ? Number(formData?.get("version")) : undefined;
@@ -96,7 +97,19 @@ function useReading(onLoad: number | undefined): number | undefined {
     const timer = setInterval(() => navigator.onLine && revalidate(), READING_POLL_MS);
     return () => clearInterval(timer);
   }, [waiting, revalidate]);
-  return asked ?? onLoad;
+  return { reading: asked ?? onLoad, asked };
+}
+
+const typing = () => !!document.activeElement?.matches(".titulo, .texto");
+
+/** Asking for a roast shows the wait, where the roast will be; if it fails, the error comes into view instead. */
+function useShowWait(asked: number | undefined, failure: object | undefined) {
+  useEffect(() => {
+    if (asked !== undefined && !typing()) document.querySelector(".espera")?.scrollIntoView();
+  }, [asked]);
+  useEffect(() => {
+    if (failure && !typing()) document.getElementById("versoes")?.scrollIntoView();
+  }, [failure]);
 }
 
 /** Brings a roast that just arrived into view, unless the writer is typing: then the notice says it is ready. */
@@ -105,11 +118,15 @@ function useShowNewRoast(newest: number | undefined) {
   useEffect(() => {
     if (newest === undefined || newest === shown.current) return;
     shown.current = newest;
-    if (document.activeElement?.matches(".titulo, .texto")) return;
+    if (typing()) return;
     const roast = document.getElementById(`roast-${newest}`);
     // A duel starts at its introduction, above the first of its two roasts.
     (roast?.closest(".duelo") ?? roast)?.scrollIntoView();
     roast?.focus({ preventScroll: true });
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    roast?.querySelectorAll(".vereditos li").forEach((square, i) => {
+      square.animate({ transform: ["scale(0)", "none"] }, { duration: 300, delay: i * 90, fill: "backwards", easing: "ease-out" });
+    });
   }, [newest]);
 }
 
@@ -149,7 +166,7 @@ function NextStep(props: { version: number; reading: boolean; roastId?: number; 
 
 export default function TextPage({ loaderData, actionData }: Route.ComponentProps) {
   const { prompt, state, versions, roasts, freeLeft, paidLeft, credits: balance } = loaderData;
-  const reading = useReading(loaderData.reading);
+  const { reading, asked } = useReading(loaderData.reading);
   // Newest first, as listRoasts gives them.
   useShowNewRoast(roasts[0]?.id);
   const t = useStrings();
@@ -157,6 +174,7 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
   // Roast, vote and thumbs-down outcomes show above the versions; the editor's go to the editor.
   const roastOutcome = actionData && "outcome" in actionData ? actionData.outcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
+  useShowWait(asked, roastOutcome && "error" in roastOutcome ? roastOutcome : undefined);
   const latest = versions.at(-1);
   const roastOfLatest = roasts.find((r) => r.versionNumber === latest?.number);
   const nextStep = latest && (
@@ -231,6 +249,14 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
                   )}
                 </div>
               </div>
+              {reading === version.number && (
+                <RoastWait
+                  title={version.title}
+                  body={version.body}
+                  seed={loaderData.id * 100 + version.number}
+                  canWrite={state.status === "open"}
+                />
+              )}
               {roasts
                 .filter((r) => r.versionNumber === version.number)
                 .map((r) =>

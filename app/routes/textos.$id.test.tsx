@@ -178,6 +178,10 @@ test("an open text offers today's free roast, then the paid one per version, dis
   const reading = page(2, 0, 1);
   expect(reading).toContain('<p class="lendo"><b>Lendo seu texto…</b> Pode levar até um minuto.</p>');
   expect(reading).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Lendo seu texto…</button>');
+  // The wait stands where the roast will be, with the piece it is reading.
+  expect(reading).toMatch(/<article[^>]* id="versao-1".*<section class="espera faixa">.*<p class="folha-corpo">Choveu\.<\/p>.*<\/article>/s);
+  expect(reading).toContain("<b>Lendo seu texto…</b> Pode levar até um minuto. Enquanto isso, dá para continuar escrevendo.");
+  expect(page(2, 1)).not.toContain('class="espera');
 });
 
 test("a duel shows versions A and B, each with a vote form, then marks the writer's pick", () => {
