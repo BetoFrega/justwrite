@@ -97,7 +97,7 @@ rm ~/justwrite.secrets.env
 
 O deploy cria o Worker, o Durable Object `PromptGenerator` e o Custom Domain `justwrite.frega.dev`. Como a zona `frega.dev` está na mesma conta, a Cloudflare cria o registro DNS e o certificado sozinha. Se já existir um registro DNS para `justwrite.frega.dev` (por exemplo um CNAME antigo), apague-o em **DNS > Records** antes: o Custom Domain não é criado por cima dele. Se a zona não estiver nessa conta da Cloudflare, o Custom Domain não é criado: adicione `frega.dev` à conta e troque os nameservers no registrador antes de seguir.
 
-Daqui em diante, os deploys são só `npm run deploy`, e um segredo muda com `npx wrangler secret put <NOME>` (cria e publica uma versão nova na hora).
+Os deploys seguintes saem pelo GitHub Actions ([passo 9](#9-deploys-pelo-github-actions)). Um segredo do Worker muda com `npx wrangler secret put <NOME>` (cria e publica uma versão nova na hora).
 
 **Confira:**
 
@@ -162,3 +162,20 @@ Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatu
 - **Roast típico no Sonnet:** ~US$ 0,026 em português, medido em 18 roasts de 6 textos de até 250 palavras (~3.300 tokens de entrada e ~2.000 de saída, sem conserto). O crédito de US$ 100 paga ~3.800 roasts por mês, ou ~125 por dia. No teto de 300 grátis por dia, o gasto seria de ~US$ 7,80 por dia, e o crédito acabaria em 13 dias.
 - **Pior caso:** o tokenizador dele rende só uns 2 caracteres por token neste pedido. Com o texto de 20.000 caracteres, um conserto e a saída no teto nas duas chamadas, uma tentativa chega a ~US$ 0,14 (~US$ 0,11 no roast pago). Medido antes das instruções novas, que somam uns 500 tokens de entrada por chamada.
 - **O que limita:** o crédito de US$ 100 por mês. Se ele acabar antes do fim do mês, a Anthropic recusa as chamadas e os roasts seguem no DeepSeek ou no glm-5.3, dentro da conta da Cloudflare acima. Isso só vale com o auto-reload desligado e sem crédito comprado: com qualquer um dos dois, o gasto continua além dos US$ 100.
+
+## 9. Deploys pelo GitHub Actions
+
+Cada push na `main` roda os testes e, se passarem, o job `deploy` de `.github/workflows/ci.yml` aplica as migrações pendentes no D1 e publica o Worker. Pull requests só rodam os testes.
+
+O job precisa de um token da Cloudflare. Configure uma vez:
+
+1. Abra o [formulário do token já preenchido](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=justwrite-github-actions). Ele pede edição de **Workers Scripts**, **D1** e **Workers Routes**. Limite **Workers Routes** à zona `frega.dev` e crie o token.
+2. Em https://github.com/BetoFrega/justwrite/settings/secrets/actions, crie dois segredos com **New repository secret**: `CLOUDFLARE_API_TOKEN`, com o token, e `CLOUDFLARE_ACCOUNT_ID`, com o Account ID que `npx wrangler whoami` mostra.
+
+Os segredos do passo 6 ficam no Worker e não vão para o GitHub.
+
+As migrações rodam antes do código novo. Se o deploy falhar depois delas, o código antigo continua no ar com o banco já migrado, então cada migração precisa funcionar também com a versão anterior do código.
+
+**Confira:** em https://github.com/BetoFrega/justwrite/actions, a execução da `main` termina com `check` e `deploy` verdes.
+
+**Desfazer:** `npx wrangler rollback` volta o Worker para a versão anterior, mas não desfaz migrações (veja o passo 3). Para que o próximo merge não publique o problema de novo, reverta também o commit na `main`.

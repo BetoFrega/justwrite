@@ -24,4 +24,4 @@ Depois de mudar `app/db/schema.ts`, gere a migração com `npx drizzle-kit gener
 
 ## Deploy
 
-Os passos que só o dono das contas faz para pôr o site no ar (banco D1, OAuth app do GitHub, plano Workers Paid para o modelo, segredos, testes depois do deploy) estão em [docs/deploy.md](docs/deploy.md). Depois do primeiro deploy, os seguintes são `npm run deploy`.
+Os passos que só o dono das contas faz para pôr o site no ar (banco D1, OAuth app do GitHub, plano Workers Paid para o modelo, segredos, testes depois do deploy) estão em [docs/deploy.md](docs/deploy.md). Depois do primeiro deploy, cada merge na `main` publica pelo GitHub Actions, se os testes passarem.
