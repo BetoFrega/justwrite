@@ -64,9 +64,20 @@ test("a draft autosaves on today's prompt without a title and spends nothing", a
   expect((await getTodaysPrompt(db, "pt-BR", at(1))).status).toBe("queued");
 });
 
-test("a draft on a queued prompt that isn't today's gets today's; invalid characters are marked", async () => {
+test("a new draft on a queued prompt that isn't today's gets today's; one already started goes on", async () => {
   expect(await saveDraft(db, "ana", today + 1, POEM, T0)).toMatchObject({ mismatch: { id: today } });
-  expect(await saveDraft(db, "ana", today, { title: "Oi\u200B", body: "" }, T0)).toEqual({
+  await saveDraft(db, "ana", today, POEM, T0);
+  await insertPrompt("Outro tema.", "generated");
+  await db.prepare("UPDATE prompt SET source = 'reserve' WHERE id = ?1").bind(today).run();
+  expect((await getTodaysPrompt(db, "pt-BR", T0)).id).not.toBe(today);
+  expect(await saveDraft(db, "ana", today, { ...POEM, body: "Mais." }, T0)).toMatchObject({ saved: {} });
+});
+
+test("a draft keeps invisible characters; the send refuses and marks them", async () => {
+  const pasted = { title: "Oi\u200B", body: "Colado." };
+  expect(await saveDraft(db, "ana", today, pasted, T0)).toMatchObject({ saved: {} });
+  expect(await getText(db, "ana", { promptId: today }, T0)).toMatchObject(pasted);
+  expect(await sendVersion(db, "ana", today, pasted, T0)).toEqual({
     error: "forbidden_chars",
     field: "title",
     forbidden: [{ index: 2, codePoint: "U+200B", reason: "invisible" }],

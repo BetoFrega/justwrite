@@ -3,7 +3,7 @@ import { createRoutesStub, Outlet } from "react-router";
 import { expect, test } from "vitest";
 
 import type { TextState } from "~/texts/texts.server";
-import Home from "./home";
+import Home, { shouldRevalidate } from "./home";
 import type { Route } from "./+types/home";
 
 type LoaderData = Route.ComponentProps["loaderData"];
@@ -27,10 +27,10 @@ const signedOut = (loginFailed = false) =>
 
 const TODAY = {
   prompt: PROMPT,
-  text: { id: 3, title: "Chuva", body: "Rascunho salvo.", state: { status: "draft" as const } },
+  text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const } },
 };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { name: "Ana <b>", credits: 3 }, loginFailed: false, today: TODAY }, actionData);
+  render({ user: { id: "ana", name: "Ana <b>", credits: 3 }, loginFailed: false, today: TODAY }, actionData);
 
 test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
@@ -61,7 +61,7 @@ test("signed in, home shows today's prompt and the editor with the saved draft",
   expect(html).toContain('href="/textos/3" data-discover="true">Rascunho, ainda não enviado</a>');
   expect(html).toContain('<input type="hidden" name="promptId" value="7"/>');
   expect(html).toContain('<input class="titulo" placeholder="Título" name="title" value="Chuva"/>');
-  expect(html).toContain(">Rascunho salvo.</textarea>");
+  expect(html).toContain(">Choveu ontem.</textarea>");
   expect(html).toContain('<button type="submit" value="enviar" class="btn" name="intent">Enviar versão</button>');
   expect(html).toContain('<p class="sr-only">2 palavras, abaixo da faixa de 100 a 200.</p>');
 });
@@ -80,7 +80,7 @@ test("a refused send marks each forbidden character", () => {
   const result = { error: "forbidden_chars" as const, field: "title" as const, forbidden };
   const html = signedIn({ intent: "enviar", draft: { title: "Oi\u200B", body: "" }, result });
 
-  expect(html).toContain("<p>Há caracteres invisíveis ou de controle.</p>");
+  expect(html).toContain('<div role="alert"><p>Há caracteres invisíveis ou de controle. </p>');
   expect(html).toContain("<li>Título, posição 3: caractere invisível (U+200B)</li>");
 });
 
@@ -90,7 +90,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   ]);
   const page = (language: "en" | "pt-BR", state: TextState) => {
     const today = { prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
-    const home: LoaderData = { user: { name: "Ana", credits: 1 }, loginFailed: false, today };
+    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1 }, loginFailed: false, today };
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
   };
   const locksAt = new Date("2026-12-22T15:00:00Z");
@@ -104,4 +104,21 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   expect(english).toContain('<h1 class="tema">');
   expect(english).toContain('<p class="sr-only">2 words, below the 100 to 200 range.</p>');
   expect(english).toContain('name="intent">Submit version</button>');
+});
+
+test("a refused send keeps the page's prompt; a changed prompt loads the new one", () => {
+  const reloads = (result?: object) =>
+    shouldRevalidate({ actionResult: result && { result }, defaultShouldRevalidate: true } as never);
+
+  expect(reloads({ error: "title_missing" })).toBe(false);
+  expect(reloads({ error: "not_sent" })).toBe(false);
+  expect(reloads({ mismatch: {} })).toBe(true);
+  expect(reloads()).toBe(true);
+});
+
+test("signed out during a send, the editor keeps the text and offers to sign in on another tab", () => {
+  const html = signedIn({ intent: "enviar", draft: { title: "Chuva", body: "Mais." }, result: { error: "signed_out" } });
+
+  expect(html).toContain(">Mais.</textarea>");
+  expect(html).toContain('<a href="/" target="_blank" rel="noreferrer">Entrar em outra aba</a>');
 });

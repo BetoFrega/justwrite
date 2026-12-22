@@ -1,10 +1,10 @@
 import { type ActionFunctionArgs, data } from "react-router";
 
-import { requireUser } from "~/auth/auth.server";
+import { getUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getPrompt } from "~/prompts/queue.server";
-import { type Draft, saveDraft, sendVersion } from "./texts.server";
+import { type Draft, type Refusal, saveDraft, sendVersion } from "./texts.server";
 
 // A body at the 20,000 code point cap is at most 80 KB of UTF-8, plus the title.
 const MAX_FORM_BYTES = 100_000;
@@ -76,12 +76,20 @@ export function parseEditorForm(fields: Record<string, string>): EditorForm {
   return { intent, promptId: Number(promptId), draft: { title, body } };
 }
 
+/** An answer, not a redirect: the page keeps the editor, with what the writer typed. */
+export const signedOut = ({ intent, draft }: EditorForm) => ({
+  intent,
+  draft,
+  result: { error: "signed_out" } as Refusal,
+});
+
 /** The editor's action, shared by every page that shows the editor. */
 export async function editorAction({ request, context }: ActionFunctionArgs) {
   const env = context.get(envContext);
   requireSameOrigin(request, env);
-  const user = await requireUser(request, env);
-  return runEditorForm(context, user.id, parseEditorForm(await readForm(request)));
+  const user = await getUser(request, env);
+  const form = parseEditorForm(await readForm(request));
+  return user ? runEditorForm(context, user.id, form) : signedOut(form);
 }
 
 /** Saves or sends, for routes that also take other intents. */

@@ -9,6 +9,7 @@ import type { Route } from "./+types/textos.$id";
 
 vi.mock("~/auth/auth.server", () => ({
   requireUser: async () => ({ id: "bia", name: "Bia", githubLogin: "bia" }),
+  getUser: async () => ({ id: "bia", name: "Bia", githubLogin: "bia" }),
 }));
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
@@ -145,9 +146,11 @@ test("a locked text shows its versions and no editor", () => {
 
 test("an open text offers today's free roast, then the paid one per version, disabled without credits", () => {
   const locksAt = new Date("2026-12-22T15:00:00Z");
-  const page = (credits: number, freeLeft = 0) => {
+  const page = (credits: number, freeLeft = 0, reading?: number) => {
     const loaderData = {
       id: 5,
+      userId: "bia",
+      reading,
       title: "Chuva",
       body: "Choveu.",
       state: { status: "open", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
@@ -166,6 +169,15 @@ test("an open text offers today's free roast, then the paid one per version, dis
   expect(page(0)).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Sem créditos</button>');
   expect(page(2, 1)).toContain('<button type="submit" value="roast" class="btn vazado" name="intent">Pedir o roast grátis de hoje</button>');
   expect(page(2, 1)).not.toContain('value="roast-pago"');
+  // Beside the send button too, for the version just sent.
+  expect(page(2, 1)).toContain(
+    '<p>Versão 1 enviada.</p><button type="submit" form="roast-gratis-1" value="roast" class="btn destaque" name="intent">Pedir o roast grátis de hoje</button>',
+  );
+
+  // While a roast runs, the free one counts as used: neither tier can be asked for.
+  const reading = page(2, 0, 1);
+  expect(reading).toContain('<p class="lendo"><b>Lendo seu texto…</b> Pode levar até um minuto.</p>');
+  expect(reading).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Lendo seu texto…</button>');
 });
 
 test("a duel shows roasts A and B, each with a vote form, then marks the writer's pick", () => {
@@ -180,6 +192,8 @@ test("a duel shows roasts A and B, each with a vote form, then marks the writer'
   const page = (chosen?: number, disliked?: number[]) => {
     const loaderData = {
       id: 5,
+      userId: "bia",
+      reading: undefined,
       title: "Chuva",
       body: "Choveu.",
       state: { status: "locked", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },

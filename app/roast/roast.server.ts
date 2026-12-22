@@ -334,8 +334,8 @@ export type ShownRoast = Roasted & {
 
 /**
  * The text's finished roasts, newest first, a duel with both versions in row order (random per
- * duel, since its models are drawn in random order); the user's free roasts left today and the
- * text's paid roasts left, at `now`. Never the model ids: the writer votes blind.
+ * duel, since its models are drawn in random order); the version a roast still running is reading,
+ * if any; the user's free roasts left today and the text's paid roasts left, at `now`. Never the model ids: the writer votes blind.
  */
 export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
   const today = await d1
@@ -385,7 +385,8 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
         ...(disliked.length > 0 && { disliked }),
       };
     });
-  return { roasts, freeLeft, paidLeft };
+  const running = attempts.find((r) => r.status === "pending" && r.createdAt > now.getTime() - STALE_PENDING_MS);
+  return { roasts, freeLeft, paidLeft, reading: running?.versionNumber };
 }
 
 const VERSION_NUMBER = /^[1-9]\d?$/;

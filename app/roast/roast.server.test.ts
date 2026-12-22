@@ -159,8 +159,8 @@ test("a roast left pending by a dead Worker holds the free roast for two minutes
   const later = (ms: number) => new Date(died.getTime() + ms);
 
   expect(await roast(answering(ANSWER), later(119_000))).toEqual(NO_FREE_LEFT);
-  expect(await listRoasts(db, "ana", textId, later(119_000))).toMatchObject({ roasts: [], freeLeft: 0 });
-  expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ roasts: [], freeLeft: 1 });
+  expect(await listRoasts(db, "ana", textId, later(119_000))).toMatchObject({ roasts: [], freeLeft: 0, reading: 1 });
+  expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ roasts: [], freeLeft: 1, reading: undefined });
   expect(await roast(answering(ANSWER), later(121_000))).toMatchObject({ roasted: { roast: JSON.parse(ANSWER) } });
   expect(await listRoasts(db, "ana", textId, later(121_000))).toMatchObject({ freeLeft: 0 });
   log.mockRestore();
