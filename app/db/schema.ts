@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnySQLiteColumn, check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import type { Check, CheckResult } from "~/domain/checks";
 import { DEFAULT_LANGUAGE, LANGUAGES } from "../domain/language";
@@ -129,7 +129,8 @@ export const generationRound = sqliteTable(
 );
 
 // One text per user per prompt. title/body hold the autosaved draft. The first send sets
-// first_sent_at and locks_at (24h later); after locks_at the text is read-only.
+// first_sent_at and locks_at (24h later); after locks_at the text is read-only. published_at is
+// set while the author shares a sent text: others then read its latest version, never the draft.
 export const userText = sqliteTable(
   "text",
   {
@@ -144,15 +145,33 @@ export const userText = sqliteTable(
     body: text("body").notNull(),
     firstSentAt: integer("first_sent_at", { mode: "timestamp_ms" }),
     locksAt: integer("locks_at", { mode: "timestamp_ms" }),
+    publishedAt: integer("published_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [
     uniqueIndex("text_user_prompt_unique").on(t.userId, t.promptId),
+    index("text_prompt_published_idx").on(t.promptId, t.publishedAt),
     check(
       "text_lock_state",
       sql`(${t.firstSentAt} IS NULL AND ${t.locksAt} IS NULL) OR (${t.firstSentAt} IS NOT NULL AND ${t.locksAt} IS NOT NULL)`,
     ),
   ],
+);
+
+// Someone who gave up writing for a prompt to read what others published. For good: a user has
+// a sent text or a waiver for a prompt, never both.
+export const promptWaiver = sqliteTable(
+  "prompt_waiver",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    promptId: integer("prompt_id")
+      .notNull()
+      .references(() => prompt.id),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.promptId] })],
 );
 
 // Each "Enviar" freezes a version; number 1 is the submission. checks holds the prompt's

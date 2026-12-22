@@ -326,6 +326,34 @@ a {
   font-size: 18px;
 }
 
+/* publishing a text, and the choice between writing and reading */
+.publicacao,
+.publicacao form {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.publicacao .lk {
+  color: var(--tinta);
+}
+.publicacao details form {
+  gap: 14px;
+  padding-top: 10px;
+}
+.publicacao details p {
+  max-width: 34em;
+  line-height: 1.5;
+}
+.porta {
+  display: grid;
+  gap: 16px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.porta .acoes {
+  flex-wrap: wrap;
+}
+
 /* error page */
 .erro .plano strong {
   font-weight: 760;

@@ -3,7 +3,7 @@ import { Link, NavLink } from "react-router";
 import { LanguageSwitch } from "./language-switch";
 import { useStrings } from "./use-strings";
 
-/** The wordmark and, for a signed-in user, the two places they work in. */
+/** The wordmark and, for a signed-in user, the places they write and read in. */
 export function SiteHeader({ nav = false, children }: { nav?: boolean; children?: React.ReactNode }) {
   const t = useStrings().nav;
   return (
@@ -18,6 +18,7 @@ export function SiteHeader({ nav = false, children }: { nav?: boolean; children?
             {t.today}
           </NavLink>
           <NavLink to="/textos">{t.texts}</NavLink>
+          <NavLink to="/temas">{t.read}</NavLink>
         </nav>
       )}
       {children && <div className="quem">{children}</div>}

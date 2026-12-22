@@ -42,6 +42,7 @@ export default function Texts({ loaderData }: Route.ComponentProps) {
                     </strong>
                   )}
                   <span>{stateLabel(text.state, t)}</span>
+                  {text.published && <span>{t.texts.public}</span>}
                 </p>
               </li>
             ))}

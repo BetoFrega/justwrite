@@ -35,9 +35,9 @@ const partOf = (format: Intl.DateTimeFormat, date: Date, type: string) =>
 
 const PT = {
   /** Page. */
-  title: { text: "Texto · justwrite", texts: "Meus textos · justwrite" },
+  title: { text: "Texto · justwrite", texts: "Meus textos · justwrite", read: "Textos públicos · justwrite" },
   description: "Treino diário de escrita criativa.",
-  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", signOut: "Sair" },
+  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", signOut: "Sair" },
   dateTime: (date: Date) => ptDateTime.format(date),
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
@@ -72,11 +72,49 @@ const PT = {
     /** On today's page, the way to the text's own page. */
     toVersions: "Ver as versões e as críticas",
     toLocked: "Ler o texto e as críticas",
+    public: "Público",
   },
   state: {
     draft: "Rascunho, ainda não enviado",
+    waived: "Rascunho não enviado: você abriu mão deste tema",
     open: (until: string) => `Aceita novas versões até ${until}`,
     locked: (since: string) => `Travado desde ${since}`,
+  },
+  publishing: {
+    private: "Só você lê este texto.",
+    public: (name: string) => `Público, assinado por ${name}.`,
+    publish: "Tornar público",
+    /** Read before confirming. */
+    what: (name: string) =>
+      `A versão mais recente vai aparecer com o nome ${name} para quem já escreveu para este tema ou abriu mão dele. O rascunho e as críticas continuam só seus.`,
+    confirm: "Publicar",
+    withdraw: "Voltar a privado",
+    see: "Ver como os outros veem",
+  },
+  /** Reading what others published. */
+  reading: {
+    heading: "Textos públicos",
+    intro: "Para ler os textos de um tema, é preciso já ter escrito para ele ou abrir mão de escrever.",
+    noThemes: "Ninguém publicou um texto ainda.",
+    count: (n: number) => (n === 1 ? "1 texto público" : `${n} textos públicos`),
+    toTheme: (n: number) => (n === 1 ? "Ler o texto público deste tema" : `Ler os ${n} textos públicos deste tema`),
+    access: { sent: "Você escreveu para este tema", waived: "Você abriu mão deste tema", none: "Você ainda não escreveu" },
+    noTexts: "Nenhum texto público neste tema por enquanto.",
+    by: (name: string) => `por ${name}`,
+    yours: "seu texto",
+    all: "Todos os textos deste tema",
+    gateHeading: "Ler agora ou escrever antes?",
+    gateWhy: "Quem lê os textos dos outros não pode mais escrever para o mesmo tema. Se você enviar o seu primeiro, pode ler todos depois.",
+    /** When the theme can no longer be started. */
+    lateHeading: "Abrir mão deste tema?",
+    lateWhy: "Você não escreveu para este tema. Para ler os textos dos outros, é preciso abrir mão de escrever para ele.",
+    gateDraft: "Você tem um rascunho neste tema. Ele continua guardado, mas não vai poder ser enviado.",
+    write: "Escrever antes",
+    giveUp: "Abrir mão do tema e ler",
+    forGood: "Não dá para voltar atrás.",
+    waivedHeading: "Você abriu mão deste tema.",
+    waivedWhy: "Você preferiu ler os textos dos outros. Amanhã você pode escrever para o próximo.",
+    seeDraft: "Ver o rascunho",
   },
   editor: {
     prompt: (id: number) => `prompt ${id}`,
@@ -192,6 +230,7 @@ const PT = {
     body_too_long: `O texto pode ter até ${MAX_BODY_CODE_POINTS.toLocaleString("pt-BR")} caracteres.`,
     forbidden_chars: "Há caracteres invisíveis ou de controle.",
     prompt_closed: "Este prompt não aceita mais textos.",
+    prompt_waived: "Você abriu mão deste tema para ler os textos dos outros. Ele não aceita mais o seu.",
     text_locked: "Este texto já travou: passaram 24h do primeiro envio.",
     too_many_versions: `Este texto já tem ${MAX_VERSIONS} versões, o máximo.`,
     no_free_left: "Você já usou a crítica grátis de hoje. Amanhã tem outra.",
@@ -204,6 +243,7 @@ const PT = {
     try_again: "Não deu para gerar a crítica agora. Tente de novo.",
     signed_out: "Sua sessão terminou. Seu texto continua aqui: entre de novo para salvar.",
     not_sent: "Não deu para enviar agora. Confira a conexão e tente de novo.",
+    not_saved: "Não deu para salvar agora. Confira a conexão e tente de novo.",
     roast_unknown: "A conexão caiu durante a crítica. Recarregue a página para ver se ela chegou.",
     already_voted: "Você já votou neste duelo.",
     no_reason: "Conte por que esta crítica não ajudou.",
@@ -229,9 +269,9 @@ export type ForbiddenReason = keyof Strings["forbidden"];
 
 // Written for English readers, not translated line by line.
 const EN: Strings = {
-  title: { text: "Your piece · justwrite", texts: "My writing · justwrite" },
+  title: { text: "Your piece · justwrite", texts: "My writing · justwrite", read: "Public pieces · justwrite" },
   description: "Daily creative writing practice.",
-  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", signOut: "Sign out" },
+  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", signOut: "Sign out" },
   dateTime: (date) => enDateTime.format(date),
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
   moment: (date, now) => {
@@ -263,11 +303,46 @@ const EN: Strings = {
     roasts: (n) => (n === 0 ? "no roast yet" : n === 1 ? "1 roast" : `${n} roasts`),
     toVersions: "See your versions and roasts",
     toLocked: "Read your piece and its roasts",
+    public: "Public",
   },
   state: {
     draft: "Draft, not submitted yet",
+    waived: "Draft, never submitted: you gave up this theme",
     open: (until) => `Open for new versions until ${until}`,
     locked: (since) => `Locked since ${since}`,
+  },
+  publishing: {
+    private: "Only you can read this piece.",
+    public: (name) => `Public, signed by ${name}.`,
+    publish: "Make it public",
+    what: (name) =>
+      `Your latest version will appear under the name ${name} to anyone who has written for this theme or given it up. Your draft and roasts stay private.`,
+    confirm: "Publish",
+    withdraw: "Make it private again",
+    see: "See it as others do",
+  },
+  reading: {
+    heading: "Public pieces",
+    intro: "To read a theme’s pieces, you need to have written for it, or give up writing for it.",
+    noThemes: "Nobody has published a piece yet.",
+    count: (n) => (n === 1 ? "1 public piece" : `${n} public pieces`),
+    toTheme: (n) => (n === 1 ? "Read this theme’s public piece" : `Read this theme’s ${n} public pieces`),
+    access: { sent: "You wrote for this theme", waived: "You gave up this theme", none: "You haven’t written yet" },
+    noTexts: "No public pieces for this theme right now.",
+    by: (name) => `by ${name}`,
+    yours: "your piece",
+    all: "All pieces for this theme",
+    gateHeading: "Read now, or write first?",
+    gateWhy: "Once you read what others wrote, you can’t write for the same theme. Submit yours first and you can read them all afterward.",
+    lateHeading: "Give up this theme?",
+    lateWhy: "You didn’t write for this theme. To read what others wrote, you need to give up writing for it.",
+    gateDraft: "You have a draft for this theme. We’ll keep it, but you won’t be able to submit it.",
+    write: "Write first",
+    giveUp: "Give up the theme and read",
+    forGood: "This can’t be undone.",
+    waivedHeading: "You gave up this theme.",
+    waivedWhy: "You chose to read what others wrote. You can write for the next one tomorrow.",
+    seeDraft: "See your draft",
   },
   editor: {
     prompt: (id) => `prompt ${id}`,
@@ -377,6 +452,7 @@ const EN: Strings = {
     body_too_long: `Pieces can have up to ${MAX_BODY_CODE_POINTS.toLocaleString("en-US")} characters.`,
     forbidden_chars: "There are invisible or control characters in here.",
     prompt_closed: "This prompt is closed to new pieces.",
+    prompt_waived: "You gave up this theme to read what others wrote, so you can’t submit a piece for it.",
     text_locked: "This piece is locked: it’s been 24 hours since you first submitted it.",
     too_many_versions: `This piece already has ${MAX_VERSIONS} versions, the maximum.`,
     no_free_left: "You’ve used today’s free roast. You get another one tomorrow.",
@@ -389,6 +465,7 @@ const EN: Strings = {
     try_again: "We couldn’t get your roast this time. Try again.",
     signed_out: "You’ve been signed out. Your piece is still here: sign in again to save it.",
     not_sent: "That didn’t go through. Check your connection and try again.",
+    not_saved: "That didn’t save. Check your connection and try again.",
     roast_unknown: "The connection dropped during the roast. Reload the page to see whether it arrived.",
     already_voted: "You’ve already voted in this duel.",
     no_reason: "Tell us why this roast didn’t help.",

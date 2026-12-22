@@ -190,6 +190,7 @@ test("users only ever see and change their own texts", async () => {
       versionCount: 1,
       roastCount: 0,
       state: { status: "locked", firstSentAt: T0, locksAt: at(24) },
+      published: false,
     },
   ]);
 });

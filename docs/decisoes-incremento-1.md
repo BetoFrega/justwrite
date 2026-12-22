@@ -8,7 +8,9 @@ Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4
 
 ## Produto
 
-- **Privacidade:** cada pessoa vê só os próprios textos. A publicação opcional, com um feed do dia que só abre depois que você envia o seu, fica para o próximo incremento.
+- **Privacidade:** cada texto é privado até o autor torná-lo público, e ele pode voltar a privado quando quiser (pedido do dono em 2026-12-22). Os outros leem a última versão enviada, assinada com o nome da conta. O rascunho e as críticas nunca aparecem para eles.
+- **Quem lê os textos públicos:** só quem está cadastrado e já enviou um texto para aquele tema, público ou não, ou abriu mão dele. Rascunho não conta como envio.
+- **Abrir mão de um tema:** é definitivo. A pessoa passa a ler os textos do tema e não pode mais escrever para ele. O servidor recusa rascunho e envio. O rascunho que ela já tinha fica guardado, só para leitura. Quem enviou antes de ler continua com a janela normal de 24h.
 - **Idioma:** pt-BR e inglês, na interface, nos prompts e nos roasts (decidido em 2026-12-21; antes era só pt-BR). É localização, não tradução: cada idioma tem textos, prompts e persona próprios. O app abre no idioma do navegador, com um botão PT/EN no topo, e a escolha fica salva na conta. Quem usa o navegador em outro idioma vê o inglês. O roast sai no idioma do prompt.
 - **Login:** GitHub, via Better Auth.
 
@@ -71,7 +73,7 @@ Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4
 
 ## Fica para depois
 
-- Publicação opcional e feed do dia.
+- Denúncia e moderação de textos públicos.
 - Checkout com Pix: provedor, pacotes e preço do crédito.
 - Detector dedicado de prompt injection, se aparecer abuso.
 - Escrever em prompts que já fecharam.

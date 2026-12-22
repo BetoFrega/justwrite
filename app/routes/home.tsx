@@ -7,6 +7,7 @@ import { constraintTexts, wordRange } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { orKeepEditor } from "~/texts/editor.client-action";
+import { countPublic, hasWaived } from "~/texts/public.server";
 import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
@@ -39,13 +40,15 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     wordRange: wordRange(prompt),
     day: now,
   };
-  if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null } };
+  if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
   const text = await getText(env.DB, user.id, { promptId: prompt.id }, now);
   return {
     user: { id: user.id, name: user.name, credits: await settleCredits(env.DB, user.id, now) },
     loginFailed,
     today: {
       prompt: shown,
+      publicCount: await countPublic(env.DB, prompt.id),
+      waived: await hasWaived(env.DB, user.id, prompt.id),
       text: text && {
         id: text.id,
         title: text.title,
@@ -155,19 +158,41 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
   );
 }
 
-function TodaysPrompt({ prompt, text, userId, outcome }: Today & { userId: string; outcome: Route.ComponentProps["actionData"] }) {
+function TodaysPrompt({ prompt, text, publicCount, waived, userId, outcome }: Today & { userId: string; outcome: Route.ComponentProps["actionData"] }) {
   const t = useStrings();
   const locked = text?.state.status === "locked";
-  const status = text && (
+  const status = (
     <>
-      <p>{stateLabel(text.state, t)}</p>
-      {text.latest && (
+      {text && <p>{stateLabel(text.state, t)}</p>}
+      {text?.latest && (
         <p>
           <Link to={`/textos/${text.id}?versao=${text.latest.number}`}>{locked ? t.texts.toLocked : t.texts.toVersions}</Link>
         </p>
       )}
+      {publicCount > 0 && (
+        <p>
+          <Link to={`/temas/${prompt.id}`}>{t.reading.toTheme(publicCount)}</Link>
+        </p>
+      )}
     </>
   );
+  if (waived) {
+    return (
+      <PromptPlane prompt={prompt}>
+        <h2 className="titulo">{t.reading.waivedHeading}</h2>
+        <div className="estado">
+          <p>{t.reading.waivedWhy}</p>
+          {status}
+          {text && (
+            <p>
+              <Link to={`/textos/${text.id}`}>{t.reading.seeDraft}</Link>
+            </p>
+          )}
+        </div>
+        <Constraints prompt={prompt} />
+      </PromptPlane>
+    );
+  }
   if (locked) {
     return (
       <PromptPlane prompt={prompt}>
