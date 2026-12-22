@@ -23,6 +23,12 @@
   font-style: italic;
   font-display: swap;
 }
+/* the teacher's notes in the margin */
+@font-face {
+  font-family: "Homemade Apple";
+  src: url("/fonts/homemade-apple.woff2") format("woff2");
+  font-display: swap;
+}
 
 :root {
   --papel: #f4f4f2;
@@ -643,174 +649,108 @@ a {
   border-top: 2px solid var(--tinta);
 }
 
-/* the wait for a roast: the roast's own layout, with the teacher at work on the plane */
+/* the wait for a roast, in the roast's place: the teacher on the plane, the piece on the paper */
 .espera {
+  height: 560px;
   border-block: 2px solid var(--tinta);
-}
-.espera .plano {
-  position: relative;
-  height: 520px;
   overflow: hidden;
 }
-.espera .papel {
-  align-self: end;
-}
-.frase {
-  font-size: clamp(24px, 2.5vw, 34px);
-  font-weight: 700;
-  font-stretch: 112%;
-  letter-spacing: -0.02em;
-  line-height: 1.08;
-  text-wrap: balance;
-  animation: frase 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes frase {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-.espera .vereditos li {
-  background: transparent;
-  color: var(--tinta);
-  animation: lendo-restricao calc(var(--n) * 0.8s) calc(var(--i) * 0.8s) steps(1) infinite;
-}
-@keyframes lendo-restricao {
-  0% {
-    background: var(--amarelo);
-  }
-  10% {
-    background: transparent;
-  }
+.palco {
+  position: relative;
+  background: var(--amarelo);
+  overflow: hidden;
 }
 .professor {
   position: absolute;
-  inset: auto 0 0;
   width: 100%;
-  height: 350px;
+  height: 100%;
 }
-.professor * {
-  transform-box: view-box;
-  transition: transform 0.55s cubic-bezier(0.3, 1.2, 0.5, 1);
+.legenda {
+  position: absolute;
+  inset: auto 0 0;
+  height: 160px;
+  padding: 0 var(--margem) 30px;
+  display: flex;
+  align-items: flex-end;
+  background: linear-gradient(transparent 46px, var(--tinta) 46px);
+  color: var(--papel);
+  font-size: clamp(24px, 2.35vw, 32px);
+  font-weight: 650;
+  font-stretch: 108%;
+  line-height: 1.18;
+  letter-spacing: -0.012em;
 }
-.olhos {
-  animation: olhos 2.2s steps(5) infinite alternate;
+.legenda span {
+  display: block;
+  text-wrap: balance;
 }
-@keyframes olhos {
-  from {
-    transform: translateX(-7px);
-  }
-  to {
-    transform: translateX(9px);
-  }
+.legenda i {
+  display: inline-block;
+  font-style: normal;
 }
-.palpebras {
-  transform: scaleY(0);
-  transform-origin: 0 132px;
+.mesa-professor {
+  position: relative;
+  overflow: hidden;
 }
-.vapor {
-  transform-origin: 430px 230px;
-  animation: vapor 1.6s ease-in-out infinite alternate;
+.janela {
+  position: absolute;
+  inset: 0 0 58px;
+  overflow: hidden;
 }
-@keyframes vapor {
-  to {
-    transform: translateY(-5px) scaleX(-1);
-  }
+.lendo-aviso {
+  position: absolute;
+  inset: auto 0 0;
+  min-height: 58px;
+  padding: 8px var(--margem) 8px 40px;
+  align-content: center;
+  border-top: 2px solid var(--tinta);
+  background: var(--papel);
 }
-.ronco {
-  font: 800 44px var(--ui);
-  opacity: 0;
+.folha {
+  position: relative;
+  padding: 44px 0 60px 40px;
+  font-family: var(--texto);
+  will-change: transform;
 }
-.cabeca-prof {
-  transform-origin: 240px 210px;
+.folha-titulo {
+  width: calc(100% - 150px);
+  margin-bottom: 20px;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
-.sobrancelha-1 {
-  transform-origin: 208px 116px;
+.folha-corpo {
+  width: calc(100% - 170px);
+  font-size: 20px;
+  line-height: 1.72;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.sobrancelha-2 {
-  transform-origin: 272px 116px;
+.marcas,
+.lapis {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
 }
-.pose-coffee .caneca {
-  transform: translate(-172px, -72px) rotate(-8deg);
-  transform-origin: 430px 260px;
+.marcas {
+  width: 100%;
+  height: 100%;
 }
-.pose-coffee .palpebras,
-.pose-napping .palpebras {
-  transform: none;
+.lapis {
+  width: 10px;
+  height: 10px;
 }
-.pose-coffee .folha {
-  transform: translateY(60px);
+.risco {
+  fill: none;
+  stroke: var(--azul);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.pose-staring .olhos {
-  animation: none;
-  transform: translateY(-2px);
-}
-.pose-staring .sobrancelha-1 {
-  transform: translateY(-11px) rotate(-5deg);
-}
-.pose-staring .folha,
-.pose-away .folha {
-  transform: translateY(74px);
-}
-.pose-striking .lapis {
-  animation: riscar 0.5s ease-in-out infinite alternate;
-}
-@keyframes riscar {
-  from {
-    transform: translate(-86px, -2px);
-  }
-  to {
-    transform: translate(-10px, 8px);
-  }
-}
-.pose-scratching .cabeca-prof {
-  transform: rotate(-6deg);
-}
-.pose-scratching .lapis {
-  transform: translate(-34px, -142px);
-  animation: cocar 0.3s ease-in-out infinite alternate;
-}
-@keyframes cocar {
-  from {
-    transform: translate(-34px, -142px) rotate(4deg);
-  }
-  to {
-    transform: translate(-26px, -132px) rotate(-4deg);
-  }
-}
-.pose-sighing .cabeca-prof {
-  transform: translateY(12px);
-}
-.pose-sighing .sobrancelha-1 {
-  transform: translateY(7px) rotate(-12deg);
-}
-.pose-sighing .sobrancelha-2 {
-  transform: translateY(7px) rotate(12deg);
-}
-.pose-sighing .palpebras {
-  transform: scaleY(0.5);
-}
-.pose-napping .cabeca-prof {
-  transform: translateY(16px) rotate(11deg);
-}
-.pose-napping .folha {
-  transform: translateY(50px) rotate(-5deg);
-  transform-origin: 240px 290px;
-}
-.pose-napping .ronco {
-  opacity: 1;
-  animation: ronco 2s infinite;
-}
-@keyframes ronco {
-  from {
-    transform: translate(0, 14px);
-  }
-  to {
-    transform: translate(14px, -16px);
-  }
-}
-.pose-away .pessoa {
-  transform: translateX(-560px);
+.nota {
+  fill: var(--azul);
 }
 
 /* duel: two blind roasts, A and B; the vote sits under each score */
@@ -1122,11 +1062,35 @@ q {
     grid-column: 1;
     padding: 16px 0 0;
   }
-  .espera .plano {
-    height: 350px;
+  .espera {
+    height: 700px;
+    grid-template-rows: 372px 10px 1fr;
   }
-  .professor {
-    height: 250px;
+  .legenda {
+    height: 120px;
+    padding-bottom: 18px;
+    font-size: 22px;
+  }
+  .janela {
+    bottom: 66px;
+  }
+  .lendo-aviso {
+    min-height: 66px;
+    padding-inline: var(--margem);
+    font-size: 15px;
+  }
+  .folha {
+    padding: 22px 0 40px 20px;
+  }
+  .folha-titulo {
+    width: calc(100% - 90px);
+    margin-bottom: 12px;
+    font-size: 25px;
+  }
+  .folha-corpo {
+    width: calc(100% - 112px);
+    font-size: 17px;
+    line-height: 1.7;
   }
   .roast .plano {
     order: 3;
@@ -1165,11 +1129,7 @@ q {
   .agora {
     transition: none;
   }
-  .lendo::before,
-  .frase,
-  .espera li,
-  .professor * {
-    animation: none !important;
-    transition: none;
+  .lendo::before {
+    animation: none;
   }
 }

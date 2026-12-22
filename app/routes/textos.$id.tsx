@@ -251,8 +251,9 @@ export default function TextPage({ loaderData, actionData }: Route.ComponentProp
               </div>
               {reading === version.number && (
                 <RoastWait
+                  title={version.title}
+                  body={version.body}
                   seed={loaderData.id * 100 + version.number}
-                  constraints={prompt.constraints.length}
                   canWrite={state.status === "open"}
                 />
               )}
