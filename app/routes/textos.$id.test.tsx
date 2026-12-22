@@ -154,7 +154,7 @@ test("an open text offers today's free roast, then the paid one per version, dis
       title: "Chuva",
       body: "Choveu.",
       state: { status: "open", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
-      prompt: { id: 1, language: "pt-BR", theme: "Um guarda-chuva.", constraints: [], wordRange: { min: 1, max: 9 } },
+      prompt: { id: 1, language: "pt-BR", theme: "Um guarda-chuva.", constraints: ["Sem diálogo.", "Sem adjetivos."], wordRange: { min: 1, max: 9 } },
       versions: [{ number: 1, title: "Chuva", body: "Choveu.", checks: [], createdAt: locksAt }],
       freeLeft,
       paidLeft: 5,
@@ -178,6 +178,10 @@ test("an open text offers today's free roast, then the paid one per version, dis
   const reading = page(2, 0, 1);
   expect(reading).toContain('<p class="lendo"><b>Lendo seu texto…</b> Pode levar até um minuto.</p>');
   expect(reading).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Lendo seu texto…</button>');
+  // The wait stands where the roast will be, with a square per constraint.
+  expect(reading).toMatch(/<article[^>]* id="versao-1".*<section class="espera faixa">.*<h4>Lendo seu texto…<\/h4>.*<\/article>/s);
+  expect(reading).toMatch(/<li style="--i:0">1<\/li><li style="--i:1">2<\/li><\/ol><p>Pode levar até um minuto\. Enquanto isso, dá para/);
+  expect(page(2, 1)).not.toContain('class="espera');
 });
 
 test("a duel shows roasts A and B, each with a vote form, then marks the writer's pick", () => {
