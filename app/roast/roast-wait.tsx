@@ -7,7 +7,7 @@ import { Stage } from "./wait/stage";
 /**
  * The wait for a roast, in the roast's place: a teacher reads and pencils the piece while a caption
  * tells on him. The scene is hidden from screen readers, which get "reading your piece" from the
- * notice beside the send button.
+ * notice under it.
  */
 export function RoastWait({ title, body, seed, canWrite }: { title: string; body: string; seed: number; canWrite: boolean }) {
   const t = useStrings().versions;

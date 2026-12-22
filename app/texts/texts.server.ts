@@ -35,6 +35,8 @@ export type TextSummary = {
   theme: string;
   state: TextState;
   versionCount: number;
+  /** Finished roasts of any version; a duel's two count as two. */
+  roastCount: number;
 };
 
 export type Draft = { title: string; body: string };
@@ -221,7 +223,7 @@ export async function getText(
   return { id, prompt: textPrompt, title, body, state: stateOf(row, now), versions };
 }
 
-/** The user's texts, newest activity first. */
+/** The user's texts, newest activity first. A locked text goes by its last version's title, not the draft's. */
 export async function listMyTexts(d1: D1Database, userId: string, now: Date): Promise<TextSummary[]> {
   const rows = await drizzle(d1)
     .select({
@@ -230,15 +232,19 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
       theme: prompt.theme,
       firstSentAt: userText.firstSentAt,
       locksAt: userText.locksAt,
+      sentTitle: sql<string | null>`(SELECT title FROM text_version WHERE text_id = ${userText.id} ORDER BY number DESC LIMIT 1)`,
       versionCount: sql<number>`(SELECT count(*) FROM text_version WHERE text_id = ${userText.id})`,
+      roastCount: sql<number>`(SELECT count(*) FROM roast r JOIN text_version v ON v.id = r.text_version_id
+        WHERE v.text_id = ${userText.id} AND r.status = 'done')`,
     })
     .from(userText)
     .innerJoin(prompt, eq(prompt.id, userText.promptId))
     .where(eq(userText.userId, userId))
     .orderBy(desc(userText.updatedAt), desc(userText.id))
     .all();
-  return rows.map(({ firstSentAt, locksAt, ...summary }) => ({
-    ...summary,
-    state: stateOf({ firstSentAt, locksAt }, now),
-  }));
+  return rows.map(({ firstSentAt, locksAt, sentTitle, ...summary }) => {
+    const state = stateOf({ firstSentAt, locksAt }, now);
+    const title = state.status === "locked" ? (sentTitle ?? summary.title) : summary.title;
+    return { ...summary, title, state };
+  });
 }

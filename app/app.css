@@ -175,6 +175,13 @@ a {
   color: var(--cinza);
   cursor: not-allowed;
 }
+.btn[aria-disabled="true"],
+.btn[aria-disabled="true"]:hover {
+  background: transparent;
+  border-color: var(--cinza);
+  color: var(--cinza);
+  cursor: not-allowed;
+}
 .btn small {
   font-weight: 400;
   font-size: 14px;
@@ -304,6 +311,10 @@ a {
   font-size: 15px;
   color: var(--cinza);
 }
+.lista .estado strong {
+  font-weight: 600;
+  color: var(--tinta);
+}
 .lista .estado {
   grid-column: 3;
   padding-left: 40px;
@@ -363,12 +374,12 @@ a {
 }
 .estado a {
   color: var(--tinta);
+  text-decoration: underline;
 }
 .estado .feito {
   color: var(--tinta);
 }
-.estado .feito::before,
-.lendo::before {
+.estado .feito::before {
   content: "";
   display: inline-block;
   width: 8px;
@@ -458,27 +469,6 @@ a {
 .aviso a {
   text-decoration: underline;
 }
-.aviso .btn {
-  padding: 8px 14px;
-  font-size: 15px;
-}
-.btn.destaque {
-  background: var(--amarelo);
-  color: var(--tinta);
-}
-.btn.destaque:hover {
-  background: var(--tinta);
-  border-color: var(--tinta);
-  color: var(--papel);
-}
-.lendo::before {
-  animation: lendo 1.2s steps(2, jump-none) infinite;
-}
-@keyframes lendo {
-  to {
-    background: var(--amarelo);
-  }
-}
 .acoes {
   display: flex;
   gap: 12px;
@@ -538,115 +528,349 @@ a {
   font-stretch: 112%;
 }
 
-/* versions and roasts: the teacher speaks from the plane; verdicts as large squares */
-.versoes > h2 {
-  padding: 40px var(--margem) 16px;
+/* a text's page: the prompt steps back, the versions lead */
+.cabecalho .plano,
+.cabecalho .papel {
+  padding-block: 24px;
+}
+.cabecalho .tema {
   font-size: 22px;
-  font-weight: 650;
-  font-stretch: 112%;
-  border-top: 2px solid var(--tinta);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  max-width: 34ch;
 }
-.versoes > p {
-  padding: 0 var(--margem) 16px;
+.cabecalho .titulo {
+  font-size: 34px;
+  padding-bottom: 10px;
 }
-.versao {
+.cabecalho .estado {
+  margin-top: 10px;
+}
+
+/* the trail: one stop per version, then the draft, always on screen */
+.trilha {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--papel);
+  border-block: 2px solid var(--tinta);
+}
+.trilha a {
+  flex: none;
+  min-width: 148px;
+  height: 64px;
+  padding: 0 16px 0 14px;
   display: grid;
-  grid-template-columns: 6fr 14px 6fr;
-  padding: 20px var(--margem) 28px;
-  border-top: 1px solid var(--fio);
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-content: center;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
+  border-right: 1px solid var(--fio);
+  border-left: 6px solid transparent;
+}
+.trilha a:first-child {
+  padding-left: calc(var(--margem) - 6px);
+}
+.trilha a:hover {
+  background: var(--amarelo-suave);
+}
+.trilha a:focus-visible {
+  outline-offset: -3px;
+}
+.trilha a[aria-current] {
+  background: var(--amarelo);
+  border-left-color: var(--azul);
+}
+.trilha b {
+  grid-row: span 2;
+  font-weight: 760;
+  font-stretch: 112%;
+  font-size: 30px;
+  line-height: 1;
+}
+.trilha strong {
   font-size: 15px;
+  font-weight: 650;
+}
+.trilha a:not(:has(b)) {
+  grid-template-columns: 1fr;
+}
+.trilha small {
+  font-size: 13px;
   color: var(--cinza);
 }
-.versao h3 {
-  font: 600 26px/1.2 var(--texto);
-  color: var(--tinta);
-  margin-bottom: 4px;
+.trilha a[aria-current] small {
+  color: var(--sobre-amarelo);
 }
-.versao summary {
-  list-style: none;
-  margin-top: 10px;
-  color: var(--tinta);
+.versoes .regua {
+  top: 68px;
+  border-top: 0;
+}
+.versoes .regua .aviso a {
+  font-weight: 600;
+}
+.recado p {
+  padding: 12px var(--margem);
+  border-bottom: 2px solid var(--tinta);
+  font-size: 16px;
+}
+.recado a,
+.lk {
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
 }
-.corpo {
-  margin-top: 12px;
-  max-width: 64ch;
-  white-space: pre-wrap;
-  font: 400 18px/1.6 var(--texto);
-  color: var(--tinta);
+
+.versoes .espera {
+  border-top: 0;
 }
-.versao .acoes {
-  grid-column: 3;
-  align-self: start;
+
+/* reading: what is said about the text on the left, the text always on the right */
+.leitura {
+  display: grid;
+  grid-template-columns: 6fr 14px 6fr;
+}
+.lado {
+  padding: 28px var(--margem) 56px;
+}
+.lado.critico {
+  background: var(--amarelo);
+  --cinza: var(--sobre-amarelo);
+}
+.leitura:not(:has(.critico)) > .borda {
+  background: var(--fio);
+}
+.lado > h2 {
+  font: 650 24px/1.2 var(--ui);
+  font-stretch: 112%;
+  margin-bottom: 14px;
+}
+.lado > p {
+  font-size: 17px;
+  line-height: 1.5;
+  max-width: 34em;
+}
+.lado > [role="alert"] {
+  margin-bottom: 18px;
+}
+.lado > .abas {
+  display: flex;
+  width: fit-content;
+  margin-bottom: 24px;
+}
+.lado .restricoes {
+  position: static;
+  padding: 32px 0 0;
+}
+.lado .abas + .restricoes {
+  padding-top: 0;
+}
+.obra {
+  padding: 28px var(--margem) 72px 40px;
+}
+.obra h2 {
+  font: 600 32px/1.15 var(--texto);
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.barra {
+  display: flex;
   flex-wrap: wrap;
-  padding-left: 26px;
+  gap: 10px 20px;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 24px;
+  font-size: 15px;
+}
+.continuar {
+  margin-left: auto;
+}
+.continuar .lk {
+  min-height: 44px;
+}
+.abas {
+  display: inline-flex;
+  max-width: 100%;
+  border: 2px solid var(--tinta);
+}
+.abas a {
+  min-height: 40px;
+  padding: 6px 14px;
+  display: grid;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.abas a + a {
+  border-left: 2px solid var(--tinta);
+}
+.abas a:hover {
+  background: var(--amarelo-suave);
+}
+.abas a[aria-current] {
+  background: var(--tinta);
+  color: var(--papel);
+}
+.corpo {
+  max-width: 62ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 20px/1.75 var(--texto);
+}
+.corpo mark {
+  background: var(--amarelo-suave);
+  color: inherit;
+  padding: 1px 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  scroll-margin-block: 100px;
+}
+.corpo mark.apontado {
+  background: var(--amarelo);
+}
+.corpo sup {
+  margin-left: 3px;
+  font: 750 13px/1 var(--ui);
+  color: var(--azul);
+}
+ins {
+  background: #e3e8fb;
+  text-decoration: underline 2px var(--azul);
+  text-underline-offset: 4px;
+}
+del {
+  color: var(--cinza);
+}
+del + ins {
+  margin-left: 0.25em;
+}
+.nada {
+  margin-bottom: 18px;
+  font-size: 17px;
+}
+.pedir {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.pedir p {
+  font-size: 15px;
+  line-height: 1.5;
+  max-width: 34em;
+}
+.roast ~ .pedir,
+.roast ~ p {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 2px solid var(--tinta);
+}
+.critico .btn.vazado:hover {
+  background: var(--papel);
+}
+
+/* the teacher speaks from the plane; suggestions numbered as in the text; verdicts as squares */
+.roast {
+  scroll-margin-top: 90px;
 }
 .roast:focus {
   outline: none;
 }
-.roast {
-  border-top: 2px solid var(--tinta);
-}
-.prof strong {
-  display: block;
-  font-size: 20px;
-  font-weight: 700;
+.prof h2 {
+  font: 700 20px/1.2 var(--ui);
   font-stretch: 112%;
 }
-.prof span {
-  display: block;
-  margin-top: 6px;
+.prof p {
+  margin-top: 4px;
   font-size: 15px;
   color: var(--sobre-amarelo);
 }
 .fala {
-  font-size: 23px;
+  margin: 16px 0 24px;
+  font-size: 21px;
   line-height: 1.42;
   font-weight: 450;
   max-width: 30em;
   white-space: pre-wrap;
 }
-.roast .plano {
-  justify-content: flex-start;
-  gap: 18px;
+.roast h3 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.sugestoes {
+  margin: 10px 0 28px;
+  max-width: 40em;
+}
+.sugestoes li {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  padding: 14px 0;
+  border-top: 1px solid var(--sobre-amarelo);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.numero {
+  font-weight: 750;
+  font-stretch: 112%;
+  font-size: 24px;
+  line-height: 1.1;
+}
+.sugestoes button {
+  text-align: left;
+  cursor: pointer;
+}
+.sugestoes button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sugestoes .ja {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.citado {
+  margin-top: 6px;
+  font-size: 16px;
 }
 .placar {
-  align-self: end;
+  padding-top: 14px;
+  border-top: 2px solid var(--tinta);
+  max-width: 40em;
 }
-.placar h4 {
-  font: 700 20px/1.2 var(--ui);
-  font-stretch: 112%;
+.placar summary {
+  cursor: pointer;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .vereditos {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 18px 0 16px;
+  gap: 6px;
+  margin: 12px 0;
 }
 .vereditos li {
-  width: 72px;
-  height: 72px;
-  padding: 6px 8px;
+  width: 40px;
+  height: 40px;
+  padding: 4px 6px;
   border: 2px solid var(--tinta);
   font-weight: 700;
-  font-size: 20px;
+  font-size: 16px;
   line-height: 1;
   background: var(--tinta);
   color: var(--amarelo);
 }
-.vereditos .nao,
-.checks .nao::before {
-  background: transparent;
+.vereditos .nao {
   border-color: var(--azul);
   color: var(--azul);
-  background-image: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--azul) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
-}
-.placar p {
-  font-size: 17px;
-  padding-top: 14px;
-  border-top: 2px solid var(--tinta);
+  background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--azul) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--papel);
 }
 
 /* the wait for a roast, in the roast's place: the teacher on the plane, the piece on the paper */
@@ -753,64 +977,29 @@ a {
   fill: var(--azul);
 }
 
-/* duel: two blind roasts, A and B; the vote sits under each score */
-.duelo {
-  border-top: 2px solid var(--tinta);
-}
+/* old duels: two blind roasts, A and B; the vote comes after the reading */
 .duelo-intro {
-  padding: 28px var(--margem) 24px;
-  font-size: 17px;
-  line-height: 1.5;
-  max-width: 62ch;
-  color: var(--cinza);
-}
-.duelo-intro strong {
-  color: var(--tinta);
-  font-weight: 700;
-  font-stretch: 112%;
+  margin-bottom: 24px;
 }
 .voto {
-  margin-top: 18px;
+  margin-top: 24px;
 }
-.placar .escolha {
+.escolha {
   display: inline-block;
-  margin-top: 18px;
+  margin-top: 24px;
   padding: 8px 14px;
   border: 2px solid var(--tinta);
-  background: var(--amarelo);
+  background: var(--papel);
   font-weight: 700;
   font-stretch: 112%;
 }
-.checks {
-  padding: 32px var(--margem) 48px;
-}
 .checks li {
-  display: grid;
-  grid-template-columns: 30px 1fr;
-  column-gap: 12px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--fio);
-}
-.checks li::before {
-  content: "";
-  grid-row: span 2;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  border: 2px solid var(--tinta);
-  background: var(--tinta);
+  padding: 10px 0;
 }
 .checks .r {
   font-size: 16px;
   line-height: 1.35;
-  font-weight: 560;
-}
-.st {
-  font-size: 14px;
   font-weight: 650;
-  color: var(--azul);
-  margin-left: 6px;
-  white-space: nowrap;
 }
 .ev {
   margin-top: 4px;
@@ -824,51 +1013,20 @@ q {
   font-style: italic;
   color: var(--tinta);
 }
-.critica {
-  grid-column: 3;
-  padding: 32px var(--margem) 56px 40px;
-}
-.critica h5 {
-  font-size: 15px;
-  font-weight: 650;
-  margin-bottom: 18px;
-}
-.sugestoes {
-  counter-reset: s;
-  display: grid;
-  gap: 22px;
-  max-width: 40em;
-}
-.sugestoes li {
-  counter-increment: s;
-  display: grid;
-  grid-template-columns: 36px 1fr;
-  column-gap: 8px;
-  font-size: 17px;
-  line-height: 1.6;
-}
-.sugestoes li::before {
-  content: counter(s);
-  grid-row: span 2;
-  font-weight: 750;
-  font-stretch: 112%;
-  font-size: 24px;
-  line-height: 1.1;
-}
-.sugestoes q {
-  background: var(--amarelo-suave);
-  padding: 1px 3px;
-}
 .fecho {
-  margin-top: 40px;
+  margin-top: 28px;
   padding-top: 18px;
   border-top: 2px solid var(--tinta);
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 650;
   font-stretch: 112%;
   letter-spacing: -0.02em;
   line-height: 1.15;
-  max-width: 22ch;
+  max-width: 24ch;
+}
+.leitura .citado,
+.so-celular {
+  display: none;
 }
 /* thumbs-down: quiet under the closing line, a plain form once opened */
 .nao-ajudou {
@@ -907,6 +1065,7 @@ q {
 .nao-ajudou textarea {
   padding: 10px 12px;
   border: 2px solid var(--tinta);
+  background: var(--papel);
   font: 400 17px/1.5 var(--texto);
   resize: vertical;
   caret-color: var(--azul);
@@ -1055,13 +1214,6 @@ q {
     min-height: 50vh;
     padding: 14px 16px;
   }
-  .versao {
-    grid-template-columns: 1fr;
-  }
-  .versao .acoes {
-    grid-column: 1;
-    padding: 16px 0 0;
-  }
   .espera {
     height: 700px;
     grid-template-rows: 372px 10px 1fr;
@@ -1092,35 +1244,79 @@ q {
     font-size: 17px;
     line-height: 1.7;
   }
-  .roast .plano {
-    order: 3;
+  .cabecalho .plano,
+  .cabecalho .papel {
+    padding-block: 14px;
   }
-  .roast .borda {
-    order: 2;
+  .cabecalho .tema {
+    font-size: 17px;
   }
-  .vereditos li {
-    width: 44px;
-    height: 44px;
-    font-size: 16px;
-    padding: 4px 6px;
+  .cabecalho .titulo {
+    font-size: 26px;
+  }
+  .trilha a {
+    min-width: 118px;
+    height: 56px;
+  }
+  .trilha b {
+    font-size: 24px;
+  }
+  /* While writing, the screen is for the text and its ruler. */
+  .versoes:has(.regua) .trilha {
+    position: static;
+  }
+  .cabecalho .data {
+    display: none;
+  }
+  .versoes .regua {
+    top: 0;
+    border-top: 2px solid var(--tinta);
+  }
+  .leitura {
+    grid-template-columns: 1fr;
+  }
+  .lado,
+  .obra {
+    padding: 20px var(--margem) 40px;
+  }
+  .leitura > .borda {
+    display: none;
+  }
+  .lado:not(.critico) {
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--tinta);
+  }
+  .so-celular {
+    display: flex;
+    margin: 14px var(--margem);
+  }
+  .so-celular a {
+    flex: 1;
+    text-align: center;
+  }
+  [data-ver="texto"] > .lado,
+  [data-ver="critica"] > .obra,
+  [data-ver="critica"] > .escrita {
+    display: none;
+  }
+  .leitura .citado {
+    display: block;
+  }
+  .barra {
+    margin-bottom: 16px;
+  }
+  .continuar {
+    margin-left: 0;
+  }
+  .obra h2 {
+    font-size: 28px;
+  }
+  .corpo {
+    font-size: 18px;
+    line-height: 1.7;
   }
   .fala {
     font-size: 19px;
-  }
-  .checks {
-    padding: 22px var(--margem) 26px;
-    border-bottom: 2px solid var(--tinta);
-  }
-  .critica {
-    grid-column: 1;
-    padding: 22px var(--margem) 36px;
-  }
-  .sugestoes li {
-    grid-template-columns: 28px 1fr;
-    font-size: 16.5px;
-  }
-  .fecho {
-    font-size: 23px;
   }
 }
 
@@ -1128,8 +1324,5 @@ q {
   .marcador,
   .agora {
     transition: none;
-  }
-  .lendo::before {
-    animation: none;
   }
 }

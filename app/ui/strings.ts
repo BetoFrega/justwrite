@@ -22,6 +22,14 @@ const dayParts = (locale: string) =>
   new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone: TIME_ZONE });
 const ptDay = dayParts("pt-BR");
 const enDay = dayParts("en-US");
+const ptTime = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: TIME_ZONE });
+const enTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: TIME_ZONE });
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** 0 for a date on the same São Paulo day as now, 1 for the day before; São Paulo has no DST. */
+const daysAgo = (date: Date, now: Date) => {
+  const day = (d: Date) => Math.floor((d.getTime() - 3 * 60 * 60 * 1000) / DAY_MS);
+  return day(now) - day(date);
+};
 const partOf = (format: Intl.DateTimeFormat, date: Date, type: string) =>
   format.formatToParts(date).find((p) => p.type === type)!.value.replace(".", "");
 
@@ -33,6 +41,11 @@ const PT = {
   dateTime: (date: Date) => ptDateTime.format(date),
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
+  /** "hoje, 10:53", "ontem, 21:41" or "19 dez, 15:43". */
+  moment: (date: Date, now: Date) => {
+    const day = ["hoje", "ontem"][daysAgo(date, now)] ?? `${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`;
+    return `${day}, ${ptTime.format(date)}`;
+  },
   credits: (n: number) => (n === 1 ? "1 crédito" : `${n} créditos`),
   untitled: "Sem título",
   crash: {
@@ -54,7 +67,11 @@ const PT = {
   texts: {
     heading: "Meus textos",
     empty: "Você ainda não escreveu nenhum texto.",
-    versions: (n: number) => `Versões: ${n}.`,
+    versions: (n: number) => (n === 1 ? "1 versão" : `${n} versões`),
+    roasts: (n: number) => (n === 0 ? "sem crítica" : n === 1 ? "1 crítica" : `${n} críticas`),
+    /** On today's page, the way to the text's own page. */
+    toVersions: "Ver as versões e as críticas",
+    toLocked: "Ler o texto e as críticas",
   },
   state: {
     draft: "Rascunho, ainda não enviado",
@@ -83,25 +100,54 @@ const PT = {
     save: "Salvar",
     /** After `save` where there is room. */
     saveWhat: " rascunho",
-    send: "Enviar versão",
+    send: (n: number) => (n === 1 ? "Enviar versão" : `Enviar versão ${n}`),
   },
   versions: {
     heading: "Versões",
-    none: "Nenhuma versão enviada.",
-    name: (n: number, title: string) => `Versão ${n}: ${title}`,
-    sentAt: (date: string) => `Enviada em ${date}`,
-    read: "Ler a versão enviada",
-    sent: (n: number) => `Versão ${n} enviada.`,
-    see: "Ver a versão enviada",
+    name: (n: number) => `Versão ${n}`,
+    noRoast: "sem crítica",
+    roasts: (n: number) => `${n} críticas`,
+    score: (met: number, total: number) => `${met} de ${total}`,
+    beingRead: "sendo lida",
+    draft: "Rascunho",
+    unsent: "Não enviado",
+    changedSince: (n: number) => `mudou desde a ${n}`,
+    sameAs: (n: number) => `igual à ${n}`,
+    draftChanged: (n: number) => `O rascunho mudou desde a versão ${n}.`,
+    draftSame: (n: number) => `O rascunho está igual à versão ${n}.`,
+    /** The two halves of the page, one at a time on phones. */
+    show: "Mostrar",
+    text: "Texto",
+    roast: "Crítica",
+    roastAndRules: "Crítica e restrições",
+    whatChanged: (n: number) => `O que mudou desde a ${n}`,
+    removed: "removido:",
+    added: "novo:",
+    noChange: "Nada mudou no texto.",
+    continueFrom: "Continuar a partir desta",
+    continued: (n: number) => `O rascunho agora parte da versão ${n}.`,
+    undo: "Desfazer",
+    noRoastYet: (n: number) => `A versão ${n} não tem crítica.`,
+    ask: (n: number) => `Pedir a crítica da versão ${n}`,
+    askAnother: (n: number) => `Pedir outra crítica da versão ${n}`,
+    askPaid: (label: string) => `${label} · 1 crédito`,
+    usesFree: "Usa a crítica grátis de hoje.",
+    usesCredit: (balance: number) => `Você já usou a crítica grátis de hoje. Esta gasta 1 dos seus ${balance} créditos.`,
+    usesLastCredit: "Você já usou a crítica grátis de hoje. Esta gasta o seu último crédito.",
+    newer: (n: number) => `A versão ${n} é a mais nova.`,
+    readingOther: (n: number) => `O professor está lendo a versão ${n}. Dá para pedir outra crítica depois.`,
+    askingClosed: "O prazo para pedir a crítica deste texto terminou.",
+    unsentHeading: "Este rascunho não foi enviado.",
+    unsentWhy: "O prazo terminou com mudanças feitas depois da última versão. Elas não contam como versão, mas continuam aqui para você ler e copiar.",
     reading: "Lendo seu texto…",
     wait: "Pode levar até um minuto.",
-    keepWriting: "Enquanto isso, dá para continuar escrevendo.",
+    keepWriting: "Enquanto isso, dá para continuar escrevendo no rascunho.",
+    readingVersion: (n: number) => `O professor está lendo a versão ${n}.`,
     ready: (n: number) => `A crítica da versão ${n} está pronta.`,
     seeRoast: "Ver a crítica",
-    freeRoast: "Pedir a crítica grátis de hoje",
-    noCredits: "Sem créditos",
-    paidRoast: "Crítica extra · 1 crédito",
-    roastFrom: (date: string) => `Crítica de ${date}`,
+    roastOf: (n: number) => `Crítica da versão ${n}`,
+    roastFrom: (moment: string) => `Crítica de ${moment}`,
+    alreadyChanged: "Você já mudou este trecho.",
   },
   roast: {
     level: {
@@ -120,8 +166,9 @@ const PT = {
     estimated: (level: string) => `Nível estimado: ${level}`,
     met: "cumprida",
     notMet: "não cumprida",
-    score: (met: number, total: number) => `${met} de ${total} cumpridas.`,
+    score: (met: number, total: number) => `${met} de ${total} restrições cumpridas`,
     suggestions: "Sugestões",
+    metConstraints: (n: number) => (n === 1 ? "Ver a cumprida" : `Ver as ${n} cumpridas`),
     thanks: "Obrigado, anotado.",
     unhelpful: "Esta crítica não ajudou",
     whatWasMissing: "O que faltou ou o que estava errado?",
@@ -187,6 +234,10 @@ const EN: Strings = {
   nav: { label: "Main", language: "Language", today: "today", texts: "my writing", signOut: "Sign out" },
   dateTime: (date) => enDateTime.format(date),
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
+  moment: (date, now) => {
+    const day = ["today", "yesterday"][daysAgo(date, now)] ?? `${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`;
+    return `${day}, ${enTime.format(date)}`;
+  },
   credits: (n) => (n === 1 ? "1 credit" : `${n} credits`),
   untitled: "Untitled",
   crash: {
@@ -208,7 +259,10 @@ const EN: Strings = {
   texts: {
     heading: "My writing",
     empty: "Nothing here yet. Today’s theme is waiting.",
-    versions: (n) => (n === 1 ? "1 version." : `${n} versions.`),
+    versions: (n) => (n === 1 ? "1 version" : `${n} versions`),
+    roasts: (n) => (n === 0 ? "no roast yet" : n === 1 ? "1 roast" : `${n} roasts`),
+    toVersions: "See your versions and roasts",
+    toLocked: "Read your piece and its roasts",
   },
   state: {
     draft: "Draft, not submitted yet",
@@ -234,25 +288,53 @@ const EN: Strings = {
     saved: "Draft saved.",
     save: "Save",
     saveWhat: " draft",
-    send: "Submit version",
+    send: (n) => (n === 1 ? "Submit version" : `Submit version ${n}`),
   },
   versions: {
     heading: "Versions",
-    none: "Nothing submitted yet.",
-    name: (n, title) => `Version ${n}: ${title}`,
-    sentAt: (date) => `Submitted ${date}`,
-    read: "Read this version",
-    sent: (n) => `Version ${n} submitted.`,
-    see: "See the submitted version",
+    name: (n) => `Version ${n}`,
+    noRoast: "no roast",
+    roasts: (n) => `${n} roasts`,
+    score: (met, total) => `${met} of ${total}`,
+    beingRead: "being read",
+    draft: "Draft",
+    unsent: "Not submitted",
+    changedSince: (n) => `changed since ${n}`,
+    sameAs: (n) => `same as ${n}`,
+    draftChanged: (n) => `Your draft has changed since version ${n}.`,
+    draftSame: (n) => `Your draft is the same as version ${n}.`,
+    show: "Show",
+    text: "Piece",
+    roast: "Roast",
+    roastAndRules: "Roast and constraints",
+    whatChanged: (n) => `What changed since ${n}`,
+    removed: "removed:",
+    added: "added:",
+    noChange: "Nothing changed in the piece.",
+    continueFrom: "Pick up from here",
+    continued: (n) => `Your draft now starts from version ${n}.`,
+    undo: "Undo",
+    noRoastYet: (n) => `Version ${n} hasn’t been roasted.`,
+    ask: (n) => `Roast version ${n}`,
+    askAnother: (n) => `Roast version ${n} again`,
+    askPaid: (label) => `${label} · 1 credit`,
+    usesFree: "This is today’s free roast.",
+    usesCredit: (balance) => `You’ve used today’s free roast. This one takes 1 of your ${balance} credits.`,
+    usesLastCredit: "You’ve used today’s free roast. This one takes your last credit.",
+    newer: (n) => `Version ${n} is your latest.`,
+    readingOther: (n) => `Version ${n} is being read right now. You can ask for another roast after that.`,
+    askingClosed: "This piece is locked, so it can’t get new roasts.",
+    unsentHeading: "This draft was never submitted.",
+    unsentWhy: "Time ran out with changes made after your last version. They don’t count as a version, but they’re here to read and copy.",
     reading: "Reading your piece…",
     wait: "This can take up to a minute.",
-    keepWriting: "You can keep writing in the meantime.",
+    keepWriting: "You can keep working on your draft in the meantime.",
+    readingVersion: (n) => `Version ${n} is being read.`,
     ready: (n) => `The roast of version ${n} is ready.`,
     seeRoast: "See the roast",
-    freeRoast: "Get today’s free roast",
-    noCredits: "No credits left",
-    paidRoast: "Another roast · 1 credit",
-    roastFrom: (date) => `Roast from ${date}`,
+    roastOf: (n) => `Roast of version ${n}`,
+    roastFrom: (moment) => `Roast from ${moment}`,
+    alreadyChanged: "You’ve already changed this part.",
   },
   roast: {
     level: {
@@ -270,8 +352,9 @@ const EN: Strings = {
     estimated: (level) => `Reads as: ${level}`,
     met: "met",
     notMet: "not met",
-    score: (met, total) => `${met} of ${total} met.`,
+    score: (met, total) => `${met} of ${total} constraints met`,
     suggestions: "Suggestions",
+    metConstraints: (n) => (n === 1 ? "See the one you met" : `See the ${n} you met`),
     thanks: "Thanks, noted.",
     unhelpful: "This roast didn’t help",
     whatWasMissing: "What was missing or wrong?",
