@@ -23,6 +23,12 @@
   font-style: italic;
   font-display: swap;
 }
+/* the teacher's notes in the margin */
+@font-face {
+  font-family: "Homemade Apple";
+  src: url("/fonts/homemade-apple.woff2") format("woff2");
+  font-display: swap;
+}
 
 :root {
   --papel: #f4f4f2;
@@ -643,6 +649,110 @@ a {
   border-top: 2px solid var(--tinta);
 }
 
+/* the wait for a roast, in the roast's place: the teacher on the plane, the piece on the paper */
+.espera {
+  height: 560px;
+  border-block: 2px solid var(--tinta);
+  overflow: hidden;
+}
+.palco {
+  position: relative;
+  background: var(--amarelo);
+  overflow: hidden;
+}
+.professor {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.legenda {
+  position: absolute;
+  inset: auto 0 0;
+  height: 160px;
+  padding: 0 var(--margem) 30px;
+  display: flex;
+  align-items: flex-end;
+  background: linear-gradient(transparent 46px, var(--tinta) 46px);
+  color: var(--papel);
+  font-size: clamp(24px, 2.35vw, 32px);
+  font-weight: 650;
+  font-stretch: 108%;
+  line-height: 1.18;
+  letter-spacing: -0.012em;
+}
+.legenda span {
+  display: block;
+  text-wrap: balance;
+}
+.legenda i {
+  display: inline-block;
+  font-style: normal;
+}
+.mesa-professor {
+  position: relative;
+  overflow: hidden;
+}
+.janela {
+  position: absolute;
+  inset: 0 0 58px;
+  overflow: hidden;
+}
+.lendo-aviso {
+  position: absolute;
+  inset: auto 0 0;
+  min-height: 58px;
+  padding: 8px var(--margem) 8px 40px;
+  align-content: center;
+  border-top: 2px solid var(--tinta);
+  background: var(--papel);
+}
+.folha {
+  position: relative;
+  padding: 44px 0 60px 40px;
+  font-family: var(--texto);
+  will-change: transform;
+}
+.folha-titulo {
+  width: calc(100% - 150px);
+  margin-bottom: 20px;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.folha-corpo {
+  width: calc(100% - 170px);
+  font-size: 20px;
+  line-height: 1.72;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.marcas,
+.lapis {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.marcas {
+  width: 100%;
+  height: 100%;
+}
+.lapis {
+  width: 10px;
+  height: 10px;
+}
+.risco {
+  fill: none;
+  stroke: var(--azul);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nota {
+  fill: var(--azul);
+}
+
 /* duel: two blind roasts, A and B; the vote sits under each score */
 .duelo {
   border-top: 2px solid var(--tinta);
@@ -951,6 +1061,36 @@ q {
   .versao .acoes {
     grid-column: 1;
     padding: 16px 0 0;
+  }
+  .espera {
+    height: 700px;
+    grid-template-rows: 372px 10px 1fr;
+  }
+  .legenda {
+    height: 120px;
+    padding-bottom: 18px;
+    font-size: 22px;
+  }
+  .janela {
+    bottom: 66px;
+  }
+  .lendo-aviso {
+    min-height: 66px;
+    padding-inline: var(--margem);
+    font-size: 15px;
+  }
+  .folha {
+    padding: 22px 0 40px 20px;
+  }
+  .folha-titulo {
+    width: calc(100% - 90px);
+    margin-bottom: 12px;
+    font-size: 25px;
+  }
+  .folha-corpo {
+    width: calc(100% - 112px);
+    font-size: 17px;
+    line-height: 1.7;
   }
   .roast .plano {
     order: 3;
