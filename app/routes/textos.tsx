@@ -36,7 +36,12 @@ export default function Texts({ loaderData }: Route.ComponentProps) {
                   <p className="sub">{text.theme}</p>
                 </div>
                 <p className="estado">
-                  {stateLabel(text.state, t)}. {t.texts.versions(text.versionCount)}
+                  {text.versionCount > 0 && (
+                    <strong>
+                      {t.texts.versions(text.versionCount)}, {t.texts.roasts(text.roastCount)}
+                    </strong>
+                  )}
+                  <span>{stateLabel(text.state, t)}</span>
                 </p>
               </li>
             ))}

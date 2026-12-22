@@ -1,17 +1,29 @@
-import { useEffect, useRef } from "react";
-import { data, Form, redirect, type ShouldRevalidateFunctionArgs, useNavigation, useRevalidator } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  data,
+  Form,
+  Link,
+  redirect,
+  type ShouldRevalidateFunctionArgs,
+  useLocation,
+  useNavigate,
+  useNavigation,
+  useRevalidator,
+} from "react-router";
 
 import { getUser, requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
-import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, voteIntent } from "~/roast/roast.server";
-import { DuelView, RoastView } from "~/roast/roast-view";
+import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
+import { RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
 import { RoastWait } from "~/roast/roast-wait";
-import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
+import { Constraints, PromptPlane, SavedNote, stateLabel, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
 import { parseEditorForm, readForm, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
-import { getText } from "~/texts/texts.server";
+import { type Draft, getText } from "~/texts/texts.server";
+import { sameDraft } from "~/texts/use-draft";
+import { ContinueFrom, DRAFT, here, type Shown, type Stop, Tabs, Trail, Work } from "~/texts/versions";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
@@ -29,6 +41,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   const { prompt, ...rest } = text;
   return {
     ...rest,
+    now,
     userId: user.id,
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
@@ -61,7 +74,12 @@ export async function action({ request, context, params }: Route.ActionArgs) {
     if (!outcome) throw data("Texto não encontrado.", { status: 404 });
     return { intent: "nao-ajudou" as const, outcome };
   }
-  if (!isRoastIntent(fields.intent)) return runEditorForm(context, user.id, parseEditorForm(fields));
+  if (!isRoastIntent(fields.intent)) {
+    const saved = await runEditorForm(context, user.id, parseEditorForm(fields));
+    // The new version has its own address, where its roast can be asked for.
+    if ("sent" in saved.result) throw redirect(`/textos/${saved.result.sent.textId}${here(saved.result.sent.number)}`);
+    return saved;
+  }
   const outcome = await roastIntent(context, user.id, params.id, fields);
   if (!outcome) throw data("Texto não encontrado.", { status: 404 });
   return { intent: "roast" as const, outcome };
@@ -80,8 +98,12 @@ export async function clientAction({ request, serverAction }: Route.ClientAction
   });
 }
 
-export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) =>
-  !keepsPage({ actionResult }) && defaultShouldRevalidate;
+/** Offline, another version is still on the page: asking the server for it would only bring the error page. */
+const movesOffline = ({ currentUrl, nextUrl, formMethod }: ShouldRevalidateFunctionArgs) =>
+  !formMethod && !navigator.onLine && currentUrl.pathname === nextUrl.pathname;
+
+export const shouldRevalidate = (args: ShouldRevalidateFunctionArgs) =>
+  !keepsPage(args) && !movesOffline(args) && args.defaultShouldRevalidate;
 
 const READING_POLL_MS = 4000;
 
@@ -100,184 +122,376 @@ function useReading(onLoad: number | undefined): { reading?: number; asked?: num
   return { reading: asked ?? onLoad, asked };
 }
 
-const typing = () => !!document.activeElement?.matches(".titulo, .texto");
+// Returns nothing: scrollIntoView gives a promise in newer browsers, and an effect must not.
+const reveal = (element: Element | null): void => {
+  element?.scrollIntoView({ block: "nearest" });
+};
 
 /** Asking for a roast shows the wait, where the roast will be; if it fails, the error comes into view instead. */
 function useShowWait(asked: number | undefined, failure: object | undefined) {
   useEffect(() => {
-    if (asked !== undefined && !typing()) document.querySelector(".espera")?.scrollIntoView();
+    if (asked !== undefined) reveal(document.querySelector(".espera"));
   }, [asked]);
   useEffect(() => {
-    if (failure && !typing()) document.getElementById("versoes")?.scrollIntoView();
+    if (failure) reveal(document.querySelector(".lado [role=alert]"));
   }, [failure]);
 }
 
-/** Brings a roast that just arrived into view, unless the writer is typing: then the notice says it is ready. */
-function useShowNewRoast(newest: number | undefined) {
-  const shown = useRef(newest);
+/**
+ * A roast that arrives while its version is on screen takes the wait's place and the focus. Anywhere
+ * else the writer is left alone: this returns its version until they go there, for a notice.
+ */
+function useArrival(newest: ShownRoast | undefined, shown: Shown): number | undefined {
+  const seen = useRef(newest?.id);
+  const [arrived, setArrived] = useState<number>();
   useEffect(() => {
-    if (newest === undefined || newest === shown.current) return;
-    shown.current = newest;
-    if (typing()) return;
-    const roast = document.getElementById(`roast-${newest}`);
-    // A duel starts at its introduction, above the first of its two roasts.
-    (roast?.closest(".duelo") ?? roast)?.scrollIntoView();
+    if (!newest || newest.id === seen.current) return;
+    seen.current = newest.id;
+    if (newest.versionNumber !== shown) return setArrived(newest.versionNumber);
+    const roast = document.getElementById(`roast-${newest.id}`);
+    roast?.scrollIntoView();
     roast?.focus({ preventScroll: true });
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     roast?.querySelectorAll(".vereditos li").forEach((square, i) => {
       square.animate({ transform: ["scale(0)", "none"] }, { duration: 300, delay: i * 90, fill: "backwards", easing: "ease-out" });
     });
-  }, [newest]);
+  }, [newest, shown]);
+  useEffect(() => {
+    if (arrived === shown) setArrived(undefined);
+  }, [arrived, shown]);
+  return arrived === shown ? undefined : arrived;
 }
 
-const freeFormId = (version: number) => `roast-gratis-${version}`;
+/** The address, already the next one while its data loads: moving between versions needs nothing from the server. */
+function useAddress(): URLSearchParams {
+  const { search, pathname } = useLocation();
+  const { location: next, formData } = useNavigation();
+  return new URLSearchParams(next?.pathname === pathname && !formData ? next.search : search);
+}
 
-/** Beside the send button, what comes after the latest version: ask for its roast, wait for it, or read it. */
-function NextStep(props: { version: number; reading: boolean; roastId?: number; free: boolean; problem?: string }) {
-  const t = useStrings().versions;
-  const { version, roastId } = props;
-  if (props.reading) {
-    return (
-      <p className="lendo">
-        <b>{t.reading}</b> {t.wait}
-      </p>
-    );
-  }
-  if (roastId !== undefined && !props.problem) {
+/** The way to a version's roast: one button for that version, what it costs, and why not when it can't be asked for. */
+function AskForRoast(props: {
+  version: number;
+  latest: number;
+  open: boolean;
+  reading?: number;
+  freeLeft: number;
+  paidLeft: number;
+  balance: number;
+  again: boolean;
+}) {
+  const { version, latest, reading, freeLeft, paidLeft, balance } = props;
+  const t = useStrings();
+  if (!props.open) return props.again ? null : <p>{t.versions.askingClosed}</p>;
+  if (reading !== undefined) return <p>{t.versions.readingOther(reading)}</p>;
+  if (freeLeft === 0 && (paidLeft === 0 || balance < 1)) {
     return (
       <p>
-        {t.ready(version)} <a href={`#roast-${roastId}`}>{t.seeRoast}</a>
+        {t.errors.no_free_left} {t.errors[paidLeft === 0 ? "no_paid_left" : "no_credits"]}
       </p>
     );
   }
+  const free = freeLeft > 0;
+  const label = (props.again ? t.versions.askAnother : t.versions.ask)(version);
+  const cost = free ? t.versions.usesFree : balance === 1 ? t.versions.usesLastCredit : t.versions.usesCredit(balance);
   return (
-    <>
-      <p>{props.problem ?? t.sent(version)}</p>
-      {props.free ? (
-        <button type="submit" form={freeFormId(version)} name="intent" value="roast" className="btn destaque">
-          {t.freeRoast}
-        </button>
-      ) : (
-        <a href={`#versao-${version}`}>{t.see}</a>
-      )}
-    </>
+    <Form method="post" action={here(version, { ver: "critica" })} replace preventScrollReset className="pedir">
+      <input type="hidden" name="version" value={version} />
+      <button type="submit" name="intent" value={free ? "roast" : "roast-pago"} className={props.again ? "btn vazado" : "btn"}>
+        {free ? label : t.versions.askPaid(label)}
+      </button>
+      <p>
+        {cost} {version < latest && t.versions.newer(latest)}
+      </p>
+    </Form>
   );
 }
 
-export default function TextPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { prompt, state, versions, roasts, freeLeft, paidLeft, credits: balance } = loaderData;
+/** Keeps nothing from one text to the next. */
+export default function TextPage(props: Route.ComponentProps) {
+  return <TextDesk key={props.loaderData.id} {...props} />;
+}
+
+function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
+  const { id, prompt, state, versions, roasts, now, credits: balance } = loaderData;
   const { reading, asked } = useReading(loaderData.reading);
-  // Newest first, as listRoasts gives them.
-  useShowNewRoast(roasts[0]?.id);
   const t = useStrings();
   const lang = useLangOf(prompt.language);
-  // Roast, vote and thumbs-down outcomes show above the versions; the editor's go to the editor.
+  const navigate = useNavigate();
+  const address = useAddress();
+  // Roast, vote and thumbs-down outcomes show beside the version; the editor's go to the editor.
   const roastOutcome = actionData && "outcome" in actionData ? actionData.outcome : undefined;
+  const failure = roastOutcome && "error" in roastOutcome ? roastOutcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
-  useShowWait(asked, roastOutcome && "error" in roastOutcome ? roastOutcome : undefined);
+  const desk = useDesk({ userId: loaderData.userId, promptId: prompt.id, draft: loaderData, outcome: editorOutcome });
+  const [undo, setUndo] = useState<{ version: number; draft: Draft }>();
+  const [pointed, setPointed] = useState<{ at: Shown; suggestion: number; quote: string }>();
+
+  const open = state.status !== "locked";
   const latest = versions.at(-1);
-  const roastOfLatest = roasts.find((r) => r.versionNumber === latest?.number);
-  const nextStep = latest && (
-    <NextStep
-      version={latest.number}
-      reading={reading !== undefined}
-      roastId={roastOfLatest?.id}
-      free={freeLeft > 0}
-      problem={roastOutcome && "error" in roastOutcome ? t.errors[roastOutcome.error] : undefined}
+  const changed = !!latest && !sameDraft(latest, desk.draft);
+  // A locked text opens on what was sent last; its draft is a stop only if part of it was never sent.
+  const hasDraft = open || changed;
+  const asksFor = versions.find((v) => String(v.number) === address.get("versao"));
+  const shown: Shown = asksFor?.number ?? (hasDraft && (open || address.get("versao") === DRAFT) ? DRAFT : latest!.number);
+  const version = versions.find((v) => v.number === shown);
+  const side = address.get("ver") === "critica" ? "critica" : "texto";
+
+  const roastsOf = (n: number) => singleRoasts(roasts.filter((r) => r.versionNumber === n));
+  // Beside the draft, the roast of the latest version that has one.
+  const roasted = version ?? [...versions].reverse().find((v) => roastsOf(v.number).length > 0);
+  const choices = roasted ? roastsOf(roasted.number) : [];
+  const roast = choices.find((r) => String(r.id) === address.get("critica")) ?? choices[0];
+
+  const arrived = useArrival(roasts[0], shown);
+  useShowWait(asked, failure);
+  const followed = useRef(pointed);
+  // Every render: the text may only come on screen after the address changes.
+  useEffect(() => {
+    if (!pointed || pointed === followed.current) return;
+    const target = document.querySelector<HTMLElement>(pointed.at === DRAFT ? "textarea.texto" : "mark.apontado");
+    if (!target?.offsetParent) return;
+    followed.current = pointed;
+    if (!(target instanceof HTMLTextAreaElement)) return reveal(target);
+    const from = target.value.indexOf(pointed.quote);
+    target.setSelectionRange(from, from + pointed.quote.length);
+    target.focus();
+  });
+
+  const point = (suggestion: number, quote: string) => {
+    // The comparison and, on phones, the roast hide the text the quote is in.
+    if (address.has("mudou") || side === "critica") {
+      navigate(here(shown, address.has("critica") ? { critica: address.get("critica")! } : {}), { replace: true, preventScrollReset: true });
+    }
+    setPointed({ at: shown, suggestion, quote });
+  };
+  const continueFrom = (from: Draft & { number: number }) => {
+    if (!sameDraft(from, desk.draft)) {
+      setUndo({ version: from.number, draft: desk.draft });
+      desk.type({ title: from.title, body: from.body });
+    }
+    navigate(here(DRAFT));
+  };
+  // Typing on is the answer to "undo?".
+  const undoable = undo && sameDraft(versions[undo.version - 1], desk.draft) ? undo : undefined;
+
+  const roastSummary = (n: number) => {
+    const all = roastsOf(n);
+    if (reading === n) return t.versions.beingRead;
+    if (all.length !== 1) return all.length === 0 ? t.versions.noRoast : t.versions.roasts(all.length);
+    const verdicts = verdictsOf(all[0].roast, versions[n - 1].checks);
+    return t.versions.score(verdicts.filter((v) => v.met).length, verdicts.length);
+  };
+  const stops: Stop[] = versions.map((v) => ({
+    shown: v.number,
+    about: roastSummary(v.number),
+    when: t.moment(v.createdAt, now),
+  }));
+  if (latest && hasDraft) {
+    stops.push({
+      shown: DRAFT,
+      about: open ? t.versions.draft : t.versions.unsent,
+      when: changed ? t.versions.changedSince(latest.number) : t.versions.sameAs(latest.number),
+    });
+  }
+
+  const roastPanel = roasted && roast && (
+    <>
+      {choices.length > 1 && (
+        <Tabs
+          label={t.versions.roastOf(roasted.number)}
+          items={choices.map((r) => ({
+            to: here(shown, { critica: r.id, ver: "critica" }),
+            name: r.duel ? t.duel.heading(r.duel.side) : t.versions.roastFrom(t.moment(r.createdAt, now)),
+            current: r.id === roast.id,
+          }))}
+        />
+      )}
+      {roast.duel && version && (
+        <p className="duelo-intro">
+          <strong>{t.duel.title}</strong> {roast.duel.chosen ? t.duel.voted(roast.duel.chosen) : t.duel.intro}
+        </p>
+      )}
+      <RoastView
+        key={roast.id}
+        shown={roast}
+        lang={lang}
+        constraints={prompt.constraints}
+        checks={roasted.checks}
+        draft={version ? undefined : desk.draft.body}
+        onPoint={point}
+      />
+    </>
+  );
+  const alert = failure && <p role="alert">{t.errors[failure.error]}</p>;
+  const ask = version && latest && (
+    <AskForRoast
+      version={version.number}
+      latest={latest.number}
+      open={open}
+      reading={reading}
+      freeLeft={loaderData.freeLeft}
+      paidLeft={loaderData.paidLeft}
+      balance={balance}
+      again={!!roast}
     />
   );
+  const phoneTabs = (roastName: string) => (
+    <Tabs
+      label={t.versions.show}
+      className="so-celular"
+      items={[
+        { to: here(shown), name: t.versions.text, current: side === "texto" },
+        { to: here(shown, { ver: "critica" }), name: roastName, current: side === "critica" },
+      ]}
+    />
+  );
+  const comparing = (first: string, before: number) => (
+    <Tabs
+      label={t.versions.show}
+      items={[
+        { to: here(shown), name: first, current: !address.has("mudou") },
+        { to: here(shown, { mudou: "1" }), name: t.versions.whatChanged(before), current: address.has("mudou") },
+      ]}
+    />
+  );
+
+  const showing = () => {
+    if (version && reading === version.number) {
+      return <RoastWait title={version.title} body={version.body} seed={id * 100 + version.number} canWrite={open} />;
+    }
+    if (version) {
+      const before = versions[version.number - 2];
+      return (
+        <>
+          {roast && phoneTabs(t.versions.roast)}
+          <div className="leitura" data-ver={roast && side}>
+            <section className={roast ? "lado critico" : "lado"} aria-label={t.versions.roastOf(version.number)}>
+              {alert}
+              {roastPanel || <h2>{t.versions.noRoastYet(version.number)}</h2>}
+              {ask}
+              {!roast && <Constraints prompt={prompt} />}
+            </section>
+            <div className="borda" aria-hidden="true" />
+            <section className="obra" aria-label={t.versions.name(version.number)}>
+              <div className="barra">
+                {before ? comparing(t.versions.name(version.number), before.number) : <strong>{t.versions.name(version.number)}</strong>}
+                {open && <ContinueFrom promptId={prompt.id} version={version} onContinue={() => continueFrom(version)} />}
+              </div>
+              <Work
+                text={version}
+                lang={lang}
+                before={address.has("mudou") ? before : undefined}
+                quotes={roast?.roast.sugestoes.map((s) => s.trecho)}
+                pointed={pointed?.at === shown ? pointed.suggestion : undefined}
+              />
+            </section>
+          </div>
+        </>
+      );
+    }
+    if (!open) {
+      return (
+        <div className="leitura">
+          <section className="lado">
+            <h2>{t.versions.unsentHeading}</h2>
+            <p>{t.versions.unsentWhy}</p>
+          </section>
+          <div className="borda" aria-hidden="true" />
+          <section className="obra" aria-label={t.versions.unsent}>
+            <div className="barra">{comparing(t.versions.unsent, latest!.number)}</div>
+            <Work text={desk.draft} lang={lang} before={address.has("mudou") ? latest : undefined} />
+          </section>
+        </div>
+      );
+    }
+    const rules = address.get("apoio") === "restricoes" || !roastPanel;
+    return (
+      <>
+        {roastPanel && phoneTabs(t.versions.roastAndRules)}
+        <WritingDesk
+          desk={desk}
+          prompt={prompt}
+          next={(latest?.number ?? 0) + 1}
+          unchanged={!!latest && !changed}
+          view={roastPanel ? side : undefined}
+          notice={
+            latest && (
+              <>
+                <p>{(changed ? t.versions.draftChanged : t.versions.draftSame)(latest.number)}</p>
+                {!changed && reading === undefined && roastsOf(latest.number).length === 0 && (
+                  <Link to={here(latest.number)}>{t.versions.ask(latest.number)}</Link>
+                )}
+              </>
+            )
+          }
+          aside={
+            roastPanel && roasted ? (
+              <section className={rules ? "lado" : "lado critico"} aria-label={t.versions.roastAndRules}>
+                <Tabs
+                  label={t.versions.show}
+                  items={[
+                    { to: here(DRAFT, { ver: "critica" }), name: t.versions.roastOf(roasted.number), current: !rules },
+                    { to: here(DRAFT, { apoio: "restricoes", ver: "critica" }), name: t.editor.constraints, current: rules },
+                  ]}
+                />
+                {rules ? <Constraints prompt={prompt} /> : roastPanel}
+              </section>
+            ) : (
+              <Constraints prompt={prompt} />
+            )
+          }
+        />
+      </>
+    );
+  };
+
   return (
     <>
       <SiteHeader nav>
         <span>{t.credits(balance)}</span>
       </SiteHeader>
       <main>
-        {state.status === "locked" ? (
-          <PromptPlane prompt={prompt}>
-            <h2 className="titulo">{loaderData.title || t.untitled}</h2>
-            <div className="estado">
-              <p>{stateLabel(state, t)}</p>
-            </div>
-            <Constraints prompt={prompt} />
-          </PromptPlane>
-        ) : (
-          <Editor
-            key={loaderData.id}
-            userId={loaderData.userId}
-            prompt={prompt}
-            draft={loaderData}
-            outcome={editorOutcome}
-            status={<p>{stateLabel(state, t)}</p>}
-            notice={latest && { of: latest, node: nextStep }}
-          />
-        )}
-        <section className="versoes" aria-labelledby="versoes">
-          <h2 id="versoes">{t.versions.heading}</h2>
-          {roastOutcome && "error" in roastOutcome && <p role="alert">{t.errors[roastOutcome.error]}</p>}
-          {versions.length === 0 && <p>{t.versions.none}</p>}
-          {versions.map((version) => (
-            <article key={version.number} id={`versao-${version.number}`}>
-              <div className="versao">
-                <div>
-                  <h3>{t.versions.name(version.number, version.title)}</h3>
-                  <p>{t.versions.sentAt(t.dateTime(version.createdAt))}</p>
-                  <details>
-                    <summary>{t.versions.read}</summary>
-                    <p className="corpo" lang={lang}>{version.body}</p>
-                  </details>
-                </div>
-                <div className="acoes">
-                  {state.status === "open" && freeLeft > 0 && (
-                    <Form method="post" id={freeFormId(version.number)} preventScrollReset>
-                      <input type="hidden" name="version" value={version.number} />
-                      <button type="submit" name="intent" value="roast" disabled={reading !== undefined} className="btn vazado">
-                        {reading === version.number ? t.versions.reading : t.versions.freeRoast}
-                      </button>
-                    </Form>
-                  )}
-                  {state.status === "open" && freeLeft === 0 && paidLeft > 0 && (
-                    <Form method="post" preventScrollReset>
-                      <input type="hidden" name="version" value={version.number} />
-                      <button type="submit" name="intent" value="roast-pago" disabled={balance < 1 || reading !== undefined} className="btn">
-                        {reading === version.number
-                          ? t.versions.reading
-                          : balance < 1
-                            ? t.versions.noCredits
-                            : t.versions.paidRoast}
-                      </button>
-                    </Form>
-                  )}
-                </div>
-              </div>
-              {reading === version.number && (
-                <RoastWait
-                  title={version.title}
-                  body={version.body}
-                  seed={loaderData.id * 100 + version.number}
-                  canWrite={state.status === "open"}
-                />
-              )}
-              {roasts
-                .filter((r) => r.versionNumber === version.number)
-                .map((r) =>
-                  r.duel ? (
-                    <DuelView key={r.id} duel={r} lang={lang} constraints={prompt.constraints} checks={version.checks} />
-                  ) : (
-                    <RoastView
-                      key={r.id}
-                      id={r.id}
-                      heading={t.versions.roastFrom(t.dateTime(r.createdAt))}
-                      roast={r.roast}
-                      disliked={!!r.disliked}
-                      lang={lang}
-                      constraints={prompt.constraints}
-                      checks={version.checks}
-                    />
-                  ),
-                )}
-            </article>
-          ))}
-        </section>
+        <PromptPlane prompt={prompt} compact={versions.length > 0}>
+          {shown === DRAFT && open ? (
+            <TitleField desk={desk} language={prompt.language} />
+          ) : (
+            <p className="titulo" lang={lang}>
+              {(open ? desk.draft.title : latest!.title) || t.untitled}
+            </p>
+          )}
+          <div className="estado">
+            <p>{stateLabel(state, t)}</p>
+            {open && <SavedNote desk={desk} />}
+          </div>
+        </PromptPlane>
+        <div className="versoes">
+          {stops.length > 0 && <Trail stops={stops} shown={shown} />}
+          <div className="recado" role="status">
+            {reading !== undefined && reading !== shown && <p>{t.versions.readingVersion(reading)}</p>}
+            {arrived !== undefined && (
+              <p>
+                {t.versions.ready(arrived)} <Link to={here(arrived, { ver: "critica" })}>{t.versions.seeRoast}</Link>
+              </p>
+            )}
+            {shown === DRAFT && open && undoable && (
+              <p>
+                {t.versions.continued(undoable.version)}{" "}
+                <button
+                  type="button"
+                  className="lk"
+                  onClick={() => {
+                    desk.type(undoable.draft);
+                    setUndo(undefined);
+                  }}
+                >
+                  {t.versions.undo}
+                </button>
+              </p>
+            )}
+          </div>
+          {showing()}
+        </div>
       </main>
     </>
   );

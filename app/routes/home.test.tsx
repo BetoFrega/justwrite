@@ -27,7 +27,7 @@ const signedOut = (loginFailed = false) =>
 
 const TODAY = {
   prompt: PROMPT,
-  text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const } },
+  text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const }, latest: undefined },
 };
 const signedIn = (actionData?: ActionData) =>
   render({ user: { id: "ana", name: "Ana <b>", credits: 3 }, loginFailed: false, today: TODAY }, actionData);
@@ -58,11 +58,12 @@ test("signed in, home shows today's prompt and the editor with the saved draft",
   expect(html).toContain('href="/textos" data-discover="true">meus textos</a>');
   expect(html).toContain('<h1 class="tema">Um guarda-chuva esquecido.</h1>');
   expect(html).toContain('<ol class="regras" aria-label="Restrições"><li>Entre 100 e 200 palavras.</li></ol>');
-  expect(html).toContain('href="/textos/3" data-discover="true">Rascunho, ainda não enviado</a>');
+  expect(html).toContain("<p>Rascunho, ainda não enviado</p>");
+  expect(html).not.toContain('href="/textos/3');
   expect(html).toContain('<input type="hidden" name="promptId" value="7"/>');
-  expect(html).toContain('<input class="titulo" placeholder="Título" name="title" value="Chuva"/>');
+  expect(html).toContain('<input class="titulo" form="rascunho" placeholder="Título" name="title" value="Chuva"/>');
   expect(html).toContain(">Choveu ontem.</textarea>");
-  expect(html).toContain('<button type="submit" value="enviar" class="btn" name="intent">Enviar versão</button>');
+  expect(html).toContain('<button type="submit" form="rascunho" value="enviar" class="btn" name="intent">Enviar versão</button>');
   expect(html).toContain('<p class="sr-only">2 palavras, abaixo da faixa de 100 a 200.</p>');
 });
 
@@ -71,7 +72,7 @@ test("when today's prompt changed, home says so and keeps what the user typed", 
   const html = signedIn({ intent: "enviar", draft: { title: "Novo", body: "Digitado agora." }, result: mismatch });
 
   expect(html).toContain('<p role="alert">O prompt do dia mudou. Confira as restrições antes de enviar.</p>');
-  expect(html).toContain('<input class="titulo" placeholder="Título" name="title" value="Novo"/>');
+  expect(html).toContain('<input class="titulo" form="rascunho" placeholder="Título" name="title" value="Novo"/>');
   expect(html).toContain(">Digitado agora.</textarea>");
 });
 
@@ -104,6 +105,22 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   expect(english).toContain('<h1 class="tema">');
   expect(english).toContain('<p class="sr-only">2 words, below the 100 to 200 range.</p>');
   expect(english).toContain('name="intent">Submit version</button>');
+});
+
+test("a text already sent leads to its latest version, by that version's title once locked", () => {
+  const page = (state: TextState) => {
+    const text = { ...TODAY.text, title: "Mexido depois", state, latest: { number: 2, title: "Chuva" } };
+    return render({ user: { id: "ana", name: "Ana", credits: 1 }, loginFailed: false, today: { prompt: PROMPT, text } });
+  };
+  const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
+  const open = page({ status: "open", ...times });
+  const locked = page({ status: "locked", ...times });
+
+  expect(open).toContain('href="/textos/3?versao=2" data-discover="true">Ver as versões e as críticas</a>');
+  expect(open).toContain(">Enviar versão 3</button>");
+  expect(locked).toContain('href="/textos/3?versao=2" data-discover="true">Ler o texto e as críticas</a>');
+  expect(locked).toContain('<h2 class="titulo">Chuva</h2>');
+  expect(locked).not.toContain("Mexido depois");
 });
 
 test("a refused send keeps the page's prompt; a changed prompt loads the new one", () => {

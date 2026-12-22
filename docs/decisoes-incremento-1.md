@@ -34,8 +34,9 @@ Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4
 
 - **Um texto por pessoa por prompt.** O título é obrigatório, numa linha só, com até 100 caracteres.
 - **Versões:** cada clique em "Enviar" congela uma versão. A primeira versão é a submissão. Entre um envio e outro, o rascunho é salvo sozinho, como foi digitado: as regras de título e de caracteres só valem no envio. Se o salvamento falha, o editor continua aberto, o texto fica guardado no navegador e o app tenta de novo.
+- **Página do texto (decidida em 2026-12-22):** uma trilha sempre visível leva a cada versão e ao rascunho, uma por vez, cada uma com o próprio endereço (`?versao=3`, `?versao=rascunho`). O texto fica à direita e a crítica à esquerda, com as sugestões numeradas no trecho que citam. Dá para ver o que mudou desde a versão anterior e continuar o rascunho a partir de qualquer versão, com "Desfazer". Ao lado do rascunho fica a crítica mais recente, que avisa quais trechos já mudaram. O botão de pedir a crítica aparece só na página da versão, com o custo.
 - **Virada do dia:** quem já está escrevendo continua no tema em que começou, mesmo depois da meia-noite.
-- **Janela:** a partir do primeiro envio da pessoa, o texto aceita versões novas e roasts por 24h. Depois disso trava, mas continua disponível para leitura.
+- **Janela:** a partir do primeiro envio da pessoa, o texto aceita versões novas e roasts por 24h. Depois disso trava, mas continua disponível para leitura: abre na última versão, e um rascunho que não chegou a ser enviado também pode ser lido e copiado.
 - **Caracteres:** texto puro, sempre exibido sem markdown e sem HTML. Emojis são permitidos. Caracteres invisíveis e de controle são bloqueados: largura zero, controles bidi e tag characters (U+E0000 em diante). O app bloqueia o envio e marca o caractere.
 
 ## Roast

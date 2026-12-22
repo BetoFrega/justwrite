@@ -84,169 +84,202 @@ test("another user's text, or a malformed id, is not found", async () => {
   expect(await Promise.all(dislikes)).toEqual([404, 400, 400, 400]);
 });
 
-test("a locked text shows its versions and no editor", () => {
-  const locksAt = new Date("2026-12-22T15:00:00Z");
-  const loaderData = {
+type LoaderData = Route.ComponentProps["loaderData"];
+const NOW = new Date("2026-12-22T14:00:00Z");
+const sent = (number: number, body: string, title = "Chuva") => ({
+  number,
+  title,
+  body,
+  checks: [{ kind: "word_range" as const, passed: true, detail: "o texto tem 2 palavras" }],
+  createdAt: new Date(NOW.getTime() - (4 - number) * 6 * 60 * 60 * 1000),
+});
+const roast = (comentario: string, trecho = "") => ({
+  nivel: "infantil" as const,
+  comentario,
+  restricoes: [{ cumprida: false, motivo: "Tem fala.", trecho: "Choveu." }],
+  sugestoes: [{ texto: "Corte.", trecho }],
+  fecho: "Siga!",
+});
+const roasted = (id: number, versionNumber: number, trecho = "") => ({
+  id,
+  versionNumber,
+  tier: "free" as const,
+  createdAt: NOW,
+  roast: roast(`Crítica ${id}.`, trecho),
+});
+const OPEN = { status: "open" as const, firstSentAt: NOW, locksAt: new Date("2026-12-22T15:00:00Z") };
+const LOCKED = { ...OPEN, status: "locked" as const };
+
+/** The page of a text at an address, as the server renders it: without any script. */
+function page(address: string, changes: Partial<LoaderData> = {}) {
+  const loaderData: LoaderData = {
     id: 5,
+    userId: "bia",
+    now: NOW,
+    reading: undefined,
     title: "Chuva",
     body: "Choveu.",
-    state: { status: "locked", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
+    state: OPEN,
     prompt: {
       id: 1,
-      language: "pt-BR" as const,
+      language: "pt-BR",
       theme: "Um guarda-chuva.",
       constraints: ["Entre 1 e 9 palavras.", "Sem diálogo."],
       wordRange: { min: 1, max: 9 },
     },
-    versions: [
-      {
-        number: 1,
-        title: "Chuva",
-        body: "Choveu.\nMuito.",
-        checks: [{ kind: "word_range", passed: true, detail: "o texto tem 2 palavras" }],
-        createdAt: locksAt,
-      },
-    ],
+    versions: [sent(1, "Choveu.")],
     freeLeft: 1,
     paidLeft: 5,
-    credits: 1,
-    roasts: [
-      {
-        id: 1,
-        versionNumber: 1,
-        tier: "free",
-        createdAt: locksAt,
-        roast: {
-          nivel: "infantil",
-          comentario: "<script>alert(1)</script>",
-          restricoes: [{ cumprida: false, motivo: "Tem fala.", trecho: "Choveu." }],
-          sugestoes: [{ texto: "Corte.", trecho: "" }],
-          fecho: "Siga!",
-        },
-      },
-    ],
-  } as Route.ComponentProps["loaderData"];
+    credits: 2,
+    roasts: [],
+    ...changes,
+  };
   const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
-  const html = renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
+  return renderToStaticMarkup(
+    <Stub initialEntries={[`/${address}`]} hydrationData={{ loaderData: { text: loaderData } }} />,
+  );
+}
+const stops = (html: string) =>
+  [...html.match(/<nav class="trilha".*?<\/nav>/s)![0].matchAll(/<a (.*?)<\/a>/gs)].map(([, a]) => ({
+    to: a.match(/href="([^"]*)"/)![1],
+    text: a.replace(/^[^>]*>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+    current: a.includes("aria-current"),
+  }));
 
-  expect(html).toContain('<div class="quem"><span>1 crédito</span></div>');
+test("a locked text opens on its last version, whole, with its roast and no editor", () => {
+  const html = page("", {
+    state: LOCKED,
+    title: "Mexido depois",
+    roasts: [{ ...roasted(1, 1), roast: { ...roast("<script>alert(1)</script>") } }],
+  });
+
   expect(html).toContain("<p>Travado desde 22/12/2026, 12:00</p>");
-  expect(html).toContain("<h3>Versão 1: Chuva</h3>");
-  expect(html).toContain('<p class="corpo">Choveu.\nMuito.</p>');
-  // No editor and no roast to ask for; the roast's thumbs-down stays open after the lock.
-  expect(html.match(/<form(?! class="idioma")[^>]*>/g)).toEqual(['<form data-discover="true" action="/" method="post">']);
+  expect(html).toContain('<p class="titulo">Chuva</p>');
+  expect(html).toContain('<p class="corpo">Choveu.</p>');
+  // Only the roast's thumbs-down stays open after the lock.
+  expect(html.match(/<form(?! class="idioma")[^>]*>/g)).toHaveLength(1);
   expect(html).toContain('<input type="hidden" name="roast" value="1"/>');
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).toContain('<li class="sim">1<span class="sr-only">, cumprida</span></li>');
   expect(html).toContain('<li class="nao">2<span class="sr-only">, não cumprida</span></li>');
-  expect(html).toContain("<strong>1 de 2 cumpridas.</strong>");
-  expect(html).toContain('<p class="ev">O texto tem 2 palavras.</p>');
-  expect(html).toContain('Sem diálogo. <span class="st">não cumprida</span></p><p class="ev">Tem fala. <q>Choveu.</q></p>');
+  expect(html).toContain("<h3>1 de 2 restrições cumpridas</h3>");
+  expect(html).toContain('<p class="r">2. Sem diálogo.</p><p class="ev">Tem fala. <q>Choveu.</q></p>');
+  expect(html).toContain('<p class="r">1. Entre 1 e 9 palavras.</p><p class="ev">O texto tem 2 palavras.</p>');
 });
 
-test("an open text offers today's free roast, then the paid one per version, disabled without credits", () => {
-  const locksAt = new Date("2026-12-22T15:00:00Z");
-  const page = (credits: number, freeLeft = 0, reading?: number) => {
-    const loaderData = {
-      id: 5,
-      userId: "bia",
-      reading,
-      title: "Chuva",
-      body: "Choveu.",
-      state: { status: "open", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
-      prompt: { id: 1, language: "pt-BR", theme: "Um guarda-chuva.", constraints: [], wordRange: { min: 1, max: 9 } },
-      versions: [{ number: 1, title: "Chuva", body: "Choveu.", checks: [], createdAt: locksAt }],
-      freeLeft,
-      paidLeft: 5,
-      credits,
-      roasts: [],
-    } as Route.ComponentProps["loaderData"];
-    const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
-    return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
-  };
+test("what was not sent before the lock can still be read, beside what changed", () => {
+  const late = { state: LOCKED, body: "Choveu. Parou." };
 
-  expect(page(2)).toContain('<button type="submit" value="roast-pago" class="btn" name="intent">Crítica extra · 1 crédito</button>');
-  expect(page(0)).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Sem créditos</button>');
-  expect(page(2, 1)).toContain('<button type="submit" value="roast" class="btn vazado" name="intent">Pedir a crítica grátis de hoje</button>');
-  expect(page(2, 1)).not.toContain('value="roast-pago"');
-  // Beside the send button too, for the version just sent.
-  expect(page(2, 1)).toContain(
-    '<p>Versão 1 enviada.</p><button type="submit" form="roast-gratis-1" value="roast" class="btn destaque" name="intent">Pedir a crítica grátis de hoje</button>',
+  expect(stops(page("", late))).toEqual([
+    { to: "/?versao=1", text: "Versão 1 1 sem crítica ontem, 17:00", current: true },
+    { to: "/?versao=rascunho", text: "Não enviado mudou desde a 1", current: false },
+  ]);
+  expect(page("?versao=rascunho", late)).toContain('<p class="corpo">Choveu. Parou.</p>');
+  expect(page("?versao=rascunho&mudou=1", late)).toContain('Choveu.<ins><span class="sr-only"> novo: </span> Parou.</ins>');
+  expect(stops(page("?versao=rascunho", { state: LOCKED }))).toHaveLength(1);
+});
+
+test("the trail leads to each version by its own address; the draft comes last", () => {
+  const changes = {
+    versions: [sent(1, "Choveu."), sent(2, "Choveu muito."), sent(3, "Choveu demais.")],
+    body: "Choveu demais.",
+    roasts: [roasted(3, 2), roasted(2, 2), roasted(1, 1)],
+  };
+  const html = page("?versao=2", changes);
+
+  expect(stops(html)).toEqual([
+    { to: "/?versao=1", text: "Versão 1 1 1 de 2 ontem, 17:00", current: false },
+    { to: "/?versao=2", text: "Versão 2 2 2 críticas ontem, 23:00", current: true },
+    { to: "/?versao=3", text: "Versão 3 3 sem crítica hoje, 05:00", current: false },
+    { to: "/?versao=rascunho", text: "Rascunho igual à 3", current: false },
+  ]);
+  expect(html).toContain('<p class="corpo">Choveu muito.</p>');
+  expect(html).not.toContain("Choveu demais.</p>");
+  // Several roasts, one at a time, the newest first.
+  expect(html).toContain("Crítica 3.");
+  expect(html).not.toContain("Crítica 2.");
+  expect(page("?versao=2&critica=2", changes)).toContain("Crítica 2.");
+  expect(page("?versao=2&mudou=1", changes)).toMatch(/<del>.*Choveu\.<\/del><ins>.*Choveu muito\.<\/ins>/);
+  // No such version: the draft, as at the bare address.
+  expect(page("?versao=9", changes)).toContain("Choveu demais.</textarea>");
+});
+
+test("a version without a roast has one button, for that version, that says what it costs", () => {
+  const ask = (changes: Partial<LoaderData>) =>
+    page("?versao=1", changes).match(/A versão 1 não tem crítica\.<\/h2>(.*?)<details class="restricoes/s)![1];
+
+  expect(ask({})).toContain('<button type="submit" value="roast" class="btn" name="intent">Pedir a crítica da versão 1</button>');
+  expect(ask({})).toContain("Usa a crítica grátis de hoje.");
+  expect(ask({ freeLeft: 0 })).toContain('value="roast-pago" class="btn" name="intent">Pedir a crítica da versão 1 · 1 crédito<');
+  expect(ask({ freeLeft: 0 })).toContain("Esta gasta 1 dos seus 2 créditos.");
+  expect(ask({ freeLeft: 0, credits: 1 })).toContain("Esta gasta o seu último crédito.");
+  expect(ask({ freeLeft: 0, credits: 0 })).toBe(
+    "<p>Você já usou a crítica grátis de hoje. Amanhã tem outra. Você não tem créditos para mais uma crítica.</p>",
   );
-
-  // While a roast runs, the free one counts as used: neither tier can be asked for.
-  const reading = page(2, 0, 1);
-  expect(reading).toContain('<p class="lendo"><b>Lendo seu texto…</b> Pode levar até um minuto.</p>');
-  expect(reading).toContain('<button type="submit" value="roast-pago" disabled="" class="btn" name="intent">Lendo seu texto…</button>');
-  // The wait stands where the roast will be, with the piece it is reading.
-  expect(reading).toMatch(/<article[^>]* id="versao-1".*<section class="espera faixa">.*<p class="folha-corpo">Choveu\.<\/p>.*<\/article>/s);
-  expect(reading).toContain("<b>Lendo seu texto…</b> Pode levar até um minuto. Enquanto isso, dá para continuar escrevendo.");
-  expect(page(2, 1)).not.toContain('class="espera');
+  expect(ask({ state: LOCKED })).toBe("<p>O prazo para pedir a crítica deste texto terminou.</p>");
+  expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")] })).toContain("A versão 2 é a mais nova.");
+  expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")], reading: 2 })).toBe(
+    "<p>O professor está lendo a versão 2. Dá para pedir outra crítica depois.</p>",
+  );
 });
 
-test("a duel shows versions A and B, each with a vote form, then marks the writer's pick", () => {
-  const locksAt = new Date("2026-12-22T15:00:00Z");
-  const roast = (comentario: string) => ({
-    nivel: "infantil" as const,
-    comentario,
-    restricoes: [],
-    sugestoes: [{ texto: "Corte.", trecho: "" }],
-    fecho: "Siga!",
-  });
-  const page = (chosen?: number, disliked?: number[]) => {
-    const loaderData = {
-      id: 5,
-      userId: "bia",
-      reading: undefined,
-      title: "Chuva",
-      body: "Choveu.",
-      state: { status: "locked", firstSentAt: new Date("2026-12-21T15:00:00Z"), locksAt },
-      prompt: { id: 1, language: "pt-BR", theme: "Um guarda-chuva.", constraints: [], wordRange: { min: 1, max: 9 } },
-      versions: [{ number: 1, title: "Chuva", body: "Choveu.", checks: [], createdAt: locksAt }],
-      freeLeft: 0,
-      paidLeft: 5,
-      credits: 0,
-      roasts: [
-        {
-          id: 7,
-          versionNumber: 1,
-          tier: "free",
-          createdAt: locksAt,
-          roast: roast("Primeiro."),
-          duel: { id: 8, roast: roast("Segundo.") },
-          chosen,
-          disliked,
-        },
-      ],
-    } as Route.ComponentProps["loaderData"];
-    const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
-    return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { text: loaderData } }} />);
+test("while a version is read, the wait stands where its roast will be", () => {
+  const reading = { reading: 1, freeLeft: 0 };
+  const html = page("?versao=1", reading);
+
+  expect(html).toMatch(/<section class="espera faixa">.*<p class="folha-corpo">Choveu\.<\/p>/s);
+  expect(html).not.toContain('value="roast');
+  expect(stops(html)[0].text).toBe("Versão 1 1 sendo lida ontem, 17:00");
+  // Elsewhere, the page only says so.
+  expect(page("", reading)).toContain("<p>O professor está lendo a versão 1.</p>");
+  expect(page("", reading)).not.toContain('class="espera');
+});
+
+test("beside the draft, the latest roast says which of its passages have already changed", () => {
+  const changes = { roasts: [roasted(1, 1, "Choveu.")] };
+  const same = page("", changes);
+  const changed = page("", { ...changes, body: "Garoou." });
+
+  expect(same).toContain(">Choveu.</textarea>");
+  expect(same).toContain("Crítica 1.");
+  expect(same).not.toContain("Você já mudou este trecho.");
+  expect(same).toContain("O rascunho está igual à versão 1.");
+  expect(same).toMatch(/<button[^>]* value="enviar"[^>]* aria-disabled="true"[^>]*>Enviar versão 2</);
+  expect(changed).toContain("Você já mudou este trecho.");
+  expect(changed).toContain("O rascunho mudou desde a versão 1.");
+  expect(changed).not.toContain("aria-disabled");
+  // On the version itself, the passage is numbered in the text.
+  expect(page("?versao=1", changes)).toContain("<mark>Choveu.<sup>1</sup></mark>");
+  expect(page("?apoio=restricoes", changes)).not.toContain("Crítica 1.");
+});
+
+test("a text never sent is only its editor", () => {
+  const html = page("", { versions: [], state: { status: "draft" } });
+
+  expect(html).not.toContain('class="trilha"');
+  expect(html).toContain(">Enviar versão</button>");
+  expect(html).toContain("<li>Sem diálogo.</li>");
+});
+
+test("an old duel shows A and B one at a time, each with its vote, then marks the writer's pick", () => {
+  const duel = (address: string, chosen?: number, disliked?: number[]) => {
+    const roasts = [{ ...roasted(7, 1), duel: { id: 8, roast: roast("Crítica 8.") }, chosen, disliked }];
+    return page(`?versao=1${address}`, { state: LOCKED, roasts });
   };
 
-  const open = page();
-  expect(open).toMatch(/Primeiro\..*<h4>Crítica A<\/h4>.*Segundo\..*<h4>Crítica B<\/h4>/s);
   for (const [side, id] of [["A", 7], ["B", 8]]) {
-    expect(open).toContain(
+    const html = duel(`&critica=${id}`);
+    expect(html).toContain(`Crítica ${id}.`);
+    expect(html).toContain(
       `<input type="hidden" name="duel" value="7"/><input type="hidden" name="escolha" value="${id}"/>` +
         `<button type="submit" value="votar" class="btn" name="intent">Prefiro a crítica ${side}</button>`,
     );
+    expect(html).toContain(`<input type="hidden" name="roast" value="${id}"/>`);
   }
-  const voted = page(8);
-  expect(voted).not.toContain('value="votar"');
-  expect(voted).toContain("Você preferiu a crítica B.");
-  expect(voted).toMatch(/<h4>Crítica B<\/h4>.*<p class="escolha">Sua escolha<\/p>/s);
-  expect(voted.match(/Sua escolha/g)).toHaveLength(1);
-
-  // Each version offers its own thumbs-down until the writer gives it one.
-  for (const id of [7, 8]) {
-    expect(open).toContain(
-      `<input type="hidden" name="roast" value="${id}"/><label for="motivo-${id}">O que faltou ou o que estava errado?</label>` +
-        `<textarea id="motivo-${id}" name="motivo" required="" rows="3"></textarea>` +
-        `<button type="submit" value="nao-ajudou" class="btn vazado" name="intent">Enviar</button>`,
-    );
-  }
-  const disliked = page(undefined, [8]);
-  expect(disliked).toMatch(/Primeiro\..*Esta crítica não ajudou.*Segundo\..*<p class="nao-ajudou">Obrigado, anotado\.<\/p>/s);
-  expect(disliked).not.toContain('name="roast" value="8"');
-  expect(disliked.match(/Obrigado, anotado/g)).toHaveLength(1);
+  expect(duel("&critica=7", 8)).not.toContain('value="votar"');
+  expect(duel("&critica=7", 8)).toContain("Você preferiu a crítica B.");
+  expect(duel("&critica=7", 8)).not.toContain("Sua escolha");
+  expect(duel("&critica=8", 8)).toContain('<p class="escolha">Sua escolha</p>');
+  expect(duel("&critica=8", undefined, [8])).toContain('<p class="nao-ajudou">Obrigado, anotado.</p>');
+  expect(duel("&critica=7", undefined, [8])).not.toContain("Obrigado, anotado.");
 });

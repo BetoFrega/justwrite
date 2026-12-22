@@ -7,9 +7,9 @@ import type { Strings } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { editorAction } from "./editor.server";
 import type { Draft, Refusal, TextState } from "./texts.server";
-import { sameDraft, type SaveState, useDraft } from "./use-draft";
+import { type SaveState, useDraft } from "./use-draft";
 
-type Outcome = Pick<Awaited<ReturnType<typeof editorAction>>, "draft" | "result">;
+export type Outcome = Pick<Awaited<ReturnType<typeof editorAction>>, "draft" | "result">;
 
 export function stateLabel(state: TextState, t: Strings): string {
   return state.status === "draft" ? t.state.draft : t.state[state.status](t.dateTime(state.locksAt));
@@ -24,12 +24,13 @@ type ShownPrompt = {
   day?: Date;
 };
 
-/** The yellow plane with the theme, its cobalt edge, and the writer's side beside it. */
-export function PromptPlane({ prompt, children }: { prompt: ShownPrompt; children: React.ReactNode }) {
+/** The yellow plane with the theme, its cobalt edge, and the writer's side beside it. compact: the text's page, where the versions come first. */
+export function PromptPlane(props: { prompt: ShownPrompt; compact?: boolean; children: React.ReactNode }) {
+  const { prompt, compact, children } = props;
   const t = useStrings();
   const lang = useLangOf(prompt.language);
   return (
-    <section className="faixa">
+    <section className={compact ? "faixa cabecalho" : "faixa"}>
       <div className="plano">
         <h1 className="tema" lang={lang}>{prompt.theme}</h1>
         <p className="data">
@@ -129,98 +130,156 @@ const problemOf = (state: Outcome["result"] | SaveState) =>
   state && state !== "saved" && (state === "offline" || "error" in state || "mismatch" in state) ? state : undefined;
 
 /**
- * Title and body with a save and a send button. The draft saves itself (useDraft); a send is a
- * plain form post, also without JavaScript, and a refused one keeps what the user typed. `notice`
- * tells what comes next for the version `of`, and shows while the text still is that version. The
- * ruler counts words with the server's countWords, so it agrees with the check.
+ * The draft being written, for the fields below and whoever else shows it. It saves itself
+ * (useDraft); a refused send keeps what the user typed.
  */
-export function Editor(props: {
-  userId: string;
-  prompt: ShownPrompt;
-  draft: Draft;
-  outcome: Outcome | undefined;
-  status: React.ReactNode;
-  notice?: { of: Draft; node: React.ReactNode };
-}) {
-  const { prompt, outcome, notice } = props;
-  const t = useStrings().editor;
-  const lang = useLangOf(prompt.language);
+export function useDesk(props: { userId: string; promptId: number; draft: Draft; outcome: Outcome | undefined }) {
+  const { outcome } = props;
   // A refused send stops applying once the text changes; a lost session, once a save goes through.
   const [settled, setSettled] = useState<Outcome>();
   const signedOut = outcome && "error" in outcome.result && outcome.result.error === "signed_out";
   const typed = outcome?.draft ?? props.draft;
-  const { draft, edit, saveNow, saveState } = useDraft(props.userId, prompt.id, typed, props.draft, () => {
+  const { draft, edit, saveNow, saveState } = useDraft(props.userId, props.promptId, typed, props.draft, () => {
     if (signedOut) setSettled(outcome);
   });
   const type = (change: Partial<Draft>) => {
     edit(change);
     setSettled(outcome);
   };
-  const saved = saveState === "saved" || (outcome && "saved" in outcome.result);
   const problem = (outcome !== settled && problemOf(outcome?.result)) || problemOf(saveState);
+  const saved = !problem && (saveState === "saved" || !!(outcome && "saved" in outcome.result));
+  return { draft, type, saveNow, saved, problem };
+}
+type Desk = ReturnType<typeof useDesk>;
 
+/** The title and the body sit in different parts of the page; this id ties them to one plain form post. */
+const FORM = "rascunho";
+
+export function TitleField({ desk, language }: { desk: Desk; language: Language }) {
+  const t = useStrings().editor;
   return (
-    <Form method="post" encType="multipart/form-data">
-      <input type="hidden" name="promptId" value={prompt.id} />
-      <PromptPlane prompt={prompt}>
-        <label>
-          <span className="sr-only">{t.field.title}</span>
-          <input
-            className="titulo"
-            name="title"
-            lang={lang}
-            placeholder={t.field.title}
-            value={draft.title}
-            onChange={(e) => type({ title: e.target.value })}
-          />
-        </label>
-        <div className="estado">
-          {props.status}
-          <div role="status">{saved && !problem && <p className="feito">{t.saved}</p>}</div>
-        </div>
-      </PromptPlane>
+    <label>
+      <span className="sr-only">{t.field.title}</span>
+      <input
+        className="titulo"
+        form={FORM}
+        name="title"
+        lang={useLangOf(language)}
+        placeholder={t.field.title}
+        value={desk.draft.title}
+        onChange={(e) => desk.type({ title: e.target.value })}
+      />
+    </label>
+  );
+}
+
+export function SavedNote({ desk }: { desk: Desk }) {
+  const t = useStrings().editor;
+  return <div role="status">{desk.saved && <p className="feito">{t.saved}</p>}</div>;
+}
+
+/**
+ * The ruler with its buttons and the body, `aside` beside it. Sending works without JavaScript too.
+ * `unchanged`: the text still is the latest version, so there is nothing to send. The ruler counts
+ * words with the server's countWords, so it agrees with the check.
+ */
+export function WritingDesk(props: {
+  desk: Desk;
+  prompt: ShownPrompt;
+  /** The number the next version gets. */
+  next: number;
+  unchanged?: boolean;
+  notice?: React.ReactNode;
+  aside: React.ReactNode;
+  /** On phones, whether the text is what shows; the aside shows otherwise. */
+  view?: "texto" | "critica";
+}) {
+  const { desk, prompt, unchanged } = props;
+  const t = useStrings().editor;
+  const lang = useLangOf(prompt.language);
+  return (
+    <>
+      <Form method="post" encType="multipart/form-data" id={FORM}>
+        <input type="hidden" name="promptId" value={prompt.id} />
+      </Form>
       <Ruler
-        words={countWords(draft.body)}
+        words={countWords(desk.draft.body)}
         range={prompt.wordRange}
         notice={
           <div className="aviso">
-            {problem && <Problem result={problem} />}
-            <div role="status">{!problem && notice && sameDraft(notice.of, draft) && notice.node}</div>
+            {desk.problem && <Problem result={desk.problem} />}
+            <div role="status">{!desk.problem && props.notice}</div>
           </div>
         }
       >
         <button
           type="submit"
+          form={FORM}
           name="intent"
           value="salvar"
           className="btn vazado"
           onClick={(e) => {
             e.preventDefault();
-            saveNow();
+            desk.saveNow();
           }}
         >
           {t.save}
           <span className="so-largo">{t.saveWhat}</span>
         </button>
-        <button type="submit" name="intent" value="enviar" className="btn">
-          {t.send}
+        {/* Not `disabled`: without JavaScript the page cannot tell that the text has changed. */}
+        <button
+          type="submit"
+          form={FORM}
+          name="intent"
+          value="enviar"
+          className="btn"
+          aria-disabled={unchanged || undefined}
+          onClick={(e) => unchanged && e.preventDefault()}
+        >
+          {t.send(props.next)}
         </button>
       </Ruler>
-      <div className="mesa">
-        <Constraints prompt={prompt} />
+      <div className="mesa" data-ver={props.view}>
+        {props.aside}
         <label className="escrita">
           <span className="rotulo">{t.yourText}</span>
           <textarea
             className="texto"
+            form={FORM}
             lang={lang}
             name="body"
             rows={16}
             placeholder={t.placeholder}
-            value={draft.body}
-            onChange={(e) => type({ body: e.target.value })}
+            value={desk.draft.body}
+            onChange={(e) => desk.type({ body: e.target.value })}
           />
         </label>
       </div>
-    </Form>
+    </>
+  );
+}
+
+/** A prompt with its editor: the theme beside the title, the constraints beside the text. */
+export function Editor(props: {
+  userId: string;
+  prompt: ShownPrompt;
+  draft: Draft;
+  outcome: Outcome | undefined;
+  status: React.ReactNode;
+  next: number;
+}) {
+  const { prompt } = props;
+  const desk = useDesk({ userId: props.userId, promptId: prompt.id, draft: props.draft, outcome: props.outcome });
+  return (
+    <>
+      <PromptPlane prompt={prompt}>
+        <TitleField desk={desk} language={prompt.language} />
+        <div className="estado">
+          {props.status}
+          <SavedNote desk={desk} />
+        </div>
+      </PromptPlane>
+      <WritingDesk desk={desk} prompt={prompt} next={props.next} aside={<Constraints prompt={prompt} />} />
+    </>
   );
 }

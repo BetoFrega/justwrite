@@ -46,7 +46,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     loginFailed,
     today: {
       prompt: shown,
-      text: text && { id: text.id, title: text.title, body: text.body, state: text.state },
+      text: text && {
+        id: text.id,
+        title: text.title,
+        body: text.body,
+        state: text.state,
+        latest: text.versions.at(-1) && { number: text.versions.at(-1)!.number, title: text.versions.at(-1)!.title },
+      },
     },
   };
 }
@@ -54,7 +60,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 /** A sent text goes on at its own page, where the roast is. */
 export async function action(args: Route.ActionArgs) {
   const { result, ...form } = await editorAction(args);
-  if ("sent" in result) throw redirect(`/textos/${result.sent.textId}`);
+  if ("sent" in result) throw redirect(`/textos/${result.sent.textId}?versao=${result.sent.number}`);
   return { ...form, result };
 }
 
@@ -151,20 +157,27 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
 
 function TodaysPrompt({ prompt, text, userId, outcome }: Today & { userId: string; outcome: Route.ComponentProps["actionData"] }) {
   const t = useStrings();
+  const locked = text?.state.status === "locked";
   const status = text && (
-    <p>
-      <Link to={`/textos/${text.id}`}>{stateLabel(text.state, t)}</Link>
-    </p>
+    <>
+      <p>{stateLabel(text.state, t)}</p>
+      {text.latest && (
+        <p>
+          <Link to={`/textos/${text.id}?versao=${text.latest.number}`}>{locked ? t.texts.toLocked : t.texts.toVersions}</Link>
+        </p>
+      )}
+    </>
   );
-  if (text?.state.status === "locked") {
+  if (locked) {
     return (
       <PromptPlane prompt={prompt}>
-        <h2 className="titulo">{text.title || t.untitled}</h2>
+        <h2 className="titulo">{text.latest?.title || t.untitled}</h2>
         <div className="estado">{status}</div>
         <Constraints prompt={prompt} />
       </PromptPlane>
     );
   }
   const draft = text ?? { title: "", body: "" };
-  return <Editor key={prompt.id} userId={userId} prompt={prompt} draft={draft} outcome={outcome} status={status} />;
+  const next = (text?.latest?.number ?? 0) + 1;
+  return <Editor key={prompt.id} userId={userId} prompt={prompt} draft={draft} outcome={outcome} status={status} next={next} />;
 }
