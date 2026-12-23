@@ -1,11 +1,14 @@
 import { data, Form, redirect } from "react-router";
 
 import { getUser, requireUser } from "~/auth/auth.server";
+import { signInsOf } from "~/auth/connect.server";
 import { deleteAccount } from "~/auth/delete-account.server";
 import { cleanName, MAX_NAME_CODE_POINTS } from "~/auth/github-profile";
 import { envContext } from "~/context";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { ConfirmDelete } from "~/ui/confirm-delete";
+import { goToProvider, PROVIDER_NAMES } from "~/ui/providers";
+import { SignOut } from "~/ui/sign-out";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useStrings } from "~/ui/use-strings";
@@ -15,9 +18,22 @@ export const meta = ({ matches }: Route.MetaArgs) => [{ title: `${stringsOf(matc
 
 /** Signed out, the page only says goodbye to who just deleted their account. */
 export async function loader({ request, context }: Route.LoaderArgs) {
-  const user = await getUser(request, context.get(envContext));
-  if (!user && !new URL(request.url).searchParams.has("excluida")) throw redirect("/");
-  return { name: user?.name ?? null };
+  const env = context.get(envContext);
+  const user = await getUser(request, env);
+  const { searchParams } = new URL(request.url);
+  if (!user && !searchParams.has("excluida")) throw redirect("/");
+  return {
+    name: user?.name ?? null,
+    signIns: user ? await signInsOf(env, user.id) : [],
+    notice: connectNotice(searchParams),
+  };
+}
+
+/** What came of connecting a second provider, from where api.auth.ts and Better Auth send the user back. */
+function connectNotice(params: URLSearchParams): "done" | "taken" | "failed" | null {
+  if (params.has("conectada")) return "done";
+  if (!params.has("erro")) return null;
+  return params.get("error") === "account_already_linked_to_different_user" ? "taken" : "failed";
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -38,8 +54,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   return { saved: true };
 }
 
-export default function Account({ loaderData: { name }, actionData }: Route.ComponentProps) {
-  const t = useStrings().account;
+export default function Account({ loaderData: { name, signIns, notice }, actionData }: Route.ComponentProps) {
+  const { account: t, connect } = useStrings();
   if (name === null) {
     return (
       <>
@@ -53,28 +69,63 @@ export default function Account({ loaderData: { name }, actionData }: Route.Comp
   }
   return (
     <>
-      <SiteHeader nav />
-      <main className="pagina legal">
+      <SiteHeader nav>
+        <SignOut />
+      </SiteHeader>
+      <main className="pagina conta">
         <h1>{t.heading}</h1>
-        <h2>{t.name}</h2>
-        <p>{t.nameWhy}</p>
-        <Form method="post" className="ajuste">
-          <input type="hidden" name="intent" value="nome" />
-          <input name="nome" aria-label={t.name} defaultValue={name} maxLength={MAX_NAME_CODE_POINTS} pattern=".*\S.*" required />
-          <button type="submit" className="btn vazado">
-            {t.saveName}
-          </button>
-          <span role="status">{actionData && t.nameSaved}</span>
-        </Form>
-        <h2>{t.data}</h2>
-        <p>{t.dataWhat}</p>
-        <p>
-          <a href="/conta/dados">{t.download}</a>
-        </p>
-        <h2>{t.deleting}</h2>
-        <p>{t.what}</p>
-        <p>{t.stays}</p>
-        <ConfirmDelete button={t.delete} />
+        {notice && <p role={notice === "done" ? "status" : "alert"}>{connect[notice]}</p>}
+        <section>
+          <h2>{t.name}</h2>
+          <div>
+            <p>{t.nameWhy}</p>
+            <Form method="post" className="ajuste">
+              <input type="hidden" name="intent" value="nome" />
+              <input name="nome" aria-label={t.name} defaultValue={name} maxLength={MAX_NAME_CODE_POINTS} pattern=".*\S.*" required />
+              <button type="submit" className="btn vazado">
+                {t.saveName}
+              </button>
+              <span role="status">{actionData && t.nameSaved}</span>
+            </Form>
+          </div>
+        </section>
+        <section>
+          <h2>{connect.heading}</h2>
+          <div>
+            {signIns.length > 1 && <p>{connect.why}</p>}
+            <ul className="logins">
+              {signIns.map(({ provider, connected }) => (
+                <li key={provider}>
+                  <b>{PROVIDER_NAMES[provider]}</b>
+                  {connected ? (
+                    <span>{connect.connected}</span>
+                  ) : (
+                    <button type="button" className="btn vazado" onClick={() => goToProvider("link-social", provider)}>
+                      {connect.go(PROVIDER_NAMES[provider])}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+        <section>
+          <h2>{t.data}</h2>
+          <div>
+            <p>{t.dataWhat}</p>
+            <p>
+              <a href="/conta/dados">{t.download}</a>
+            </p>
+          </div>
+        </section>
+        <section>
+          <h2>{t.deleting}</h2>
+          <div>
+            <p>{t.what}</p>
+            <p>{t.stays}</p>
+            <ConfirmDelete button={t.delete} />
+          </div>
+        </section>
       </main>
     </>
   );

@@ -18,6 +18,7 @@ export function SiteHeader({ nav = false, children }: { nav?: boolean; children?
           </NavLink>
           <NavLink to="/textos">{t.texts}</NavLink>
           <NavLink to="/temas">{t.read}</NavLink>
+          <NavLink to="/conta">{t.account}</NavLink>
         </nav>
       )}
       {children && <div className="quem">{children}</div>}
