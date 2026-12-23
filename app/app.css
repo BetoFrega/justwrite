@@ -301,6 +301,11 @@ a {
   font-size: 16px;
   line-height: 1.4;
 }
+.pendente.conectar {
+  align-items: center;
+  border-top: 2px solid var(--tinta);
+  border-bottom: 0;
+}
 .pendente strong {
   font: 600 18px/1.2 var(--texto);
   overflow-wrap: anywhere;

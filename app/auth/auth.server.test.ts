@@ -5,6 +5,7 @@ import { envContext } from "~/context";
 import { action, loader } from "~/routes/api.auth";
 import { startPlatform } from "~/testing/platform";
 import { createAuth, requireUser } from "./auth.server";
+import { providerToConnect } from "./connect.server";
 
 const ORIGIN = "http://localhost:5173";
 
@@ -61,29 +62,17 @@ function expectHostCookies(response: Response, names: string[]) {
   }
 }
 
-test("GitHub sign-in ignores the client body, asks only for read:user and writes nothing to D1", async () => {
-  const response = await signInSocial("10.0.0.1");
+const withGoogle = (): Env => ({ ...env, GOOGLE_CLIENT_ID: "google-id", GOOGLE_CLIENT_SECRET: "google-secret" });
+const userOf = (response: Response) =>
+  requireUser(new Request(ORIGIN, { headers: { Cookie: cookieHeader(response) } }), env);
 
-  expect(response.status).toBe(200);
-  const url = new URL(((await response.json()) as { url: string }).url);
-  expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
-  expect(url.searchParams.get("scope")).toBe("read:user");
-  expect(url.searchParams.get("login")).toBeNull();
-  expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback/github`);
-  expectHostCookies(response, ["oauth_state"]);
-  expect(await count("verification")).toBe(0);
-});
+const startGoogle = (path: "sign-in/social" | "link-social", ip: string, cookie = "") =>
+  post(path, ip, { "Content-Type": "application/json", Cookie: cookie }, HOSTILE_BODY, withGoogle());
 
-test("Google sign-in, once configured, asks for no email and signs in one user per Google id", async () => {
-  const withGoogle = { ...env, GOOGLE_CLIENT_ID: "google-id", GOOGLE_CLIENT_SECRET: "google-secret" };
-  const start = await post("sign-in/social", "10.0.1.1", { "Content-Type": "application/json" }, HOSTILE_BODY, withGoogle);
-  const url = new URL(((await start.json()) as { url: string }).url);
-  expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
-  expect(url.searchParams.get("scope")).toBe("openid profile");
-  expect(url.searchParams.get("login")).toBeNull();
-  expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback/google`);
-
-  const claims = { iss: "https://accounts.google.com", aud: "google-id", sub: "1234567890", name: "Escritora" };
+/** Google sends the user back, signed in there as the account `sub`. */
+async function returnFromGoogle(start: Response, sub: string, ip: string, email = {}) {
+  const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state");
+  const claims = { iss: "https://accounts.google.com", aud: "google-id", sub, name: "Escritora", ...email };
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const idToken = `${part({ alg: "RS256" })}.${part(claims)}.x`;
   const realFetch = globalThis.fetch;
@@ -93,24 +82,110 @@ test("Google sign-in, once configured, asks for no email and signs in one user p
       : realFetch(input, init),
   );
   try {
-    const back = await callAuthRoute(
-      `callback/google?code=abc&state=${url.searchParams.get("state")}`,
-      { method: "GET", ip: "10.0.1.1", headers: { Cookie: cookieHeader(start) } },
-      withGoogle,
-    );
-    expect(back.headers.get("Location")).toBe("/");
-    const user = await requireUser(new Request(ORIGIN, { headers: { Cookie: cookieHeader(back) } }), withGoogle);
-    expect(user.name).toBe("Escritora");
-    const row = await env.DB.prepare(
-      "SELECT u.email, u.image, a.account_id, a.access_token, a.id_token FROM user u JOIN account a ON a.user_id = u.id WHERE u.id = ?",
-    )
-      .bind(user.id)
-      .first();
-    expect(row).toEqual({ email: "google-1234567890@justwrite.invalid", image: null, account_id: "1234567890", access_token: null, id_token: null });
-    await env.DB.prepare("DELETE FROM user WHERE id = ?").bind(user.id).run();
+    const headers = { Cookie: cookieHeader(start) };
+    return await callAuthRoute(`callback/google?code=abc&state=${state}`, { method: "GET", ip, headers }, withGoogle());
   } finally {
     vi.unstubAllGlobals();
   }
+}
+
+test("GitHub sign-in ignores the client body, asks only for the profile and the address and writes nothing to D1", async () => {
+  const response = await signInSocial("10.0.0.1");
+
+  expect(response.status).toBe(200);
+  const url = new URL(((await response.json()) as { url: string }).url);
+  expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
+  expect(url.searchParams.get("scope")).toBe("read:user user:email");
+  expect(url.searchParams.get("login")).toBeNull();
+  expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback/github`);
+  expectHostCookies(response, ["oauth_state"]);
+  expect(await count("verification")).toBe(0);
+});
+
+test("Google sign-in, once configured, ignores the client body and signs in one user per Google id", async () => {
+  const start = await startGoogle("sign-in/social", "10.0.1.1");
+  const url = new URL(((await start.clone().json()) as { url: string }).url);
+  expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+  expect(url.searchParams.get("scope")).toBe("openid email profile");
+  expect(url.searchParams.get("login")).toBeNull();
+  expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback/google`);
+
+  const back = await returnFromGoogle(start, "1234567890", "10.0.1.1");
+  expect(back.headers.get("Location")).toBe("/");
+  const user = await userOf(back);
+  expect(user.name).toBe("Escritora");
+  const row = await env.DB.prepare(
+    "SELECT u.email, u.image, a.account_id, a.access_token, a.id_token FROM user u JOIN account a ON a.user_id = u.id WHERE u.id = ?",
+  )
+    .bind(user.id)
+    .first();
+  expect(row).toEqual({ email: "google-1234567890@justwrite.invalid", image: null, account_id: "1234567890", access_token: null, id_token: null });
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
+test("a signed-in user connects Google, and then either one opens the same account", async () => {
+  const github = await signInWithGithub("10.0.2.1", 50, "ana");
+  const ana = await userOf(github);
+  expect(await providerToConnect(withGoogle(), ana.id)).toBe("google");
+  expect(await providerToConnect(env, ana.id)).toBeUndefined();
+
+  const back = await returnFromGoogle(await startGoogle("link-social", "10.0.2.1", cookieHeader(github)), "777", "10.0.2.1");
+  expect(back.headers.get("Location")).toBe("/?conectada");
+  expect(await providerToConnect(withGoogle(), ana.id)).toBeUndefined();
+  const later = await returnFromGoogle(await startGoogle("sign-in/social", "10.0.2.2"), "777", "10.0.2.2");
+  expect(await userOf(later)).toEqual(ana);
+  expect(await count("user")).toBe(1);
+
+  // A Google account that already opens one account is not moved to another.
+  const bia = await signInWithGithub("10.0.2.3", 51, "bia");
+  const taken = await returnFromGoogle(await startGoogle("link-social", "10.0.2.3", cookieHeader(bia)), "777", "10.0.2.3");
+  expect(taken.headers.get("Location")).toMatch(/^\/\?erro=conexao&error=account_already_linked_to_different_user/);
+  expect((await userOf(await returnFromGoogle(await startGoogle("sign-in/social", "10.0.2.4"), "777", "10.0.2.4"))).id).toBe(ana.id);
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
+test("the same confirmed address opens the same account, whichever provider comes first", async () => {
+  const ana = [{ email: "outra@x.com", primary: false, verified: true }, { email: "Ana@x.com", primary: true, verified: true }];
+  // This account predates the address: her next GitHub sign-in stores it.
+  const first = await userOf(await signInWithGithub("10.0.3.1", 60, "ana"));
+  expect((await userOf(await signInWithGithub("10.0.3.1", 60, "ana", true, ana))).id).toBe(first.id);
+  const google = async (sub: string, email: object) =>
+    userOf(await returnFromGoogle(await startGoogle("sign-in/social", `10.0.3.${sub}`), sub, `10.0.3.${sub}`, email));
+
+  expect(await google("901", { email: "ana@x.com", email_verified: true })).toEqual(first);
+  expect((await google("902", { email: "ana@x.com", email_verified: false })).id).not.toBe(first.id);
+  expect((await google("903", { email: "outra@x.com", email_verified: true })).id).not.toBe(first.id);
+
+  const bia = await google("904", { email: "bia@x.com", email_verified: true });
+  const unconfirmed = [{ email: "bia@x.com", primary: true, verified: false }];
+  expect((await userOf(await signInWithGithub("10.0.3.2", 61, "falsa", true, unconfirmed))).id).not.toBe(bia.id);
+  const confirmed = [{ email: "bia@x.com", primary: true, verified: true }];
+  expect((await userOf(await signInWithGithub("10.0.3.3", 62, "bia", true, confirmed))).id).toBe(bia.id);
+
+  const emails = await env.DB.prepare("SELECT email FROM user").all<{ email: string }>();
+  expect(emails.results.filter((u) => !u.email.endsWith("@justwrite.invalid"))).toEqual([]);
+  expect(JSON.stringify(emails.results)).not.toMatch(/ana|bia|outra/i);
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
+test("an address two accounts already share changes neither", async () => {
+  const address = { email: "ana@x.com", email_verified: true };
+  const google = async (ip: string) => userOf(await returnFromGoogle(await startGoogle("sign-in/social", ip), "910", ip, address));
+  const github = await userOf(await signInWithGithub("10.0.4.1", 70, "ana"));
+  const other = await google("10.0.4.2");
+  const emails = [{ email: "ana@x.com", primary: true, verified: true }];
+
+  expect((await userOf(await signInWithGithub("10.0.4.3", 70, "ana", true, emails))).id).toBe(github.id);
+  expect((await google("10.0.4.4")).id).toBe(other.id);
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
+test("connecting needs a session, from our own pages", async () => {
+  expect((await startGoogle("link-social", "10.0.2.5")).status).toBe(401);
+  const cookie = cookieHeader(await signInWithGithub("10.0.2.6", 52, "caio"));
+  const crossSite = { Origin: "https://evil.example", Cookie: cookie };
+  expect((await post("link-social", "10.0.2.6", crossSite, HOSTILE_BODY, withGoogle())).status).toBe(403);
+  await env.DB.prepare("DELETE FROM user").run();
 });
 
 test("refuses email/password and cross-site sign-out", async () => {
@@ -139,7 +214,7 @@ test("requireUser redirects home without a valid session", async () => {
   expect((thrown as Response).headers.get("Location")).toBe("/");
 });
 
-async function signInWithGithub(ip: string, id: number, login: string, withStateCookie = true) {
+async function signInWithGithub(ip: string, id: number, login: string, withStateCookie = true, emails?: object[]) {
   const start = await signInSocial(ip);
   const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state")!;
   const profile = { id, login, name: "Escritora\u200B Teste", email: null, created_at: "2015-03-01T12:00:00Z" };
@@ -151,6 +226,7 @@ async function signInWithGithub(ip: string, id: number, login: string, withState
       return Response.json({ access_token: "gho_secret", token_type: "bearer", scope: "read:user" });
     }
     if (url === "https://api.github.com/user") return Response.json(profile);
+    if (url === "https://api.github.com/user/emails" && emails) return Response.json(emails);
     if (url.startsWith("https://api.github.com/")) return new Response("Not Found", { status: 404 });
     return realFetch(input, init);
   });
@@ -178,10 +254,8 @@ test("a GitHub callback signs in one user per GitHub id, adopting an orphan user
   expect(created.status).toBe(302);
   expect(created.headers.get("Location")).toBe("/");
   expectHostCookies(created, ["oauth_state", "session_token"]);
-  const signedIn = (response: Response) =>
-    requireUser(new Request(ORIGIN, { headers: { Cookie: cookieHeader(response) } }), env);
-  expect((await signedIn(adopted)).id).toBe("orphan");
-  const user = await signedIn(created);
+  expect((await userOf(adopted)).id).toBe("orphan");
+  const user = await userOf(created);
   expect(user).toEqual({ id: expect.any(String), name: "Escritora Teste", githubLogin: "escritora" });
 
   const rows = await env.DB.prepare(

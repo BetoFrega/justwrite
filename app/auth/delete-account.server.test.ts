@@ -67,7 +67,7 @@ async function roastOnce(userId: string) {
 test("deleting an account erases it all, and signing up again brings no second bonus nor free roast that day", async () => {
   await signUp("ana");
   await addReader("bia");
-  expect(await settleCredits(db, "ana", NOW)).toBeGreaterThan(0);
+  expect(await settleCredits(db, "ana", NOW)).toBe(3);
   await roastOnce("ana");
   await db.batch([
     db.prepare(

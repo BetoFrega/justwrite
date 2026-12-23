@@ -69,6 +69,7 @@ const PT = {
     agree: "Ao entrar, você confirma que tem 18 anos ou mais e concorda com os",
     loginFailed: "Não deu para entrar. Tente de novo.",
     signIn: (provider: string) => `Entrar com ${provider}`,
+    sameWay: "Já tem conta? Entre do mesmo jeito da última vez.",
     sampleHeading: "Como é a crítica",
     /** Abridged from a roast Sonnet 5.6 wrote about a test piece: the piece, with the quoted bit apart, then the roast. */
     sample: {
@@ -126,6 +127,14 @@ const PT = {
     Privacy: "Política de privacidade",
     Terms: "Termos de uso",
     updated: (day: Date) => `Última atualização: ${ptLongDay.format(day)}`,
+  },
+  /** A second way into the same account. */
+  connect: {
+    offer: (provider: string) => `Quer entrar nesta mesma conta também pelo ${provider}?`,
+    go: (provider: string) => `Conectar ${provider}`,
+    done: "Conectado. Agora você entra nesta conta pelo GitHub ou pelo Google.",
+    failed: "Não deu para conectar. Tente de novo.",
+    taken: "Não deu para conectar: esse login já tem outra conta no justwrite.",
   },
   /** On today's page, a text for an earlier theme that can still be worked on; its title comes first. */
   unfinished: {
@@ -408,6 +417,7 @@ const EN: Strings = {
     agree: "By signing in, you confirm you’re 18 or older and agree to the",
     loginFailed: "Sign-in didn’t go through. Give it another try.",
     signIn: (provider) => `Sign in with ${provider}`,
+    sameWay: "Already have an account? Sign in the way you did last time.",
     sampleHeading: "What a roast sounds like",
     sample: {
       before: "Instead you stand there and you feel very sad and very lonely, because ",
@@ -462,6 +472,13 @@ const EN: Strings = {
     Privacy: "Privacy policy",
     Terms: "Terms of use",
     updated: (day) => `Updated ${enLongDay.format(day)}`,
+  },
+  connect: {
+    offer: (provider) => `Want to get into this same account with ${provider} too?`,
+    go: (provider) => `Connect ${provider}`,
+    done: "Connected. You can now sign in to this account with GitHub or Google.",
+    failed: "That didn’t connect. Give it another try.",
+    taken: "That didn’t connect: that login already has its own justwrite account.",
   },
   unfinished: {
     sent: (until) => `is open for new versions until ${until}.`,

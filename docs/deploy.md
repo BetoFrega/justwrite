@@ -47,7 +47,7 @@ Abra https://github.com/settings/applications/new e preencha:
 - **Authorization callback URL:** `https://justwrite.frega.dev/api/auth/callback/github`
 - **Enable Device Flow:** desmarcado
 
-Depois de **Register application**, copie o **Client ID** e gere um **Client secret** (ele só aparece uma vez). O app não tem campo de escopos: o código pede só `read:user`.
+Depois de **Register application**, copie o **Client ID** e gere um **Client secret** (ele só aparece uma vez). O app não tem campo de escopos: o código pede `read:user` e `user:email`.
 
 **Confira:** a página do app mostra exatamente essas duas URLs.
 
@@ -126,7 +126,7 @@ Sem estes passos, a entrada mostra só **Entrar com GitHub**.
 
 1. Em https://console.cloud.google.com/auth/overview, crie ou escolha um projeto e configure a tela de consentimento: nome `justwrite`, público **External**.
 2. Em https://console.cloud.google.com/auth/clients, crie um cliente do tipo **Web application**, com a **Authorized redirect URI** `https://justwrite.frega.dev/api/auth/callback/google`. Copie o **Client ID** e o **Client secret**.
-3. Em https://console.cloud.google.com/auth/audience, publique o app (**In production**). Em **Testing**, só entram os usuários de teste cadastrados. O código pede só `openid` e `profile`.
+3. Em https://console.cloud.google.com/auth/audience, publique o app (**In production**). Em **Testing**, só entram os usuários de teste cadastrados. O código pede só `openid`, `email` e `profile`.
 4. Na raiz do repositório, grave os dois segredos. Cada comando pede o valor e publica na hora:
 
 ```bash
