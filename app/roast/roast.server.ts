@@ -300,12 +300,8 @@ export type ShownRoast = Roasted & {
   disliked?: number[];
 };
 
-/**
- * The text's finished roasts, newest first, a duel with both versions in row order (random per
- * duel, since its models are drawn in random order); the version a roast still running is reading,
- * if any; the user's free roasts left today and the text's paid roasts left, at `now`. Never the model ids: the writer votes blind.
- */
-export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
+/** The free roasts the user can still ask for on the São Paulo day of `now`. */
+export async function freeRoastsLeft(d1: D1Database, userId: string, now: Date): Promise<number> {
   const today = await d1
     .prepare(
       `SELECT coalesce(sum(${used("?2", "?3")}), 0) AS done, count(*) AS attempts
@@ -313,7 +309,16 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
     )
     .bind(userId, now.getTime(), STALE_PENDING_MS, saoPauloMidnight(saoPauloDay(now)))
     .first<{ done: number; attempts: number }>();
-  const freeLeft = Math.max(0, Math.min(FREE_ROASTS_PER_DAY - today!.done, FREE_ATTEMPTS_PER_DAY - today!.attempts));
+  return Math.max(0, Math.min(FREE_ROASTS_PER_DAY - today!.done, FREE_ATTEMPTS_PER_DAY - today!.attempts));
+}
+
+/**
+ * The text's finished roasts, newest first, a duel with both versions in row order (random per
+ * duel, since its models are drawn in random order); the version a roast still running is reading,
+ * if any; the user's free roasts left today and the text's paid roasts left, at `now`. Never the model ids: the writer votes blind.
+ */
+export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
+  const freeLeft = await freeRoastsLeft(d1, userId, now);
   const { results } = await d1
     .prepare(
       `SELECT r.id, r.duel_of AS duelOf, v.number AS versionNumber, r.tier, r.status, r.result,

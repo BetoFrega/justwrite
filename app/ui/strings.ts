@@ -59,7 +59,7 @@ const PT = {
     todaysTheme: "tema de hoje",
     heading: "Treino diário de escrita criativa.",
     pitch:
-      "Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe uma crítica bem-humorada, feita por IA, que aponta o que funcionou e o que faltou.",
+      "Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe uma crítica bem-humorada, feita por IA, que aponta o que funcionou e o que faltou. A primeira crítica do dia é grátis.",
     loginFailed: "Não deu para entrar com o GitHub. Tente de novo.",
     signIn: "Entrar com GitHub",
     todaysConstraints: "Restrições de hoje",
@@ -75,10 +75,19 @@ const PT = {
     public: "Público",
   },
   state: {
-    draft: "Rascunho, ainda não enviado",
+    draft: (until: string | null) => (until ? `Rascunho, ainda não enviado. Envie até ${until}` : "Rascunho, ainda não enviado"),
+    closed: (since: string) => `Rascunho não enviado: o prazo do tema terminou em ${since}`,
     waived: "Rascunho não enviado: você abriu mão deste tema",
-    open: (until: string) => `Aceita novas versões até ${until}`,
+    open: (until: string) => `Aceita novas versões e críticas até ${until}`,
     locked: (since: string) => `Travado desde ${since}`,
+  },
+  terms: {
+    startBy: (until: string) => `Comece hoje e envie até ${until}`,
+    window: "Depois do primeiro envio, você tem 24 horas para mandar novas versões e pedir críticas.",
+    free: "Você tem 1 crítica grátis hoje.",
+    freeUsed: "Você já usou a crítica grátis de hoje.",
+    extra: (credits: number) => `Cada crítica a mais custa 1 crédito, e você tem ${credits}.`,
+    tomorrow: "Amanhã tem outra.",
   },
   publishing: {
     private: "Só você lê este texto.",
@@ -87,7 +96,8 @@ const PT = {
     publish: "Tornar público",
     /** version: the latest that met every constraint. */
     showing: (version: number) => `Os outros leem a versão ${version}, a última que cumpriu todas as restrições.`,
-    notYet: "Só você lê este texto. Para torná-lo público, uma versão precisa cumprir todas as restrições na crítica.",
+    notYet: "Só você lê este texto. Para torná-lo público, uma versão precisa cumprir todas as restrições na crítica dentro desse prazo.",
+    tooLate: "Só você lê este texto. O prazo terminou sem uma versão que cumprisse todas as restrições na crítica, então ele não pode mais ser publicado.",
     what: (version: number) =>
       `A versão ${version} cumpriu todas as restrições e vai aparecer para quem já escreveu para este tema ou abriu mão dele. O rascunho e as críticas continuam só seus. Você escolhe se assina.`,
     signAs: (name: string) => `Publicar como ${name}`,
@@ -331,7 +341,7 @@ const EN: Strings = {
     todaysTheme: "today’s theme",
     heading: "A little creative writing, every day.",
     pitch:
-      "Each day brings a theme and a handful of constraints. Write your piece, submit it, and get roasted: an AI critique of what landed and what didn’t.",
+      "Each day brings a theme and a handful of constraints. Write your piece, submit it, and get roasted: an AI critique of what landed and what didn’t. Your first roast each day is free.",
     loginFailed: "GitHub sign-in didn’t go through. Give it another try.",
     signIn: "Sign in with GitHub",
     todaysConstraints: "Today’s constraints",
@@ -346,10 +356,19 @@ const EN: Strings = {
     public: "Public",
   },
   state: {
-    draft: "Draft, not submitted yet",
+    draft: (until) => (until ? `Draft, not submitted yet. Submit it by ${until}` : "Draft, not submitted yet"),
+    closed: (since) => `Draft, never submitted: this theme closed ${since}`,
     waived: "Draft, never submitted: you gave up this theme",
-    open: (until) => `Open for new versions until ${until}`,
+    open: (until) => `Open for new versions and roasts until ${until}`,
     locked: (since) => `Locked since ${since}`,
+  },
+  terms: {
+    startBy: (until) => `Start today and submit by ${until}`,
+    window: "Once you submit, you have 24 hours to send new versions and ask for roasts.",
+    free: "You have 1 free roast today.",
+    freeUsed: "You’ve used today’s free roast.",
+    extra: (credits) => `Each extra one takes 1 credit, and you have ${credits}.`,
+    tomorrow: "You get another one tomorrow.",
   },
   publishing: {
     private: "Only you can read this piece.",
@@ -357,7 +376,8 @@ const EN: Strings = {
     publicAnonymous: "Public, posted anonymously.",
     publish: "Make it public",
     showing: (version) => `Others read version ${version}, your latest to meet every constraint.`,
-    notYet: "Only you can read this piece. To make it public, a version needs to meet every constraint in its roast.",
+    notYet: "Only you can read this piece. To make it public, a version needs to meet every constraint in its roast before then.",
+    tooLate: "Only you can read this piece. Time ran out before a version met every constraint in its roast, so it can no longer be made public.",
     what: (version) =>
       `Version ${version} met every constraint and will appear to anyone who has written for this theme or given it up. Your draft and roasts stay private. You choose whether to sign it.`,
     signAs: (name) => `Publish as ${name}`,

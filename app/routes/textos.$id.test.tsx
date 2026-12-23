@@ -258,11 +258,12 @@ test("beside the draft, the latest roast says which of its passages have already
 });
 
 test("a text never sent is only its editor", () => {
-  const html = page("", { versions: [], state: { status: "draft" } });
+  const html = page("", { versions: [], state: { status: "draft", closesAt: null } });
 
   expect(html).not.toContain('class="trilha"');
   expect(html).toContain(">Enviar versão</button>");
   expect(html).toContain("<li>Sem diálogo.</li>");
+  expect(html).toContain("Cada crítica a mais custa 1 crédito, e você tem 2.");
 });
 
 test("an old duel shows A and B one at a time, each with its vote, then marks the writer's pick", () => {
@@ -299,12 +300,23 @@ test("a sent text says who reads it; publishing asks whether to sign it", () => 
   expect(anonymous).toContain("Público, como anônimo.");
   expect(anonymous).not.toContain("Bia");
   const failing = page("", { publicVersion: null });
-  expect(failing).toContain("uma versão precisa cumprir todas as restrições na crítica");
+  expect(failing).toContain("uma versão precisa cumprir todas as restrições na crítica dentro desse prazo.");
   expect(failing).not.toContain('value="publicar');
+  const late = { publicVersion: null, state: LOCKED };
+  expect(page("", late)).toContain("ele não pode mais ser publicado");
+  expect(page("", { ...late, reading: 1 })).not.toContain("não pode mais ser publicado");
   expect(shared).toContain("Público, assinado por Bia.");
   expect(shared).toContain('href="/temas/1/5"');
   expect(shared).toContain('value="recolher"');
   expect(shared).not.toContain('value="publicar');
+});
+
+test("a draft whose theme closed can be read, not edited", () => {
+  const html = page("", { state: { status: "closed", closesAt: NOW }, versions: [] });
+
+  expect(html).toContain("Choveu.</p>");
+  expect(html).toContain("Rascunho não enviado: o prazo do tema terminou em 22/12/2026, 11:00");
+  expect(html).not.toContain("<textarea");
 });
 
 test("the draft of a theme the writer gave up can be read, not edited", () => {

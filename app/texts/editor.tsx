@@ -13,8 +13,22 @@ import { type SaveState, useDraft } from "./use-draft";
 export type Outcome = Pick<Awaited<ReturnType<typeof editorAction>>, "draft" | "result">;
 
 export function stateLabel(state: TextState, t: Strings): string {
-  if (state.status === "draft" || state.status === "waived") return t.state[state.status];
-  return t.state[state.status](t.dateTime(state.locksAt));
+  if (state.status === "waived") return t.state.waived;
+  if (state.status === "draft") return t.state.draft(state.closesAt && t.dateTime(state.closesAt));
+  return t.state[state.status](t.dateTime(state.status === "closed" ? state.closesAt : state.locksAt));
+}
+
+/** What the writer can still do with an open text: the window the first send starts, and the roasts they have. */
+export function Terms({ sent, freeLeft, credits }: { sent: boolean; freeLeft: number; credits: number }) {
+  const t = useStrings().terms;
+  return (
+    <>
+      {!sent && <p>{t.window}</p>}
+      <p>
+        {freeLeft > 0 ? t.free : t.freeUsed} {credits > 0 ? t.extra(credits) : t.tomorrow}
+      </p>
+    </>
+  );
 }
 
 /** The yellow plane with the theme, its cobalt edge, and the writer's side beside it. compact: the text's page, where the versions come first. */

@@ -6,7 +6,8 @@ import type { Language } from "~/domain/language";
 import { parsePromptContent, type PromptContent } from "~/domain/prompt";
 
 type Base = PromptContent & { id: number; language: Language; source: "generated" | "reserve" };
-export type QueuedPrompt = Base & { status: "queued" };
+/** closesAt: unknown until the first submission. */
+export type QueuedPrompt = Base & { status: "queued"; closesAt: null };
 /** Spent for `day`: accepts new texts from its first submission until `closesAt`. */
 export type SpentPrompt = Base & {
   status: "spent";
@@ -42,7 +43,7 @@ function toPrompt(row: Row): Prompt | undefined {
   }
   const base: Base = { id: row.id, language: row.language, source: row.source, ...parsed.content };
   // The prompt_state CHECK constraint guarantees these are set when spent.
-  if (row.status === "queued") return { ...base, status: "queued" };
+  if (row.status === "queued") return { ...base, status: "queued", closesAt: null };
   return {
     ...base,
     status: "spent",

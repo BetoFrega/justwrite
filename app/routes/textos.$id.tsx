@@ -18,7 +18,7 @@ import { shownPrompt } from "~/domain/prompt";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
 import { RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
 import { RoastWait } from "~/roast/roast-wait";
-import { Constraints, PromptPlane, SavedNote, stateLabel, TitleField, useDesk, WritingDesk } from "~/texts/editor";
+import { Constraints, PromptPlane, SavedNote, stateLabel, Terms, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
 import { parseEditorForm, readForm, requireFields, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
 import { type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
@@ -223,13 +223,15 @@ function AskForRoast(props: {
 /** Who reads the text, and the way to change it. Publishing says what others will see, and asks how to sign it. */
 function Publishing({ text, failed }: { text: Route.ComponentProps["loaderData"]; failed: boolean }) {
   // version: the one others read; null when none met every constraint.
-  const { id, prompt, author, published, publicVersion: version, moderation } = text;
+  const { id, prompt, author, state, reading, published, publicVersion: version, moderation } = text;
   const t = useStrings();
   const { search } = useLocation();
   const problem = failed && <p role="alert">{t.errors.not_saved}</p>;
   // A report the AI did not act on changes nothing for the author.
   if (moderation && moderation !== "pending") return <p>{t.publishing[moderation]}</p>;
-  if (version === null) return <p>{t.publishing.notYet}</p>;
+  // A roast asked for before the lock may still find a version that qualifies.
+  const late = state.status === "locked" && reading === undefined;
+  if (version === null) return <p>{late ? t.publishing.tooLate : t.publishing.notYet}</p>;
   if (published) {
     return (
       <Form method="post" action={search} replace preventScrollReset className="publicacao">
@@ -265,9 +267,12 @@ function Publishing({ text, failed }: { text: Route.ComponentProps["loaderData"]
   );
 }
 
-/** A draft whose writer gave the theme up: kept to read and copy, no editor. */
-function WaivedDraft({ loaderData: { prompt, title, body, state } }: Route.ComponentProps) {
+/** A draft that can't be sent any more: kept to read and copy, no editor. */
+function KeptDraft({ loaderData }: Route.ComponentProps) {
+  const { prompt, state, userId } = loaderData;
   const t = useStrings();
+  // What was typed after the last save is only in this browser.
+  const { title, body } = useDesk({ userId, promptId: prompt.id, draft: loaderData, outcome: undefined }).draft;
   const lang = useLangOf(prompt.language);
   return (
     <>
@@ -300,8 +305,9 @@ function WaivedDraft({ loaderData: { prompt, title, body, state } }: Route.Compo
 
 /** Keeps nothing from one text to the next. */
 export default function TextPage(props: Route.ComponentProps) {
-  if (props.loaderData.state.status === "waived") return <WaivedDraft {...props} />;
-  return <TextDesk key={props.loaderData.id} {...props} />;
+  const { id, state } = props.loaderData;
+  if (state.status === "waived" || state.status === "closed") return <KeptDraft key={id} {...props} />;
+  return <TextDesk key={id} {...props} />;
 }
 
 function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
@@ -555,6 +561,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
           )}
           <div className="estado">
             <p>{stateLabel(state, t)}</p>
+            {!latest && <Terms sent={false} freeLeft={loaderData.freeLeft} credits={balance} />}
             {open && <SavedNote desk={desk} />}
             {latest && <Publishing text={loaderData} failed={notPublished} />}
           </div>
