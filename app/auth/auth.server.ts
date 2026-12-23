@@ -5,7 +5,8 @@ import { redirect } from "react-router";
 
 import * as schema from "~/db/schema";
 import { type Language, LANGUAGES } from "~/domain/language";
-import { githubProfileToUser } from "./github-profile";
+import { hashedEmail, storeEmail } from "./email.server";
+import { fetchGithubProfile, githubProfileToUser } from "./github-profile";
 import { googleProfileToUser } from "./google-profile";
 
 /** Where a failed sign-in lands; home shows a message for it. */
@@ -23,6 +24,13 @@ export function createAuth(env: Env) {
     throw new Error("BETTER_AUTH_SECRET must have at least 32 characters.");
   }
   const origin = new URL(env.BETTER_AUTH_URL).origin;
+  // Runs before Better Auth looks for the user, so a confirmed address finds who already has it.
+  const withEmail = async <T extends object>(provider: string, id: string, fields: T, confirmed?: string) => {
+    if (!confirmed) return fields;
+    const email = await hashedEmail(env.BETTER_AUTH_SECRET, confirmed);
+    await storeEmail(env.DB, provider, id, email);
+    return { ...fields, email };
+  };
   return betterAuth({
     baseURL: origin,
     basePath: "/api/auth",
@@ -35,17 +43,24 @@ export function createAuth(env: Env) {
         clientId: env.GITHUB_CLIENT_ID,
         clientSecret: env.GITHUB_CLIENT_SECRET,
         disableDefaultScope: true,
-        scope: ["read:user"],
-        mapProfileToUser: (profile) => githubProfileToUser(profile as unknown as Record<string, unknown>),
+        scope: ["read:user", "user:email"],
+        getUserInfo: async ({ accessToken }) => {
+          const github = await fetchGithubProfile(accessToken);
+          if (!github) return null;
+          const { profile, email } = github;
+          const fields = githubProfileToUser(profile as unknown as Record<string, unknown>);
+          return { user: await withEmail("github", String(profile.id), fields, email), data: profile };
+        },
       },
       ...(hasGoogle(env) && {
         google: {
           clientId: env.GOOGLE_CLIENT_ID!,
           clientSecret: env.GOOGLE_CLIENT_SECRET,
           disableDefaultScope: true,
-          scope: ["openid", "profile"],
+          scope: ["openid", "email", "profile"],
           includeGrantedScopes: false,
-          mapProfileToUser: googleProfileToUser,
+          mapProfileToUser: (profile) =>
+            withEmail("google", profile.sub, googleProfileToUser(profile), profile.email_verified ? profile.email : undefined),
         },
       }),
     },
@@ -62,9 +77,10 @@ export function createAuth(env: Env) {
     account: {
       // OAuth state lives in an encrypted cookie: starting a sign-in writes nothing to D1.
       storeStateStrategy: "cookie",
-      // Lets a sign-in adopt a user row a partial sign-up left without its account.
-      // Safe only because the email is synthetic and keyed by the provider and its id.
-      // Those emails never match across providers, so connecting a second one must accept different emails.
+      // A sign-in whose email matches a user joins them: the same person with the other provider, or a
+      // row a partial sign-up left without its account. Safe only because the email is either the hash
+      // of an address the provider confirmed or synthetic, keyed by the provider and its id.
+      // allowDifferentEmails is for a signed-in user connecting a provider where they use another address.
       accountLinking: { trustedProviders: ["github", "google"], requireLocalEmailVerified: false, allowDifferentEmails: true },
     },
     databaseHooks: {

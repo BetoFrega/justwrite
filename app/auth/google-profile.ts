@@ -8,7 +8,7 @@ export function googleProfileToUser({ sub, name }: { sub?: unknown; name?: unkno
   if (!(typeof sub === "string" && /^\d{1,255}$/.test(sub))) throw new Error("Perfil do Google sem id válido.");
   return {
     name: cleanName(name) || "justwriter",
-    // Synthetic, as for GitHub: we request no email scope.
+    // Synthetic, as for GitHub, when there is no confirmed address.
     email: `google-${sub}@justwrite.invalid`,
     emailVerified: false,
     image: undefined,
