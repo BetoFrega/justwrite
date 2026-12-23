@@ -340,9 +340,40 @@ a {
   gap: 14px;
   padding-top: 10px;
 }
+.publicacao .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .publicacao details p {
   max-width: 34em;
   line-height: 1.5;
+}
+.denuncia {
+  display: grid;
+  gap: 16px;
+  padding: 28px 0;
+  border-bottom: 2px solid var(--tinta);
+}
+.denuncia h2 {
+  font: 600 28px/1.2 var(--texto);
+  overflow-wrap: anywhere;
+}
+.denuncia blockquote {
+  padding-left: 16px;
+  border-left: 4px solid var(--azul);
+  max-width: 40em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.denuncia .sub {
+  font-size: 15px;
+  color: var(--cinza);
+}
+.quem a {
+  color: var(--azul);
+  font-weight: 600;
+  text-decoration: underline;
 }
 .porta {
   display: grid;
@@ -350,6 +381,8 @@ a {
   font-size: 17px;
   line-height: 1.5;
 }
+.publicacao .acoes,
+.denuncia .acoes,
 .porta .acoes {
   flex-wrap: wrap;
 }

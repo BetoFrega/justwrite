@@ -116,7 +116,9 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     id: 5,
     userId: "bia",
     author: "Bia",
-    published: false,
+    published: null,
+    publicVersion: 1,
+    moderation: null,
     now: NOW,
     reading: undefined,
     title: "Chuva",
@@ -286,17 +288,23 @@ test("an old duel shows A and B one at a time, each with its vote, then marks th
   expect(duel("&critica=7", undefined, [8])).not.toContain("Obrigado, anotado.");
 });
 
-test("a sent text says who reads it; before publishing, it says under which name", () => {
+test("a sent text says who reads it; publishing asks whether to sign it", () => {
   const mine = page("");
-  const shared = page("", { published: true });
+  const shared = page("", { published: "name" });
+  const anonymous = page("", { published: "anonymous" });
 
   expect(mine).toContain("Só você lê este texto.");
-  expect(mine).toContain("vai aparecer com o nome Bia para quem");
-  expect(mine).toContain('value="publicar"');
+  expect(mine).toMatch(/value="publicar-com-nome"[^>]*>Publicar como Bia</);
+  expect(mine).toMatch(/value="publicar-anonimo"[^>]*>Publicar como anônimo</);
+  expect(anonymous).toContain("Público, como anônimo.");
+  expect(anonymous).not.toContain("Bia");
+  const failing = page("", { publicVersion: null });
+  expect(failing).toContain("uma versão precisa cumprir todas as restrições na crítica");
+  expect(failing).not.toContain('value="publicar');
   expect(shared).toContain("Público, assinado por Bia.");
   expect(shared).toContain('href="/temas/1/5"');
   expect(shared).toContain('value="recolher"');
-  expect(shared).not.toContain('value="publicar"');
+  expect(shared).not.toContain('value="publicar');
 });
 
 test("the draft of a theme the writer gave up can be read, not edited", () => {

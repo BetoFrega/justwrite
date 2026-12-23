@@ -1,13 +1,14 @@
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser } from "~/auth/auth.server";
+import { isOwner } from "~/auth/owner.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { constraintTexts, wordRange } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { orKeepEditor } from "~/texts/editor.client-action";
-import { countPublic, hasWaived } from "~/texts/public.server";
+import { countPending, countPublic, hasWaived } from "~/texts/public.server";
 import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
@@ -43,7 +44,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
   const text = await getText(env.DB, user.id, { promptId: prompt.id }, now);
   return {
-    user: { id: user.id, name: user.name, credits: await settleCredits(env.DB, user.id, now) },
+    user: {
+      id: user.id,
+      name: user.name,
+      credits: await settleCredits(env.DB, user.id, now),
+      toReview: (await isOwner(env, user.id)) ? await countPending(env.DB) : 0,
+    },
     loginFailed,
     today: {
       prompt: shown,
@@ -106,6 +112,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
       <SiteHeader nav>
         <span className="nome">{user.name}</span>
         <span>{t.credits(user.credits)}</span>
+        {user.toReview > 0 && <Link to="/denuncias">{t.reports.toReview(user.toReview)}</Link>}
         <button type="button" onClick={signOut}>
           {t.nav.signOut}
         </button>

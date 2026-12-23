@@ -35,7 +35,7 @@ const partOf = (format: Intl.DateTimeFormat, date: Date, type: string) =>
 
 const PT = {
   /** Page. */
-  title: { text: "Texto · justwrite", texts: "Meus textos · justwrite", read: "Textos públicos · justwrite" },
+  title: { text: "Texto · justwrite", texts: "Meus textos · justwrite", read: "Textos públicos · justwrite", reports: "Denúncias · justwrite" },
   description: "Treino diário de escrita criativa.",
   nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", signOut: "Sair" },
   dateTime: (date: Date) => ptDateTime.format(date),
@@ -83,11 +83,18 @@ const PT = {
   publishing: {
     private: "Só você lê este texto.",
     public: (name: string) => `Público, assinado por ${name}.`,
+    publicAnonymous: "Público, como anônimo.",
     publish: "Tornar público",
     /** Read before confirming. */
-    what: (name: string) =>
-      `A versão mais recente vai aparecer com o nome ${name} para quem já escreveu para este tema ou abriu mão dele. O rascunho e as críticas continuam só seus.`,
-    confirm: "Publicar",
+    /** version: the latest that met every constraint. */
+    showing: (version: number) => `Os outros leem a versão ${version}, a última que cumpriu todas as restrições.`,
+    notYet: "Só você lê este texto. Para torná-lo público, uma versão precisa cumprir todas as restrições na crítica.",
+    what: (version: number) =>
+      `A versão ${version} cumpriu todas as restrições e vai aparecer para quem já escreveu para este tema ou abriu mão dele. O rascunho e as críticas continuam só seus. Você escolhe se assina.`,
+    signAs: (name: string) => `Publicar como ${name}`,
+    anonymously: "Publicar como anônimo",
+    hidden: "Este texto saiu do ar depois de uma denúncia e vai ser revisado por uma pessoa.",
+    removed: "Este texto saiu do ar depois de uma denúncia. Só você pode ler.",
     withdraw: "Voltar a privado",
     see: "Ver como os outros veem",
   },
@@ -101,6 +108,7 @@ const PT = {
     access: { sent: "Você escreveu para este tema", waived: "Você abriu mão deste tema", none: "Você ainda não escreveu" },
     noTexts: "Nenhum texto público neste tema por enquanto.",
     by: (name: string) => `por ${name}`,
+    anonymous: "anônimo",
     yours: "seu texto",
     all: "Todos os textos deste tema",
     gateHeading: "Ler agora ou escrever antes?",
@@ -115,6 +123,38 @@ const PT = {
     waivedHeading: "Você abriu mão deste tema.",
     waivedWhy: "Você preferiu ler os textos dos outros. Amanhã você pode escrever para o próximo.",
     seeDraft: "Ver o rascunho",
+  },
+  reports: {
+    report: "Denunciar este texto",
+    why: "O que há de errado com este texto?",
+    discreet: "Quem escreveu não fica sabendo quem denunciou.",
+    send: "Enviar denúncia",
+    sent: "Denúncia enviada. Obrigado por avisar.",
+    /** The owner's page. */
+    heading: "Denúncias",
+    none: "Nenhum texto denunciado.",
+    toReview: (n: number) => (n === 1 ? "1 denúncia para revisar" : `${n} textos denunciados para revisar`),
+    state: {
+      pending: "No ar, esperando a sua decisão",
+      hidden: "A IA tirou do ar, esperando a sua decisão",
+      removed: "Você tirou do ar",
+    },
+    aiReview: "Revisão da IA",
+    noReview: "A IA não revisou esta versão.",
+    verdict: { abuse: "Abuso claro.", unclear: "Caso duvidoso: precisa de você.", fine: "Não viu problema." },
+    category: {
+      minors: "Sexualiza criança ou adolescente",
+      hate: "Discurso de ódio",
+      threat: "Ameaça ou ataque a uma pessoa real",
+      personal_data: "Dados pessoais de alguém",
+      self_harm: "Incentivo a se machucar",
+      spam: "Propaganda ou golpe",
+    },
+    about: (version: number, moment: string) => `Sobre a versão ${version}, ${moment}`,
+    keep: "Manter no ar",
+    remove: "Tirar do ar",
+    restore: "Devolver ao ar",
+    keepDown: "Manter fora do ar",
   },
   editor: {
     prompt: (id: number) => `prompt ${id}`,
@@ -248,6 +288,7 @@ const PT = {
     already_voted: "Você já votou neste duelo.",
     no_reason: "Conte por que esta crítica não ajudou.",
     reason_too_long: `Use até ${MAX_REASON} caracteres para contar por quê.`,
+    no_report_reason: "Conte o que há de errado com este texto.",
     already_disliked: "Você já disse por que esta crítica não ajudou.",
   },
   /** Why a character is refused, by the code findForbiddenChars gives. */
@@ -269,7 +310,7 @@ export type ForbiddenReason = keyof Strings["forbidden"];
 
 // Written for English readers, not translated line by line.
 const EN: Strings = {
-  title: { text: "Your piece · justwrite", texts: "My writing · justwrite", read: "Public pieces · justwrite" },
+  title: { text: "Your piece · justwrite", texts: "My writing · justwrite", read: "Public pieces · justwrite", reports: "Reports · justwrite" },
   description: "Daily creative writing practice.",
   nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", signOut: "Sign out" },
   dateTime: (date) => enDateTime.format(date),
@@ -314,10 +355,16 @@ const EN: Strings = {
   publishing: {
     private: "Only you can read this piece.",
     public: (name) => `Public, signed by ${name}.`,
+    publicAnonymous: "Public, posted anonymously.",
     publish: "Make it public",
-    what: (name) =>
-      `Your latest version will appear under the name ${name} to anyone who has written for this theme or given it up. Your draft and roasts stay private.`,
-    confirm: "Publish",
+    showing: (version) => `Others read version ${version}, your latest to meet every constraint.`,
+    notYet: "Only you can read this piece. To make it public, a version needs to meet every constraint in its roast.",
+    what: (version) =>
+      `Version ${version} met every constraint and will appear to anyone who has written for this theme or given it up. Your draft and roasts stay private. You choose whether to sign it.`,
+    signAs: (name) => `Publish as ${name}`,
+    anonymously: "Publish anonymously",
+    hidden: "This piece was taken down after a report. A person will review it.",
+    removed: "This piece was taken down after a report. Only you can read it.",
     withdraw: "Make it private again",
     see: "See it as others do",
   },
@@ -330,6 +377,7 @@ const EN: Strings = {
     access: { sent: "You wrote for this theme", waived: "You gave up this theme", none: "You haven’t written yet" },
     noTexts: "No public pieces for this theme right now.",
     by: (name) => `by ${name}`,
+    anonymous: "anonymous",
     yours: "your piece",
     all: "All pieces for this theme",
     gateHeading: "Read now, or write first?",
@@ -343,6 +391,37 @@ const EN: Strings = {
     waivedHeading: "You gave up this theme.",
     waivedWhy: "You chose to read what others wrote. You can write for the next one tomorrow.",
     seeDraft: "See your draft",
+  },
+  reports: {
+    report: "Report this piece",
+    why: "What’s wrong with this piece?",
+    discreet: "The writer won’t know who reported it.",
+    send: "Send report",
+    sent: "Report sent. Thanks for letting us know.",
+    heading: "Reports",
+    none: "No reported pieces.",
+    toReview: (n) => (n === 1 ? "1 report to review" : `${n} reported pieces to review`),
+    state: {
+      pending: "Still up, waiting for your decision",
+      hidden: "Taken down by the AI, waiting for your decision",
+      removed: "You took it down",
+    },
+    aiReview: "AI review",
+    noReview: "The AI hasn’t reviewed this version.",
+    verdict: { abuse: "Clear abuse.", unclear: "Unclear: it needs you.", fine: "No problem found." },
+    category: {
+      minors: "Sexualizes a child or teenager",
+      hate: "Hate speech",
+      threat: "Threatens or attacks a real person",
+      personal_data: "Someone’s personal data",
+      self_harm: "Encourages self-harm",
+      spam: "Advertising or a scam",
+    },
+    about: (version, moment) => `About version ${version}, ${moment}`,
+    keep: "Keep it up",
+    remove: "Take it down",
+    restore: "Put it back up",
+    keepDown: "Keep it down",
   },
   editor: {
     prompt: (id) => `prompt ${id}`,
@@ -470,6 +549,7 @@ const EN: Strings = {
     already_voted: "You’ve already voted in this duel.",
     no_reason: "Tell us why this roast didn’t help.",
     reason_too_long: `Keep it to ${MAX_REASON} characters or fewer.`,
+    no_report_reason: "Tell us what’s wrong with this piece.",
     already_disliked: "You’ve already told us why this roast didn’t help.",
   },
   forbidden: {

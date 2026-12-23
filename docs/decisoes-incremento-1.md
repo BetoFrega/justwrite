@@ -8,8 +8,9 @@ Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4
 
 ## Produto
 
-- **Privacidade:** cada texto é privado até o autor torná-lo público, e ele pode voltar a privado quando quiser (pedido do dono em 2026-12-22). Os outros leem a última versão enviada, assinada com o nome da conta. O rascunho e as críticas nunca aparecem para eles.
+- **Privacidade:** cada texto é privado até o autor torná-lo público, e ele pode voltar a privado quando quiser (pedido do dono em 2026-12-22). Só uma versão que cumpriu todas as restrições pode ser pública: as mecânicas, conferidas pelo código, e as livres, pela crítica daquela versão. Os outros leem a última versão que passou, assinada com o nome da conta ou como anônimo: o autor escolhe a cada publicação. O rascunho e as críticas nunca aparecem para eles.
 - **Quem lê os textos públicos:** só quem está cadastrado e já enviou um texto para aquele tema, público ou não, ou abriu mão dele. Rascunho não conta como envio.
+- **Denúncia:** quem pode ler um texto público pode denunciá-lo, com o motivo. O texto continua no ar até o dono decidir em `/denuncias`, que só ele abre (`OWNER_GITHUB_ID` no `wrangler.jsonc`). Uma IA lê a versão denunciada logo depois e tira do ar só os casos claros de abuso; o dono pode desfazer. Ela não recebe o motivo da denúncia, para ninguém a convencer por ali, e precisa citar um trecho literal do texto. São no máximo 50 revisões por dia (`REVIEWS_PER_DAY`), uma por versão, só com o Sonnet: se a chamada falha, o texto espera o dono. Uma versão que o dono manteve não volta à lista por outra denúncia; uma versão nova, sim.
 - **Abrir mão de um tema:** é definitivo. A pessoa passa a ler os textos do tema e não pode mais escrever para ele. O servidor recusa rascunho e envio. O rascunho que ela já tinha fica guardado, só para leitura. Quem enviou antes de ler continua com a janela normal de 24h.
 - **Idioma:** pt-BR e inglês, na interface, nos prompts e nos roasts (decidido em 2026-12-21; antes era só pt-BR). É localização, não tradução: cada idioma tem textos, prompts e persona próprios. O app abre no idioma do navegador, com um botão PT/EN no topo, e a escolha fica salva na conta. Quem usa o navegador em outro idioma vê o inglês. O roast sai no idioma do prompt.
 - **Login:** GitHub, via Better Auth.
@@ -73,7 +74,6 @@ Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4
 
 ## Fica para depois
 
-- Denúncia e moderação de textos públicos.
 - Checkout com Pix: provedor, pacotes e preço do crédito.
 - Detector dedicado de prompt injection, se aparecer abuso.
 - Escrever em prompts que já fecharam.

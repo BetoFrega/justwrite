@@ -7,6 +7,7 @@ export default [
   route("temas", "routes/temas.tsx"),
   route("temas/:id", "routes/temas.$id.tsx"),
   route("temas/:id/:texto", "routes/temas.$id.$texto.tsx"),
+  route("denuncias", "routes/denuncias.tsx"),
   route("rascunho", "routes/rascunho.ts"),
   route("idioma", "routes/idioma.ts"),
   route("api/auth/*", "routes/api.auth.ts"),

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import type { Check, CheckResult } from "~/domain/checks";
+import { CATEGORIES, VERDICTS } from "../moderation/categories";
 import { DEFAULT_LANGUAGE, LANGUAGES } from "../domain/language";
 import type { Roast } from "~/roast/roast";
 
@@ -130,7 +131,10 @@ export const generationRound = sqliteTable(
 
 // One text per user per prompt. title/body hold the autosaved draft. The first send sets
 // first_sent_at and locks_at (24h later); after locks_at the text is read-only. published_at is
-// set while the author shares a sent text: others then read its latest version, never the draft.
+// set while the author shares a sent text: others then read its latest version that met every constraint, never the draft.
+// published_as says whether they see the author's name; both are set or neither is.
+// moderation: pending from a report until the owner decides, still public; hidden by the AI review until
+// the owner decides; removed by the owner. kept_version is the last version the owner reviewed and kept.
 export const userText = sqliteTable(
   "text",
   {
@@ -146,6 +150,9 @@ export const userText = sqliteTable(
     firstSentAt: integer("first_sent_at", { mode: "timestamp_ms" }),
     locksAt: integer("locks_at", { mode: "timestamp_ms" }),
     publishedAt: integer("published_at", { mode: "timestamp_ms" }),
+    publishedAs: text("published_as", { enum: ["name", "anonymous"] }),
+    moderation: text("moderation", { enum: ["pending", "hidden", "removed"] }),
+    keptVersion: integer("kept_version"),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [
@@ -172,6 +179,41 @@ export const promptWaiver = sqliteTable(
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.promptId] })],
+);
+
+// A reader's report of the version of a public text they read, once per version. reason is
+// untrusted text, read by the owner only.
+export const textReport = sqliteTable(
+  "text_report",
+  {
+    textId: integer("text_id")
+      .notNull()
+      .references(() => userText.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    reason: text("reason").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.textId, t.userId, t.version] })],
+);
+
+// The AI's reading of a reported version, once per version, inserted before the call so the daily cap
+// counts it. A null verdict means it did not finish. quote is a literal passage of the text.
+export const textReview = sqliteTable(
+  "text_review",
+  {
+    textId: integer("text_id")
+      .notNull()
+      .references(() => userText.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    verdict: text("verdict", { enum: VERDICTS }),
+    category: text("category", { enum: CATEGORIES }),
+    quote: text("quote"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.textId, t.version] }), index("text_review_created_idx").on(t.createdAt)],
 );
 
 // Each "Enviar" freezes a version; number 1 is the submission. checks holds the prompt's

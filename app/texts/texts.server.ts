@@ -6,7 +6,7 @@ import { type CheckResult, runChecks } from "~/domain/checks";
 import { countCodePoints, type ForbiddenChar, normalizeText, validateBody, validateTitle } from "~/domain/text";
 import { MAX_BODY_CODE_POINTS, MAX_TITLE_CODE_POINTS, MAX_VERSIONS } from "~/domain/limits";
 import type { ErrorCode } from "~/ui/strings";
-import { hasWaived } from "./public.server";
+import { hasWaived, type Moderation, type PublishedAs } from "./public.server";
 import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/prompts/queue.server";
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -29,7 +29,8 @@ export type MyText = {
   title: string;
   body: string;
   state: TextState;
-  published: boolean;
+  published: PublishedAs | null;
+  moderation: Moderation | null;
   versions: TextVersion[];
 };
 export type TextSummary = {
@@ -231,7 +232,7 @@ export async function getText(
     .all();
   const { id, title, body } = row;
   const state = stateOf(row, await hasWaived(d1, userId, row.promptId), now);
-  return { id, prompt: textPrompt, title, body, state, published: row.publishedAt !== null, versions };
+  return { id, prompt: textPrompt, title, body, state, published: row.publishedAs, moderation: row.moderation, versions };
 }
 
 /** The user's texts, newest activity first. A locked text goes by its last version's title, not the draft's. */

@@ -32,7 +32,7 @@ const TODAY = {
   text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const }, latest: undefined },
 };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { id: "ana", name: "Ana <b>", credits: 3 }, loginFailed: false, today: TODAY }, actionData);
+  render({ user: { id: "ana", name: "Ana <b>", credits: 3, toReview: 0 }, loginFailed: false, today: TODAY }, actionData);
 
 test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
@@ -93,7 +93,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   ]);
   const page = (language: "en" | "pt-BR", state: TextState) => {
     const today = { ...TODAY, prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
-    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1 }, loginFailed: false, today };
+    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, toReview: 0 }, loginFailed: false, today };
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
   };
   const locksAt = new Date("2026-12-22T15:00:00Z");
@@ -112,7 +112,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
 test("a text already sent leads to its latest version, by that version's title once locked", () => {
   const page = (state: TextState) => {
     const text = { ...TODAY.text, title: "Mexido depois", state, latest: { number: 2, title: "Chuva" } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1 }, loginFailed: false, today: { ...TODAY, text } });
+    return render({ user: { id: "ana", name: "Ana", credits: 1, toReview: 0 }, loginFailed: false, today: { ...TODAY, text } });
   };
   const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
   const open = page({ status: "open", ...times });
@@ -144,7 +144,7 @@ test("signed out during a send, the editor keeps the text and offers to sign in 
 
 test("who gave today's theme up gets no editor, and a way to what others wrote", () => {
   const today = { ...TODAY, text: undefined, publicCount: 2, waived: true };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 1 }, loginFailed: false, today });
+  const html = render({ user: { id: "ana", name: "Ana", credits: 1, toReview: 0 }, loginFailed: false, today });
 
   expect(html).toContain("Você abriu mão deste tema.");
   expect(html).toContain('href="/temas/7" data-discover="true">Ler os 2 textos públicos deste tema</a>');

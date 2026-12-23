@@ -1,4 +1,4 @@
-import { data, Form, Link, redirect } from "react-router";
+import { data, Form, Link, redirect, useSearchParams } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
@@ -60,6 +60,7 @@ export default function ThemePage({ loaderData }: Route.ComponentProps) {
   const { prompt, count, reading, writeAt } = loaderData;
   const t = useStrings();
   const lang = useLangOf(prompt.language);
+  const reported = useSearchParams()[0].has("denunciado");
   return (
     <>
       <SiteHeader nav />
@@ -96,6 +97,7 @@ export default function ThemePage({ loaderData }: Route.ComponentProps) {
         </PromptPlane>
         {reading && (
           <div className="pagina">
+            {reported && <p className="vazio" role="status">{t.reports.sent}</p>}
             {reading.texts.length === 0 && <p className="vazio">{t.reading.noTexts}</p>}
             <ul className="lista">
               {reading.texts.map((text) => (
@@ -104,7 +106,7 @@ export default function ThemePage({ loaderData }: Route.ComponentProps) {
                     {text.title}
                   </Link>
                   <p className="estado">
-                    <strong>{t.reading.by(text.author)}</strong>
+                    <strong>{text.author === null ? t.reading.anonymous : t.reading.by(text.author)}</strong>
                     {text.mine && <span>{t.reading.yours}</span>}
                   </p>
                 </li>
