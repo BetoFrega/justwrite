@@ -150,7 +150,7 @@ const MARKER = new RegExp(
   "gimu",
 );
 /** The model never sees a role marker, so the text cannot open a fake turn. Quotes check the original. */
-const neutralize = (text: string, language: Language) => text.replace(MARKER, VOICES[language].neutralized);
+export const neutralize = (text: string, language: Language) => text.replace(MARKER, VOICES[language].neutralized);
 
 /** The user message: the prompt and code verdicts (trusted), then the text as delimited data. */
 export function roastUserMessage(prompt: LocalizedPrompt, version: RoastedVersion, id: string): string {

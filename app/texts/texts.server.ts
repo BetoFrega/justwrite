@@ -6,13 +6,15 @@ import { type CheckResult, runChecks } from "~/domain/checks";
 import { countCodePoints, type ForbiddenChar, normalizeText, validateBody, validateTitle } from "~/domain/text";
 import { MAX_BODY_CODE_POINTS, MAX_TITLE_CODE_POINTS, MAX_VERSIONS } from "~/domain/limits";
 import type { ErrorCode } from "~/ui/strings";
+import { hasWaived, type Moderation, type PublishedAs } from "./public.server";
 import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/prompts/queue.server";
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
 
-/** draft: never sent. open: sent, accepts versions until locksAt. locked: read-only. */
+/** draft: never sent. waived: a draft whose writer gave the prompt up. open: sent, accepts versions until locksAt. locked: read-only. */
 export type TextState =
   | { status: "draft" }
+  | { status: "waived" }
   | { status: "open" | "locked"; firstSentAt: Date; locksAt: Date };
 export type TextVersion = {
   number: number;
@@ -27,6 +29,8 @@ export type MyText = {
   title: string;
   body: string;
   state: TextState;
+  published: PublishedAs | null;
+  moderation: Moderation | null;
   versions: TextVersion[];
 };
 export type TextSummary = {
@@ -34,6 +38,7 @@ export type TextSummary = {
   title: string;
   theme: string;
   state: TextState;
+  published: boolean;
   versionCount: number;
   /** Finished roasts of any version; a duel's two count as two. */
   roastCount: number;
@@ -49,8 +54,8 @@ export type SendResult = { sent: { textId: number; number: number } } | Mismatch
 
 type Row = typeof userText.$inferSelect;
 
-function stateOf(row: Pick<Row, "firstSentAt" | "locksAt"> | undefined, now: Date): TextState {
-  if (!row?.firstSentAt || !row.locksAt) return { status: "draft" };
+function stateOf(row: Pick<Row, "firstSentAt" | "locksAt">, waived: boolean, now: Date): TextState {
+  if (!row.firstSentAt || !row.locksAt) return { status: waived ? "waived" : "draft" };
   const status = now < row.locksAt ? "open" : "locked";
   return { status, firstSentAt: row.firstSentAt, locksAt: row.locksAt };
 }
@@ -89,12 +94,14 @@ async function openPrompt(d1: D1Database, promptId: number, sent: boolean, now: 
   return open ? found : undefined;
 }
 
-// Writes are guarded in SQL by locks_at, so a send racing the lock or another tab can't slip
-// past a check made in code. Drafts: last write wins.
+// Writes are guarded in SQL by locks_at and by the waiver, so a send racing the lock or another
+// tab can't slip past a check made in code. Drafts: last write wins.
+const NOT_WAIVED = "NOT EXISTS (SELECT 1 FROM prompt_waiver WHERE user_id = ?1 AND prompt_id = ?2)";
 const upsertDraft = (d1: D1Database, userId: string, promptId: number, draft: Draft, now: Date) =>
   d1
     .prepare(
-      `INSERT INTO text (user_id, prompt_id, title, body, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+      `INSERT INTO text (user_id, prompt_id, title, body, updated_at)
+       SELECT ?1, ?2, ?3, ?4, ?5 WHERE ${NOT_WAIVED}
        ON CONFLICT (user_id, prompt_id) DO UPDATE SET title = ?3, body = ?4, updated_at = ?5
        WHERE locks_at IS NULL OR locks_at > ?5`,
     )
@@ -119,7 +126,7 @@ export async function saveDraft(
     if (todays.id !== open.id) return { mismatch: todays };
   }
   const result = await upsertDraft(d1, userId, promptId, valid.draft, now).run();
-  if (result.meta.changes === 0) return { error: "text_locked" };
+  if (result.meta.changes === 0) return { error: row?.firstSentAt ? "text_locked" : "prompt_waived" };
   return { saved: { textId: (await findRow(d1, userId, promptId))!.id } };
 }
 
@@ -139,6 +146,8 @@ export async function sendVersion(
   if (!("ok" in valid)) return valid;
   const { title, body } = valid.draft;
   const row = await findRow(d1, userId, promptId);
+  // Before a send can spend the prompt; the SQL below guards the race.
+  if (await hasWaived(d1, userId, promptId)) return { error: "prompt_waived" };
   let target = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
   if (!target) return { error: "prompt_closed" };
   if (target.status === "queued") {
@@ -156,6 +165,7 @@ export async function sendVersion(
         `INSERT INTO text_version (text_id, number, title, body, checks, created_at)
          SELECT t.id, (SELECT count(*) + 1 FROM text_version WHERE text_id = t.id), ?3, ?4, ?5, ?6
          FROM text t WHERE t.id = ${textId} AND (t.locks_at IS NULL OR t.locks_at > ?6)
+           AND ${NOT_WAIVED}
            AND (SELECT count(*) FROM text_version WHERE text_id = t.id) < ?7
            AND NOT EXISTS (SELECT 1 FROM text_version v WHERE v.text_id = t.id
              AND v.number = (SELECT max(number) FROM text_version WHERE text_id = t.id)
@@ -166,13 +176,13 @@ export async function sendVersion(
     d1
       .prepare(
         `UPDATE text SET first_sent_at = ?3, locks_at = ?4
-         WHERE id = ${textId} AND first_sent_at IS NULL`,
+         WHERE id = ${textId} AND first_sent_at IS NULL AND ${NOT_WAIVED}`,
       )
       .bind(userId, promptId, ms, ms + LOCKS_AFTER_MS),
   ]);
   const [frozen] = inserted.results;
   if (frozen) return { sent: frozen };
-  // Nothing frozen: a repeat of the latest version, a locked text, or the version cap.
+  // Nothing frozen: a repeat of the latest version, a locked text, the version cap, or a waiver.
   const latest = await drizzle(d1)
     .select({
       textId: textVersion.textId,
@@ -185,10 +195,11 @@ export async function sendVersion(
     .where(and(eq(userText.userId, userId), eq(userText.promptId, promptId)))
     .orderBy(desc(textVersion.number))
     .get();
-  if (latest?.title === title && latest.body === body) {
+  if (!latest) return { error: "prompt_waived" };
+  if (latest.title === title && latest.body === body) {
     return { sent: { textId: latest.textId, number: latest.number } };
   }
-  return { error: (latest?.number ?? 0) >= MAX_VERSIONS ? "too_many_versions" : "text_locked" };
+  return { error: latest.number >= MAX_VERSIONS ? "too_many_versions" : "text_locked" };
 }
 
 /** The user's own text, by id or by prompt; undefined for anyone else's. */
@@ -220,7 +231,8 @@ export async function getText(
     .orderBy(asc(textVersion.number))
     .all();
   const { id, title, body } = row;
-  return { id, prompt: textPrompt, title, body, state: stateOf(row, now), versions };
+  const state = stateOf(row, await hasWaived(d1, userId, row.promptId), now);
+  return { id, prompt: textPrompt, title, body, state, published: row.publishedAs, moderation: row.moderation, versions };
 }
 
 /** The user's texts, newest activity first. A locked text goes by its last version's title, not the draft's. */
@@ -232,6 +244,8 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
       theme: prompt.theme,
       firstSentAt: userText.firstSentAt,
       locksAt: userText.locksAt,
+      publishedAt: userText.publishedAt,
+      waived: sql<number>`EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ${userText.userId} AND w.prompt_id = ${userText.promptId})`,
       sentTitle: sql<string | null>`(SELECT title FROM text_version WHERE text_id = ${userText.id} ORDER BY number DESC LIMIT 1)`,
       versionCount: sql<number>`(SELECT count(*) FROM text_version WHERE text_id = ${userText.id})`,
       roastCount: sql<number>`(SELECT count(*) FROM roast r JOIN text_version v ON v.id = r.text_version_id
@@ -242,9 +256,9 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
     .where(eq(userText.userId, userId))
     .orderBy(desc(userText.updatedAt), desc(userText.id))
     .all();
-  return rows.map(({ firstSentAt, locksAt, sentTitle, ...summary }) => {
-    const state = stateOf({ firstSentAt, locksAt }, now);
+  return rows.map(({ firstSentAt, locksAt, publishedAt, waived, sentTitle, ...summary }) => {
+    const state = stateOf({ firstSentAt, locksAt }, Boolean(waived), now);
     const title = state.status === "locked" ? (sentTitle ?? summary.title) : summary.title;
-    return { ...summary, title, state };
+    return { ...summary, title, state, published: publishedAt !== null };
   });
 }

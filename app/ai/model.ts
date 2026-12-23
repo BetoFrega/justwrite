@@ -1,6 +1,6 @@
 /** One LLM call, reasoning on. Code that calls the model depends on this, so tests pass a fake and never hit the network. */
 export type TextModel = (request: {
-  purpose: "generate" | "judge" | "roast";
+  purpose: "generate" | "judge" | "roast" | "review";
   system: string;
   user: string;
   /** Reasoning tokens count toward it and are billed as output. */

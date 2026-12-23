@@ -3,7 +3,7 @@ import { isRouteErrorResponse, type ShouldRevalidateFunctionArgs } from "react-r
 import type { ErrorCode } from "~/ui/strings";
 
 /** Answers made in the browser or without a session: loading the page again could only take the editor away. */
-const KEEP_PAGE: ErrorCode[] = ["not_sent", "roast_unknown", "signed_out"];
+const KEEP_PAGE: ErrorCode[] = ["not_sent", "not_saved", "roast_unknown", "signed_out"];
 
 /**
  * Runs the server's action; when it cannot be reached or breaks, answers with `failed` in place of

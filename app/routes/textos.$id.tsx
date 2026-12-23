@@ -20,7 +20,8 @@ import { RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
 import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, PromptPlane, SavedNote, stateLabel, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
-import { parseEditorForm, readForm, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
+import { parseEditorForm, readForm, requireFields, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
+import { type Moderation, type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
 import { type Draft, getText } from "~/texts/texts.server";
 import { sameDraft } from "~/texts/use-draft";
 import { ContinueFrom, DRAFT, here, type Shown, type Stop, Tabs, Trail, Work } from "~/texts/versions";
@@ -43,6 +44,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     ...rest,
     now,
     userId: user.id,
+    author: user.name,
+    publicVersion: await publicVersion(env.DB, text.id),
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
     prompt: {
@@ -54,6 +57,13 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     },
   };
 }
+
+/** What each publishing button makes of the text. */
+const PUBLISHING: Record<string, PublishedAs | null> = {
+  "publicar-com-nome": "name",
+  "publicar-anonimo": "anonymous",
+  recolher: null,
+};
 
 export async function action({ request, context, params }: Route.ActionArgs) {
   const env = context.get(envContext);
@@ -74,6 +84,12 @@ export async function action({ request, context, params }: Route.ActionArgs) {
     if (!outcome) throw data("Texto não encontrado.", { status: 404 });
     return { intent: "nao-ajudou" as const, outcome };
   }
+  if (Object.hasOwn(PUBLISHING, fields.intent)) {
+    requireFields(fields, ["intent"]);
+    const done = await setPublished(env.DB, user.id, Number(params.id), PUBLISHING[fields.intent], new Date());
+    if (!done) throw data("Texto não encontrado.", { status: 404 });
+    return { intent: "publicar" as const, outcome: { done } };
+  }
   if (!isRoastIntent(fields.intent)) {
     const saved = await runEditorForm(context, user.id, parseEditorForm(fields));
     // The new version has its own address, where its roast can be asked for.
@@ -89,6 +105,9 @@ export async function clientAction({ request, serverAction }: Route.ClientAction
   const form = await request.clone().formData();
   const intent = form.get("intent");
   return orKeepEditor(serverAction, () => {
+    if (Object.hasOwn(PUBLISHING, String(intent))) {
+      return { intent: "publicar" as const, outcome: { error: "not_saved" as const } };
+    }
     if (intent !== "enviar" && intent !== "salvar") {
       const error = String(intent).startsWith("roast") ? ("roast_unknown" as const) : ("not_sent" as const);
       return { intent: "roast" as const, outcome: { error } };
@@ -207,8 +226,94 @@ function AskForRoast(props: {
   );
 }
 
+/** Who reads the text, and the way to change it. Publishing says what others will see, and asks how to sign it. */
+function Publishing({ textId, promptId, author, published, version, moderation, failed }: {
+  textId: number;
+  promptId: number;
+  author: string;
+  published: PublishedAs | null;
+  /** The one others read; null when none met every constraint. */
+  version: number | null;
+  moderation: Moderation | null;
+  failed: boolean;
+}) {
+  const t = useStrings();
+  const { search } = useLocation();
+  const problem = failed && <p role="alert">{t.errors.not_saved}</p>;
+  // A report the AI did not act on changes nothing for the author.
+  if (moderation && moderation !== "pending") return <p>{t.publishing[moderation]}</p>;
+  if (version === null) return <p>{t.publishing.notYet}</p>;
+  if (published) {
+    return (
+      <Form method="post" action={search} replace preventScrollReset className="publicacao">
+        <p>
+          {published === "name" ? t.publishing.public(author) : t.publishing.publicAnonymous} {t.publishing.showing(version)} <Link to={`/temas/${promptId}/${textId}`}>{t.publishing.see}</Link>
+        </p>
+        <button type="submit" name="intent" value="recolher" className="lk">
+          {t.publishing.withdraw}
+        </button>
+        {problem}
+      </Form>
+    );
+  }
+  return (
+    <div className="publicacao">
+      <p>{t.publishing.private}</p>
+      <details>
+        <summary className="lk">{t.publishing.publish}</summary>
+        <Form method="post" action={search} replace preventScrollReset>
+          <p>{t.publishing.what(version)}</p>
+          <div className="acoes">
+            <button type="submit" name="intent" value="publicar-com-nome" className="btn">
+              {t.publishing.signAs(author)}
+            </button>
+            <button type="submit" name="intent" value="publicar-anonimo" className="btn vazado">
+              {t.publishing.anonymously}
+            </button>
+          </div>
+        </Form>
+      </details>
+      {problem}
+    </div>
+  );
+}
+
+/** A draft whose writer gave the theme up: kept to read and copy, no editor. */
+function WaivedDraft({ loaderData: { prompt, title, body, state } }: Route.ComponentProps) {
+  const t = useStrings();
+  const lang = useLangOf(prompt.language);
+  return (
+    <>
+      <SiteHeader nav />
+      <main>
+        <PromptPlane prompt={prompt} compact>
+          <p className="titulo" lang={lang}>
+            {title || t.untitled}
+          </p>
+          <div className="estado">
+            <p>{stateLabel(state, t)}</p>
+            <p>
+              <Link to={`/temas/${prompt.id}`}>{t.reading.all}</Link>
+            </p>
+          </div>
+        </PromptPlane>
+        <div className="leitura">
+          <section className="lado">
+            <Constraints prompt={prompt} />
+          </section>
+          <div className="borda" aria-hidden="true" />
+          <section className="obra" aria-label={t.versions.draft}>
+            <Work text={{ title, body }} lang={lang} />
+          </section>
+        </div>
+      </main>
+    </>
+  );
+}
+
 /** Keeps nothing from one text to the next. */
 export default function TextPage(props: Route.ComponentProps) {
+  if (props.loaderData.state.status === "waived") return <WaivedDraft {...props} />;
   return <TextDesk key={props.loaderData.id} {...props} />;
 }
 
@@ -220,7 +325,8 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const address = useAddress();
   // Roast, vote and thumbs-down outcomes show beside the version; the editor's go to the editor.
-  const roastOutcome = actionData && "outcome" in actionData ? actionData.outcome : undefined;
+  const publishing = actionData?.intent === "publicar" ? actionData.outcome : undefined;
+  const roastOutcome = actionData && "outcome" in actionData && actionData.intent !== "publicar" ? actionData.outcome : undefined;
   const failure = roastOutcome && "error" in roastOutcome ? roastOutcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
   const desk = useDesk({ userId: loaderData.userId, promptId: prompt.id, draft: loaderData, outcome: editorOutcome });
@@ -463,6 +569,18 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
           <div className="estado">
             <p>{stateLabel(state, t)}</p>
             {open && <SavedNote desk={desk} />}
+            {latest && (
+              <Publishing
+                key={String(loaderData.published)}
+                textId={id}
+                promptId={prompt.id}
+                author={loaderData.author}
+                published={loaderData.published}
+                version={loaderData.publicVersion}
+                moderation={loaderData.moderation}
+                failed={!!publishing && "error" in publishing}
+              />
+            )}
           </div>
         </PromptPlane>
         <div className="versoes">

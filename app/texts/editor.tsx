@@ -12,7 +12,8 @@ import { type SaveState, useDraft } from "./use-draft";
 export type Outcome = Pick<Awaited<ReturnType<typeof editorAction>>, "draft" | "result">;
 
 export function stateLabel(state: TextState, t: Strings): string {
-  return state.status === "draft" ? t.state.draft : t.state[state.status](t.dateTime(state.locksAt));
+  if (state.status === "draft" || state.status === "waived") return t.state[state.status];
+  return t.state[state.status](t.dateTime(state.locksAt));
 }
 
 type ShownPrompt = {

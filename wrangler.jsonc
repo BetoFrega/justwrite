@@ -15,7 +15,9 @@
 	},
 	"upload_source_maps": true,
 	"vars": {
-		"BETTER_AUTH_URL": "https://justwrite.frega.dev"
+		"BETTER_AUTH_URL": "https://justwrite.frega.dev",
+		// The GitHub id (public, stable; a login can be renamed) of who reviews reported texts.
+		"OWNER_GITHUB_ID": "637874"
 	},
 	"secrets": {
 		"required": ["BETTER_AUTH_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"]
