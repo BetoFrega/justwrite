@@ -14,14 +14,16 @@ import {
 import { getUser, requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { MAX_REASON } from "~/domain/limits";
 import { shownPrompt } from "~/domain/prompt";
+import { countCodePoints, normalizeText } from "~/domain/text";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
 import { RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
 import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, PromptPlane, SavedNote, stateLabel, Terms, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
 import { parseEditorForm, readForm, requireFields, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
-import { type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
+import { appealTakedown, type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
 import { type Draft, getText } from "~/texts/texts.server";
 import { sameDraft } from "~/texts/use-draft";
 import { ContinueFrom, DRAFT, here, type Shown, type Stop, Tabs, Trail, Work } from "~/texts/versions";
@@ -84,6 +86,14 @@ export async function action({ request, context, params }: Route.ActionArgs) {
     if (!done) throw data("Texto não encontrado.", { status: 404 });
     return null;
   }
+  if (fields.intent === "contestar") {
+    requireFields(fields, ["intent", "motivo"]);
+    const reason = normalizeText(fields.motivo).trim();
+    if (countCodePoints(reason) > MAX_REASON) throw data("Pedido inválido.", { status: 400 });
+    // False on a second click: the page then shows that the request is already in.
+    await appealTakedown(env.DB, user.id, Number(params.id), reason);
+    return null;
+  }
   if (!isRoastIntent(fields.intent)) {
     const saved = await runEditorForm(context, user.id, parseEditorForm(fields));
     // The new version has its own address, where its roast can be asked for.
@@ -99,7 +109,7 @@ export async function clientAction({ request, serverAction }: Route.ClientAction
   const form = await request.clone().formData();
   const intent = form.get("intent");
   return orKeepEditor(serverAction, () => {
-    if (Object.hasOwn(PUBLISHING, String(intent))) {
+    if (intent === "contestar" || Object.hasOwn(PUBLISHING, String(intent))) {
       return { intent: "publicar" as const, outcome: { error: "not_saved" as const } };
     }
     if (intent !== "enviar" && intent !== "salvar") {
@@ -223,12 +233,31 @@ function AskForRoast(props: {
 /** Who reads the text, and the way to change it. Publishing says what others will see, and asks how to sign it. */
 function Publishing({ text, failed }: { text: Route.ComponentProps["loaderData"]; failed: boolean }) {
   // version: the one others read; null when none met every constraint.
-  const { id, prompt, author, state, reading, published, publicVersion: version, moderation } = text;
+  const { id, prompt, author, state, reading, published, publicVersion: version, moderation, appealed } = text;
   const t = useStrings();
   const { search } = useLocation();
   const problem = failed && <p role="alert">{t.errors.not_saved}</p>;
   // A report the AI did not act on changes nothing for the author.
-  if (moderation && moderation !== "pending") return <p>{t.publishing[moderation]}</p>;
+  if (moderation && moderation !== "pending") {
+    if (appealed) return <p>{moderation === "hidden" ? t.publishing.appealed : t.publishing.appealDenied}</p>;
+    return (
+      <div className="publicacao">
+        <p>{t.publishing[moderation]}</p>
+        <details className="nao-ajudou">
+          <summary>{t.publishing.appeal}</summary>
+          <Form method="post" action={search} replace preventScrollReset>
+            <label htmlFor="motivo">{t.publishing.appealWhy}</label>
+            <textarea id="motivo" name="motivo" rows={3} maxLength={MAX_REASON} />
+            <p>{t.publishing.appealOnce}</p>
+            <button type="submit" name="intent" value="contestar" className="btn vazado">
+              {t.publishing.sendAppeal}
+            </button>
+          </Form>
+        </details>
+        {problem}
+      </div>
+    );
+  }
   // A roast asked for before the lock may still find a version that qualifies.
   const late = state.status === "locked" && reading === undefined;
   if (version === null) return <p>{late ? t.publishing.tooLate : t.publishing.notYet}</p>;
@@ -286,6 +315,9 @@ function KeptDraft({ loaderData }: Route.ComponentProps) {
             <p>{stateLabel(state, t)}</p>
             <p>
               <Link to={`/temas/${prompt.id}`}>{t.reading.all}</Link>
+            </p>
+            <p>
+              <Link to={`/textos/${loaderData.id}/excluir`}>{t.erasing.link}</Link>
             </p>
           </div>
         </PromptPlane>
@@ -564,6 +596,9 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
             {!latest && <Terms sent={false} freeLeft={loaderData.freeLeft} credits={balance} />}
             {open && <SavedNote desk={desk} />}
             {latest && <Publishing text={loaderData} failed={notPublished} />}
+            <p>
+              <Link to={`/textos/${id}/excluir`}>{t.erasing.link}</Link>
+            </p>
           </div>
         </PromptPlane>
         <div className="versoes">

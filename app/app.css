@@ -365,6 +365,19 @@ a {
   list-style: disc;
   padding-left: 1.2em;
 }
+.ajuste {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin-top: 20px;
+}
+.ajuste input[name="nome"] {
+  width: min(100%, 24em);
+  padding: 10px 12px;
+  border: 2px solid var(--tinta);
+  background: #fff;
+  font: 400 18px/1.4 var(--ui);
+}
 .legal li + li {
   margin-top: 8px;
 }

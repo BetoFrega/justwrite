@@ -1,6 +1,6 @@
 import { findForbiddenChars, normalizeText } from "~/domain/text";
 
-const MAX_NAME_CODE_POINTS = 100;
+export const MAX_NAME_CODE_POINTS = 100;
 // GitHub logins: letters, digits and single hyphens, at most 39 characters.
 const LOGIN = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/;
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;

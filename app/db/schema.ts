@@ -154,6 +154,10 @@ export const userText = sqliteTable(
     publishedAs: text("published_as", { enum: ["name", "anonymous"] }),
     moderation: text("moderation", { enum: ["pending", "hidden", "removed"] }),
     keptVersion: integer("kept_version"),
+    // Why the author wants a text taken down back up, maybe empty; null until they ask, once per takedown.
+    appeal: text("appeal"),
+    // Set when the writer deleted a sent text: the rows stay, empty (texts/erase.server.ts).
+    erasedAt: integer("erased_at", { mode: "timestamp_ms" }),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [
@@ -261,10 +265,10 @@ export const roast = sqliteTable(
 );
 
 // The credit ledger: append-only, a user's balance is the sum of their entries. A bonus carries
-// the GitHub account id (unique: once per GitHub account, even after delete and re-signup) and
+// the GitHub account id (unique: once per GitHub account) and
 // the São Paulo month it counts against; a roast debit and its refund carry the paid roast id
 // (unique per reason: one debit and at most one refund per roast). No cascade from user or roast:
-// deleting a user, or a text with paid roasts, fails until that feature decides what happens to the ledger.
+// deleteAccount removes the entries first, and deleting a text with paid roasts fails.
 export const creditEntry = sqliteTable(
   "credit_entry",
   {
@@ -293,6 +297,17 @@ export const creditEntry = sqliteTable(
     ),
   ],
 );
+
+// What is left of a deleted account, one row per login it had: signing up again with that login brings no
+// second bonus (bonus_month: when it was granted), and no free roast on a day it already had one.
+export const deletedAccount = sqliteTable("deleted_account", {
+  // As in credit_entry.github_account_id.
+  accountKey: text("account_key").primaryKey(),
+  bonusMonth: text("bonus_month"),
+  // Free roasts asked for on the São Paulo day of deleted_at. They still count toward that day's cap.
+  freeRoasts: integer("free_roasts").notNull(),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // The text's author picks one version of a duel, once: duel_id is the attempt's roast row,
 // chosen_id that row or its duel_of row. Tallied by roast.model (docs/arena.md).

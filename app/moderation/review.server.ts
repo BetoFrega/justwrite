@@ -52,7 +52,11 @@ export async function reviewReported(
   if (!review) return log("review_failed", { ...ref, error: "bad answer" });
   await d1.batch([
     d1
-      .prepare("UPDATE text_review SET verdict = ?3, category = ?4, quote = ?5 WHERE text_id = ?1 AND version = ?2")
+      .prepare(
+        // The writer may have deleted the text meanwhile: then nothing of it is kept.
+        `UPDATE text_review SET verdict = ?3, category = ?4,
+           quote = iif((SELECT erased_at FROM text WHERE id = ?1) IS NULL, ?5, '') WHERE text_id = ?1 AND version = ?2`,
+      )
       .bind(ref.textId, ref.version, review.verdict, review.category, review.quote),
     d1
       .prepare(

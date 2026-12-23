@@ -7,8 +7,8 @@ import { ContactLink, MAINTAINER } from "./contact";
 export const Privacy = () => (
   <>
     <p>
-      justwrite is a writing practice site run from Brazil by {MAINTAINER}, who is responsible for your data. For
-      questions and requests, write to <ContactLink />.
+      justwrite is a writing practice site run from Brazil by {MAINTAINER}, who is responsible for your data. You can
+      download, correct, and delete it yourself <Link to="/conta">on your account page</Link>.
     </p>
 
     <h2>The short version</h2>
@@ -98,8 +98,9 @@ export const Privacy = () => (
     <h2>Automated decisions</h2>
     <p>
       A roast decides whether a version met the theme’s constraints, and only a version that met them all can be
-      published. When someone reports a piece, an automated review can take it down if the abuse is clear. A person then
-      makes the final call. If you disagree with any of these results, email us and ask for a review.
+      published. If you disagree with a roast, ask for another while the piece is open. When someone reports a piece, an
+      automated review can take it down if the abuse is clear. If it’s yours, ask for a review on the piece’s page: a
+      person decides, and the result shows up there.
     </p>
 
     <h2>Cookies</h2>
@@ -111,16 +112,30 @@ export const Privacy = () => (
 
     <h2>How long we keep it</h2>
     <p>
-      We keep your account and your writing for as long as the account exists. After an account is deleted, its data can
-      remain in backups for up to 30 days. We may keep the GitHub or Google account number so that the welcome credits
-      aren’t given out twice.
+      We keep your account and your writing until you delete them. What you delete leaves the site right away but can
+      remain in backups for up to 30 days.
+    </p>
+    <p>
+      When you delete a piece you had submitted, we keep only the dates of its submissions and roasts, with nothing you
+      or the roast wrote, to count limits and credits. When you <Link to="/conta">delete your account</Link>, we keep
+      the GitHub or Google account number, the deletion date, the month the welcome credits were granted, and how many
+      free roasts were requested that day. That way nobody gets the same credits twice.
     </p>
 
     <h2>Your rights</h2>
     <p>
-      You can ask for a copy of your data, correct it, delete a piece or your whole account, and find out who your data
-      was shared with. Write to <ContactLink /> and you’ll get an answer within 15 days. If that doesn’t settle it, you
-      can complain to the <a href="https://www.gov.br/anpd/pt-br">Brazilian data protection authority</a> or the one
+      You can do these yourself, right away:
+    </p>
+    <ul>
+      <li>
+        download a copy of your data, correct your name, and delete your account,{" "}
+        <Link to="/conta">on your account page</Link>;
+      </li>
+      <li>delete a piece or make a public one private again, on the piece’s page.</li>
+    </ul>
+    <p>
+      If you’ve lost access to your account or have another question about your data, write to <ContactLink />. You can
+      also complain to the <a href="https://www.gov.br/anpd/pt-br">Brazilian data protection authority</a> or the one
       where you live.
     </p>
     <p>
@@ -129,7 +144,7 @@ export const Privacy = () => (
     </p>
 
     <h2>Age</h2>
-    <p>justwrite is for people 18 and older. If we learn that an account belongs to someone younger, we delete it.</p>
+    <p>justwrite is for people 18 and older. If you’re younger, please don’t create an account.</p>
 
     <h2>Changes</h2>
     <p>When this policy changes, so does the date at the top. We’ll also announce important changes on the site.</p>
@@ -175,8 +190,8 @@ export const Terms = () => (
     <h2>Reports</h2>
     <p>
       Anyone who can read a public piece can report it, and the writer won’t know who did. An automated review takes
-      down clear abuse, and a person then decides whether the piece goes back up. If yours is taken down and you
-      disagree, write to <ContactLink />. Serious or repeated abuse can cost you your account.
+      down clear abuse. If yours is taken down, you can ask for a review on its page, once, and a person decides whether
+      it goes back up. Serious or repeated abuse can cost you your account.
     </p>
 
     <h2>Roasts</h2>
@@ -206,7 +221,9 @@ export const Terms = () => (
 
     <h2>Leaving</h2>
     <p>
-      You can stop using the site whenever you like, and ask us to delete your account at <ContactLink />.
+      You can stop using the site whenever you like and{" "}
+      <Link to="/conta">download your data and delete your account</Link>, with everything you wrote. Questions about
+      these terms: <ContactLink />.
     </p>
 
     <h2>Law and changes</h2>
