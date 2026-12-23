@@ -60,6 +60,22 @@ test("a Google account gets the bonus once too, apart from a GitHub account with
   expect(await settleCredits(db, "goo2", NOW)).toBe(0);
 });
 
+test("connecting a second provider brings no second bonus", async () => {
+  const connect = (id: string, provider: string, accountId: string) =>
+    db
+      .prepare("INSERT INTO account (id, account_id, provider_id, user_id, created_at, updated_at) VALUES (?1 || ?2, ?3, ?2, ?1, ?4, ?4)")
+      .bind(id, provider, accountId, SIGNUP)
+      .run();
+  await signUp("one", "160", 31);
+  expect(await settleCredits(db, "one", NOW)).toBe(3);
+  await connect("one", "google", "161");
+  expect(await settleCredits(db, "one", NOW)).toBe(3);
+
+  await signUp("both", "162", 31);
+  await connect("both", "google", "163");
+  expect(await settleCredits(db, "both", NOW)).toBe(3);
+});
+
 test("a new user row for the same GitHub account gets no second bonus", async () => {
   await signUp("first", "201", 400);
   expect(await settleCredits(db, "first", NOW)).toBe(3);
