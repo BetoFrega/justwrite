@@ -3,7 +3,7 @@ import { data, Form } from "react-router";
 import { requireUser } from "~/auth/auth.server";
 import { isOwner } from "~/auth/owner.server";
 import { envContext } from "~/context";
-import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
+import { readForm, requireFields, requireSameOrigin, ROW_ID } from "~/texts/editor.server";
 import { listReported, moderateText, type ReportedText } from "~/texts/public.server";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
@@ -24,8 +24,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return { texts: await listReported(env.DB), now: new Date() };
 }
 
-const NUMBER = /^[1-9]\d{0,9}$/;
-
 export async function action({ request, context }: Route.ActionArgs) {
   const env = context.get(envContext);
   requireSameOrigin(request, env);
@@ -33,10 +31,11 @@ export async function action({ request, context }: Route.ActionArgs) {
   const fields = await readForm(request);
   requireFields(fields, ["intent", "texto", "versao"]);
   const { intent, texto, versao } = fields;
-  if (!["devolver", "remover"].includes(intent) || !NUMBER.test(texto) || !NUMBER.test(versao)) {
+  if (!["devolver", "remover"].includes(intent) || !ROW_ID.test(texto) || !ROW_ID.test(versao)) {
     throw data("Pedido inválido.", { status: 400 });
   }
-  return { done: await moderateText(env.DB, Number(texto), intent === "devolver" ? { keep: Number(versao) } : "remove") };
+  await moderateText(env.DB, Number(texto), intent === "devolver" ? { keep: Number(versao) } : "remove");
+  return null;
 }
 
 function Reported({ text, now }: { text: ReportedText; now: Date }) {

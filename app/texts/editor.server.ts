@@ -9,7 +9,7 @@ import { type Draft, type Refusal, saveDraft, sendVersion } from "./texts.server
 // A body at the 20,000 code point cap is at most 80 KB of UTF-8, plus the title.
 const MAX_FORM_BYTES = 100_000;
 const FIELDS = ["intent", "promptId", "title", "body"];
-const PROMPT_ID = /^[1-9]\d{0,9}$/;
+export const ROW_ID = /^[1-9]\d{0,9}$/;
 
 export type EditorForm = { intent: "salvar" | "enviar"; promptId: number; draft: Draft };
 
@@ -72,7 +72,7 @@ export function requireFields(fields: Record<string, string>, names: string[]) {
 export function parseEditorForm(fields: Record<string, string>): EditorForm {
   requireFields(fields, FIELDS);
   const { intent, promptId, title, body } = fields;
-  if ((intent !== "salvar" && intent !== "enviar") || !PROMPT_ID.test(promptId)) throw invalid();
+  if ((intent !== "salvar" && intent !== "enviar") || !ROW_ID.test(promptId)) throw invalid();
   return { intent, promptId: Number(promptId), draft: { title, body } };
 }
 

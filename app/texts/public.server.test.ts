@@ -8,7 +8,7 @@ import { action as reportAction, loader as loadPublicText } from "~/routes/temas
 import { REVIEWS_PER_DAY, reviewReported } from "~/moderation/review.server";
 import { getPrompt } from "~/prompts/queue.server";
 import { startPlatform } from "~/testing/platform";
-import { countPending, countPublic, getPublicText, getTheme, listPublicThemes, listReported, moderateText, publicVersion, reportText, setPublished, waivePrompt } from "./public.server";
+import { countPending, countPublic, getPublicText, getTheme, listPublicTexts, listPublicThemes, listReported, moderateText, publicVersion, reportText, setPublished, waivePrompt } from "./public.server";
 import { getText, listMyTexts, saveDraft, sendVersion } from "./texts.server";
 
 const signedIn = vi.hoisted(() => ({ id: "bia" }));
@@ -73,7 +73,10 @@ const roasted = (version: number, allMet = true) => {
 };
 
 const publish = () => setPublished(db, "ana", anas, "name", NOW);
-const read = async (userId: string) => (await getTheme(db, userId, theme))!.reading;
+const read = async (userId: string) => {
+  const { access } = (await getTheme(db, userId, theme))!;
+  return access && { access, texts: await listPublicTexts(db, userId, theme) };
+};
 
 test("a text is private until its author publishes it, and again once they take it back", async () => {
   expect(await countPublic(db, theme)).toBe(0);
@@ -137,7 +140,7 @@ test("others read the latest version that met every constraint, never the draft"
 test("a reader needs their own sent text; a draft is not enough", async () => {
   await publish();
   await saveDraft(db, "bia", theme, POEM, NOW);
-  expect(await getTheme(db, "bia", theme)).toMatchObject({ count: 1, reading: null });
+  expect(await getTheme(db, "bia", theme)).toMatchObject({ access: null });
 
   await sendVersion(db, "bia", theme, { title: "Meu", body: "Da Bia." }, NOW);
   expect(await read("bia")).toEqual({
@@ -176,7 +179,7 @@ test("who gave up without a draft can't start one", async () => {
 test("a send and a waiver at the same time never both count", async () => {
   await publish();
   await saveDraft(db, "bia", theme, { title: "Meu", body: "Começo." }, NOW);
-  // The waiver lands after the send's own check, right before its writes.
+  // The waiver lands right before the send's writes.
   const racing = {
     prepare: (query: string) => db.prepare(query),
     batch: async (statements: D1PreparedStatement[]) => {
@@ -203,7 +206,7 @@ test("the list of themes says how many public texts each has and what the reader
   expect(await listPublicThemes(db, "bia", "pt-BR")).toEqual([]);
   await publish();
 
-  const expected = { id: theme, theme: "Um guarda-chuva esquecido.", language: "pt-BR", firstSubmissionAt: NOW, count: 1 };
+  const expected = { id: theme, theme: "Um guarda-chuva esquecido.", firstSubmissionAt: NOW, count: 1 };
   expect(await listPublicThemes(db, "bia", "pt-BR")).toEqual([{ ...expected, access: null }]);
   expect(await listPublicThemes(db, "ana", "pt-BR")).toEqual([{ ...expected, access: "sent" }]);
   expect(await listPublicThemes(db, "bia", "en")).toEqual([]);
@@ -268,6 +271,7 @@ test("a reported text stays up, on the owner's list, until the owner decides", a
   await moderateText(db, anas, "remove");
   expect(await countPublic(db, theme)).toBe(0);
   expect(await countPending(db)).toBe(0);
+  expect(await listMyTexts(db, "ana", NOW)).toMatchObject([{ published: false }]);
   // Taking it back and publishing again is no way around the decision.
   await setPublished(db, "ana", anas, null, NOW);
   await publish();

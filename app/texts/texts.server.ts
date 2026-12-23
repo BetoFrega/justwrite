@@ -6,7 +6,7 @@ import { type CheckResult, runChecks } from "~/domain/checks";
 import { countCodePoints, type ForbiddenChar, normalizeText, validateBody, validateTitle } from "~/domain/text";
 import { MAX_BODY_CODE_POINTS, MAX_TITLE_CODE_POINTS, MAX_VERSIONS } from "~/domain/limits";
 import type { ErrorCode } from "~/ui/strings";
-import { hasWaived, type Moderation, type PublishedAs } from "./public.server";
+import { hasWaived, type Moderation, type PublishedAs, visible } from "./public.server";
 import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/prompts/queue.server";
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -38,6 +38,7 @@ export type TextSummary = {
   title: string;
   theme: string;
   state: TextState;
+  /** Others can read it: published, and not taken down. */
   published: boolean;
   versionCount: number;
   /** Finished roasts of any version; a duel's two count as two. */
@@ -146,8 +147,6 @@ export async function sendVersion(
   if (!("ok" in valid)) return valid;
   const { title, body } = valid.draft;
   const row = await findRow(d1, userId, promptId);
-  // Before a send can spend the prompt; the SQL below guards the race.
-  if (await hasWaived(d1, userId, promptId)) return { error: "prompt_waived" };
   let target = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
   if (!target) return { error: "prompt_closed" };
   if (target.status === "queued") {
@@ -231,7 +230,7 @@ export async function getText(
     .orderBy(asc(textVersion.number))
     .all();
   const { id, title, body } = row;
-  const state = stateOf(row, await hasWaived(d1, userId, row.promptId), now);
+  const state = stateOf(row, !row.firstSentAt && (await hasWaived(d1, userId, row.promptId)), now);
   return { id, prompt: textPrompt, title, body, state, published: row.publishedAs, moderation: row.moderation, versions };
 }
 
@@ -244,7 +243,7 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
       theme: prompt.theme,
       firstSentAt: userText.firstSentAt,
       locksAt: userText.locksAt,
-      publishedAt: userText.publishedAt,
+      published: sql<boolean>`(${visible})`.mapWith(Boolean),
       waived: sql<number>`EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ${userText.userId} AND w.prompt_id = ${userText.promptId})`,
       sentTitle: sql<string | null>`(SELECT title FROM text_version WHERE text_id = ${userText.id} ORDER BY number DESC LIMIT 1)`,
       versionCount: sql<number>`(SELECT count(*) FROM text_version WHERE text_id = ${userText.id})`,
@@ -256,9 +255,9 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
     .where(eq(userText.userId, userId))
     .orderBy(desc(userText.updatedAt), desc(userText.id))
     .all();
-  return rows.map(({ firstSentAt, locksAt, publishedAt, waived, sentTitle, ...summary }) => {
+  return rows.map(({ firstSentAt, locksAt, waived, sentTitle, ...summary }) => {
     const state = stateOf({ firstSentAt, locksAt }, Boolean(waived), now);
     const title = state.status === "locked" ? (sentTitle ?? summary.title) : summary.title;
-    return { ...summary, title, state, published: publishedAt !== null };
+    return { ...summary, title, state };
   });
 }

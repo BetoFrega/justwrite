@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { Form } from "react-router";
 
 import type { Language } from "~/domain/language";
+import type { ShownPrompt } from "~/domain/prompt";
 import { countWords } from "~/domain/text";
 import type { Strings } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
@@ -15,15 +16,6 @@ export function stateLabel(state: TextState, t: Strings): string {
   if (state.status === "draft" || state.status === "waived") return t.state[state.status];
   return t.state[state.status](t.dateTime(state.locksAt));
 }
-
-type ShownPrompt = {
-  id: number;
-  language: Language;
-  theme: string;
-  constraints: string[];
-  wordRange: { min: number; max: number };
-  day?: Date;
-};
 
 /** The yellow plane with the theme, its cobalt edge, and the writer's side beside it. compact: the text's page, where the versions come first. */
 export function PromptPlane(props: { prompt: ShownPrompt; compact?: boolean; children: React.ReactNode }) {

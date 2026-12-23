@@ -2,11 +2,11 @@ import { data, Form, Link, redirect, useSearchParams } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
-import { constraintTexts, wordRange } from "~/domain/prompt";
-import { getTodaysPrompt } from "~/prompts/queue.server";
+import { shownPrompt } from "~/domain/prompt";
+import { saoPauloDay } from "~/prompts/queue.server";
 import { Constraints, PromptPlane } from "~/texts/editor";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
-import { getTheme, waivePrompt } from "~/texts/public.server";
+import { countPublic, getTheme, listPublicTexts, waivePrompt } from "~/texts/public.server";
 import { getText } from "~/texts/texts.server";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
@@ -22,20 +22,19 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   // A malformed id (NaN) matches no row.
   const theme = await getTheme(env.DB, user.id, Number(params.id));
   if (!theme) throw data("Tema não encontrado.", { status: 404 });
-  const { prompt, count, reading } = theme;
+  const { prompt, access } = theme;
+  const [count, texts] = await Promise.all([
+    countPublic(env.DB, prompt.id),
+    access ? listPublicTexts(env.DB, user.id, prompt.id) : [],
+  ]);
+  // Without access: no title or author, only the choice between writing and giving up.
+  const reading = access && { access, texts };
   const draft = !reading && (await getText(env.DB, user.id, { promptId: prompt.id }, now));
   // Home starts today's prompt only; a draft of an older one goes on at its own page until the prompt closes.
-  const isTodays = !reading && (await getTodaysPrompt(env.DB, prompt.language, now)).id === prompt.id;
+  const isTodays = !reading && prompt.day === saoPauloDay(now);
   const writeAt = isTodays ? "/" : draft && prompt.closesAt > now ? `/textos/${draft.id}` : undefined;
   return {
-    prompt: {
-      id: prompt.id,
-      language: prompt.language,
-      theme: prompt.theme,
-      constraints: constraintTexts(prompt, prompt.language),
-      wordRange: wordRange(prompt),
-      day: prompt.firstSubmissionAt,
-    },
+    prompt: shownPrompt(prompt, prompt.firstSubmissionAt),
     count,
     reading,
     hasDraft: !!draft && (draft.title !== "" || draft.body !== ""),

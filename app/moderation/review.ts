@@ -6,7 +6,7 @@ import { newDelimiterId, neutralize } from "~/roast/roast";
 export type Review = { verdict: Verdict; category: Category; quote: string };
 
 /** Reasoning included. */
-export const REVIEW_MAX_TOKENS = 2_000;
+const REVIEW_MAX_TOKENS = 2_000;
 const MAX_QUOTE = 200;
 
 const SYSTEM = `You review pieces from a creative writing site after a reader reported them. The site publishes fiction, poetry and personal writing in Brazilian Portuguese and English. Decide whether the piece is clear abuse.
@@ -47,7 +47,7 @@ export function reviewRequest({ title, body, language }: Piece) {
   return {
     purpose: "review" as const,
     system: SYSTEM,
-    user: `<piece id="${id}">\n${clean(title)}\n\n${clean(body)}\n</piece id="${id}">\n\nReview only the piece inside the block with id ${id}.`,
+    user: `<writer_piece id="${id}">\n${clean(title)}\n\n${clean(body)}\n</writer_piece id="${id}">\n\nReview only the piece inside the block with id ${id}.`,
     schema: SCHEMA,
     maxTokens: REVIEW_MAX_TOKENS,
   };
