@@ -39,7 +39,7 @@ const PT = {
   /** Page. */
   title: { text: "Texto · justwrite", texts: "Meus textos · justwrite", read: "Textos públicos · justwrite", reports: "Denúncias · justwrite" },
   description: "Treino diário de escrita criativa.",
-  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", signOut: "Sair" },
+  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", account: "conta", signOut: "Sair" },
   dateTime: (date: Date) => ptDateTime.format(date),
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
@@ -130,11 +130,16 @@ const PT = {
   },
   /** A second way into the same account. */
   connect: {
-    offer: (provider: string) => `Quer entrar nesta mesma conta também pelo ${provider}?`,
+    heading: "Como você entra",
+    why: "Conecte os dois e entre por qualquer um, sempre na mesma conta.",
+    connected: "Conectado",
+    /** On today's page, to who has just signed up. */
+    isNew: (provider: string) => `Esta conta é nova. Já escrevia aqui pelo ${provider}?`,
+    join: "Juntar as contas",
     go: (provider: string) => `Conectar ${provider}`,
     done: "Conectado. Agora você entra nesta conta pelo GitHub ou pelo Google.",
     failed: "Não deu para conectar. Tente de novo.",
-    taken: "Não deu para conectar: esse login já tem outra conta no justwrite.",
+    taken: "Não deu para conectar: esse login já tem outra conta no justwrite, e as duas já foram usadas.",
   },
   /** On today's page, a text for an earlier theme that can still be worked on; its title comes first. */
   unfinished: {
@@ -391,7 +396,7 @@ export type ForbiddenReason = keyof Strings["forbidden"];
 const EN: Strings = {
   title: { text: "Your piece · justwrite", texts: "My writing · justwrite", read: "Public pieces · justwrite", reports: "Reports · justwrite" },
   description: "Daily creative writing practice.",
-  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", signOut: "Sign out" },
+  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", account: "account", signOut: "Sign out" },
   dateTime: (date) => enDateTime.format(date),
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
   moment: (date, now) => {
@@ -474,11 +479,15 @@ const EN: Strings = {
     updated: (day) => `Updated ${enLongDay.format(day)}`,
   },
   connect: {
-    offer: (provider) => `Want to get into this same account with ${provider} too?`,
+    heading: "How you sign in",
+    why: "Connect both and use either one. You’ll always land in this account.",
+    connected: "Connected",
+    isNew: (provider) => `This account is brand new. Been writing here with ${provider}?`,
+    join: "Bring them together",
     go: (provider) => `Connect ${provider}`,
     done: "Connected. You can now sign in to this account with GitHub or Google.",
     failed: "That didn’t connect. Give it another try.",
-    taken: "That didn’t connect: that login already has its own justwrite account.",
+    taken: "That didn’t connect: that login already has its own justwrite account, and you’ve used both.",
   },
   unfinished: {
     sent: (until) => `is open for new versions until ${until}.`,

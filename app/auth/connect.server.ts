@@ -6,9 +6,9 @@ import { hasGoogle } from "./auth.server";
 
 export type Provider = "github" | "google";
 
-/** The sign-in the user could still add to their account, if any. */
-export async function providerToConnect(env: Env, userId: string): Promise<Provider | undefined> {
+/** The sign-ins the site offers, and which of them open this account. */
+export async function signInsOf(env: Env, userId: string): Promise<{ provider: Provider; connected: boolean }[]> {
   const rows = await drizzle(env.DB).select({ id: account.providerId }).from(account).where(eq(account.userId, userId)).all();
   const offered: Provider[] = hasGoogle(env) ? ["github", "google"] : ["github"];
-  return offered.find((provider) => !rows.some((row) => row.id === provider));
+  return offered.map((provider) => ({ provider, connected: rows.some((row) => row.id === provider) }));
 }

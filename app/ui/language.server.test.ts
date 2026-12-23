@@ -30,7 +30,7 @@ beforeEach(() => {
   generating.length = 0;
 });
 
-const ANA: AppUser = { id: "ana", name: "Ana", githubLogin: "ana" };
+const ANA: AppUser = { id: "ana", name: "Ana", githubLogin: "ana", createdAt: new Date(0) };
 const request = (headers: Record<string, string>) => new Request("https://x/", { headers });
 async function run<T>(route: (args: never) => T, req: Request): Promise<Awaited<T>> {
   const pending: Array<Promise<unknown>> = [];

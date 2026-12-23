@@ -5,6 +5,7 @@ import { redirect } from "react-router";
 
 import * as schema from "~/db/schema";
 import { type Language, LANGUAGES } from "~/domain/language";
+import type { Provider } from "./connect.server";
 import { hashedEmail, storeEmail } from "./email.server";
 import { fetchGithubProfile, githubProfileToUser } from "./github-profile";
 import { googleProfileToUser } from "./google-profile";
@@ -19,13 +20,15 @@ const withoutTokens = <T extends object>(account: T) => ({
 
 export const hasGoogle = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
-export function createAuth(env: Env) {
+/** `onIdentity` hears which provider account a callback came back with. */
+export function createAuth(env: Env, onIdentity?: (provider: Provider, accountId: string) => void) {
   if ((env.BETTER_AUTH_SECRET ?? "").length < 32) {
     throw new Error("BETTER_AUTH_SECRET must have at least 32 characters.");
   }
   const origin = new URL(env.BETTER_AUTH_URL).origin;
   // Runs before Better Auth looks for the user, so a confirmed address finds who already has it.
-  const withEmail = async <T extends object>(provider: string, id: string, fields: T, confirmed?: string) => {
+  const withEmail = async <T extends object>(provider: Provider, id: string, fields: T, confirmed?: string) => {
+    onIdentity?.(provider, id);
     if (!confirmed) return fields;
     const email = await hashedEmail(env.BETTER_AUTH_SECRET, confirmed);
     await storeEmail(env.DB, provider, id, email);
@@ -110,13 +113,13 @@ export function createAuth(env: Env) {
 // githubLogin is display-only: GitHub logins can be renamed and reused, so never
 // authorize with it. Per-GitHub-account rules (such as the signup bonus) must key on
 // the account row's account_id, the stable GitHub id.
-export type AppUser = { id: string; name: string; githubLogin: string; language?: Language };
+export type AppUser = { id: string; name: string; githubLogin: string; language?: Language; createdAt: Date };
 
 export async function getUser(request: Request, env: Env): Promise<AppUser | null> {
   const session = await createAuth(env).api.getSession({ headers: request.headers });
   if (!session) return null;
-  const { id, name, githubLogin, language } = session.user;
-  return { id, name, githubLogin, language: LANGUAGES.find((l) => l === language) };
+  const { id, name, githubLogin, language, createdAt } = session.user;
+  return { id, name, githubLogin, language: LANGUAGES.find((l) => l === language), createdAt };
 }
 
 /** For loaders and actions: the signed-in user, or a redirect to home. */

@@ -5,7 +5,7 @@ import { envContext } from "~/context";
 import { action, loader } from "~/routes/api.auth";
 import { startPlatform } from "~/testing/platform";
 import { createAuth, requireUser } from "./auth.server";
-import { providerToConnect } from "./connect.server";
+import { signInsOf } from "./connect.server";
 
 const ORIGIN = "http://localhost:5173";
 
@@ -63,6 +63,13 @@ function expectHostCookies(response: Response, names: string[]) {
 }
 
 const withGoogle = (): Env => ({ ...env, GOOGLE_CLIENT_ID: "google-id", GOOGLE_CLIENT_SECRET: "google-secret" });
+/** Gives these users something to lose: each waives a theme. */
+const use = (...ids: string[]) =>
+  env.DB.batch(
+    ids.map((id) =>
+      env.DB.prepare("INSERT INTO prompt_waiver (user_id, prompt_id, created_at) VALUES (?, (SELECT min(id) FROM prompt), 1)").bind(id),
+    ),
+  );
 const userOf = (response: Response) =>
   requireUser(new Request(ORIGIN, { headers: { Cookie: cookieHeader(response) } }), env);
 
@@ -70,7 +77,7 @@ const startGoogle = (path: "sign-in/social" | "link-social", ip: string, cookie 
   post(path, ip, { "Content-Type": "application/json", Cookie: cookie }, HOSTILE_BODY, withGoogle());
 
 /** Google sends the user back, signed in there as the account `sub`. */
-async function returnFromGoogle(start: Response, sub: string, ip: string, email = {}) {
+async function returnFromGoogle(start: Response, sub: string, ip: string, email = {}, session = "") {
   const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state");
   const claims = { iss: "https://accounts.google.com", aud: "google-id", sub, name: "Escritora", ...email };
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -82,7 +89,7 @@ async function returnFromGoogle(start: Response, sub: string, ip: string, email 
       : realFetch(input, init),
   );
   try {
-    const headers = { Cookie: cookieHeader(start) };
+    const headers = { Cookie: `${cookieHeader(start)}; ${session}` };
     return await callAuthRoute(`callback/google?code=abc&state=${state}`, { method: "GET", ip, headers }, withGoogle());
   } finally {
     vi.unstubAllGlobals();
@@ -126,20 +133,21 @@ test("Google sign-in, once configured, ignores the client body and signs in one 
 test("a signed-in user connects Google, and then either one opens the same account", async () => {
   const github = await signInWithGithub("10.0.2.1", 50, "ana");
   const ana = await userOf(github);
-  expect(await providerToConnect(withGoogle(), ana.id)).toBe("google");
-  expect(await providerToConnect(env, ana.id)).toBeUndefined();
+  expect(await signInsOf(withGoogle(), ana.id)).toEqual([{ provider: "github", connected: true }, { provider: "google", connected: false }]);
+  expect(await signInsOf(env, ana.id)).toEqual([{ provider: "github", connected: true }]);
 
   const back = await returnFromGoogle(await startGoogle("link-social", "10.0.2.1", cookieHeader(github)), "777", "10.0.2.1");
-  expect(back.headers.get("Location")).toBe("/?conectada");
-  expect(await providerToConnect(withGoogle(), ana.id)).toBeUndefined();
+  expect(back.headers.get("Location")).toBe("/conta?conectada");
+  expect((await signInsOf(withGoogle(), ana.id)).every((s) => s.connected)).toBe(true);
   const later = await returnFromGoogle(await startGoogle("sign-in/social", "10.0.2.2"), "777", "10.0.2.2");
   expect(await userOf(later)).toEqual(ana);
   expect(await count("user")).toBe(1);
 
-  // A Google account that already opens one account is not moved to another.
+  // Two accounts already used stay apart.
   const bia = await signInWithGithub("10.0.2.3", 51, "bia");
-  const taken = await returnFromGoogle(await startGoogle("link-social", "10.0.2.3", cookieHeader(bia)), "777", "10.0.2.3");
-  expect(taken.headers.get("Location")).toMatch(/^\/\?erro=conexao&error=account_already_linked_to_different_user/);
+  await use(ana.id, (await userOf(bia)).id);
+  const taken = await returnFromGoogle(await startGoogle("link-social", "10.0.2.3", cookieHeader(bia)), "777", "10.0.2.3", {}, cookieHeader(bia));
+  expect(taken.headers.get("Location")).toMatch(/^\/conta\?erro=conexao&error=account_already_linked_to_different_user/);
   expect((await userOf(await returnFromGoogle(await startGoogle("sign-in/social", "10.0.2.4"), "777", "10.0.2.4"))).id).toBe(ana.id);
   await env.DB.prepare("DELETE FROM user").run();
 });
@@ -168,16 +176,51 @@ test("the same confirmed address opens the same account, whichever provider come
   await env.DB.prepare("DELETE FROM user").run();
 });
 
-test("an address two accounts already share changes neither", async () => {
+test("an address two used accounts already share changes neither", async () => {
   const address = { email: "ana@x.com", email_verified: true };
   const google = async (ip: string) => userOf(await returnFromGoogle(await startGoogle("sign-in/social", ip), "910", ip, address));
   const github = await userOf(await signInWithGithub("10.0.4.1", 70, "ana"));
   const other = await google("10.0.4.2");
+  await use(github.id, other.id);
   const emails = [{ email: "ana@x.com", primary: true, verified: true }];
 
   expect((await userOf(await signInWithGithub("10.0.4.3", 70, "ana", true, emails))).id).toBe(github.id);
   expect((await google("10.0.4.4")).id).toBe(other.id);
   await env.DB.prepare("DELETE FROM user").run();
+});
+
+test("connecting a login that opens an unused account joins the two, whichever is open", async () => {
+  for (const [n, used] of ["github", "google"].entries()) {
+    const ip = `10.0.5.${n}`;
+    const github = await signInWithGithub(ip, 80 + n, "ana");
+    const google = await returnFromGoogle(await startGoogle("sign-in/social", ip), `80${n}`, ip);
+    const kept = await userOf(used === "github" ? github : google);
+    await use(kept.id);
+
+    const back = await returnFromGoogle(await startGoogle("link-social", ip, cookieHeader(github)), `80${n}`, ip, {}, cookieHeader(github));
+    expect(back.headers.get("Location")).toBe("/conta?conectada");
+    // Both open sessions go on, in the account that was used.
+    expect((await userOf(github)).id).toBe(kept.id);
+    expect((await userOf(google)).id).toBe(kept.id);
+    expect(await count("user")).toBe(1);
+    expect(await count("account")).toBe(2);
+    await env.DB.batch(["prompt_waiver", "user"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)));
+  }
+});
+
+test("an old account and the unused one its owner opened with the other login join at the next sign-in", async () => {
+  const address = { email: "ana@x.com", email_verified: true };
+  const emails = [{ email: "ana@x.com", primary: true, verified: true }];
+  // No address was stored for the old account, so Google opens a second one.
+  const old = await userOf(await signInWithGithub("10.0.6.1", 90, "ana"));
+  await use(old.id);
+  const google = () => startGoogle("sign-in/social", "10.0.6.2").then((start) => returnFromGoogle(start, "990", "10.0.6.2", address));
+  expect((await userOf(await google())).id).not.toBe(old.id);
+
+  expect((await userOf(await signInWithGithub("10.0.6.3", 90, "ana", true, emails))).id).toBe(old.id);
+  expect((await userOf(await google())).id).toBe(old.id);
+  expect(await count("user")).toBe(1);
+  await env.DB.batch(["prompt_waiver", "user"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)));
 });
 
 test("connecting needs a session, from our own pages", async () => {
@@ -256,7 +299,7 @@ test("a GitHub callback signs in one user per GitHub id, adopting an orphan user
   expectHostCookies(created, ["oauth_state", "session_token"]);
   expect((await userOf(adopted)).id).toBe("orphan");
   const user = await userOf(created);
-  expect(user).toEqual({ id: expect.any(String), name: "Escritora Teste", githubLogin: "escritora" });
+  expect(user).toEqual({ id: expect.any(String), name: "Escritora Teste", githubLogin: "escritora", createdAt: expect.any(Date) });
 
   const rows = await env.DB.prepare(
     "SELECT u.id, u.github_created_at, a.account_id, a.access_token, a.refresh_token FROM user u JOIN account a ON a.user_id = u.id ORDER BY a.account_id",

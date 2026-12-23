@@ -17,7 +17,6 @@ function render(loaderData: LoaderData, actionData?: ActionData) {
   const hydrationData = { loaderData: { home: loaderData }, actionData: actionData && { home: actionData } };
   return renderToStaticMarkup(<Stub hydrationData={hydrationData} />);
 }
-const NONE = { provider: undefined, notice: null };
 const PROMPT = {
   id: 7,
   language: "pt-BR" as const,
@@ -37,7 +36,7 @@ const TODAY = {
   text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const, closesAt: null }, latest: undefined },
 };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, connect: NONE, today: TODAY }, actionData);
+  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, otherSignIn: null, today: TODAY }, actionData);
 
 test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
@@ -108,7 +107,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   ]);
   const page = (language: "en" | "pt-BR", state: TextState) => {
     const today = { ...TODAY, prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
-    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, connect: NONE, today };
+    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, otherSignIn: null, today };
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
   };
   const locksAt = new Date("2026-12-22T15:00:00Z");
@@ -127,7 +126,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
 test("a text already sent leads to its latest version, by that version's title once locked", () => {
   const page = (state: TextState) => {
     const text = { ...TODAY.text, title: "Mexido depois", state, latest: { number: 2, title: "Chuva" } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, connect: NONE, today: { ...TODAY, text } });
+    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, otherSignIn: null, today: { ...TODAY, text } });
   };
   const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
   const open = page({ status: "open", ...times });
@@ -146,7 +145,7 @@ test("before the first send, home says until when, what follows and what a roast
     render({
       user: { id: "ana", name: "Ana", toReview: 0, ...balance },
       unfinished: null,
-      connect: NONE,
+      otherSignIn: null,
       today: { ...TODAY, prompt: { ...PROMPT, closesAt }, ...today },
     });
   const state = (status: "open" | "locked") => ({ ...TODAY.text, state: { status, firstSentAt: closesAt, locksAt: closesAt }, latest: { number: 1, title: "Chuva" } });
@@ -188,7 +187,7 @@ test("a text for an earlier theme that still takes work leads the page, until it
   const page = (unfinished: Partial<NonNullable<Unfinished>>, freeLeft = 1) =>
     render({
       user: { id: "ana", name: "Ana", credits: 1, freeLeft, toReview: 0 },
-      connect: NONE,
+      otherSignIn: null,
       unfinished: { id: 2, title: "Bilhete", language: "pt-BR", sent: true, until: new Date("2026-12-20T12:12:00Z"), ...unfinished },
       today: TODAY,
     });
@@ -202,15 +201,12 @@ test("a text for an earlier theme that still takes work leads the page, until it
   expect(draft).not.toContain("serve para ele");
 });
 
-test("home offers the sign-in the account lacks, and says what came of connecting it", () => {
-  const page = (connect: SignedIn["connect"]) =>
-    render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, connect, today: TODAY });
+test("a new account learns it may be a second one, with the way to join them", () => {
+  const page = (otherSignIn: SignedIn["otherSignIn"]) =>
+    render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, otherSignIn, today: TODAY });
 
-  expect(page({ provider: "google", notice: null })).toContain('class="btn vazado">Conectar Google</button>');
-  expect(page({ provider: "github", notice: "taken" })).toContain('role="alert">Não deu para conectar: esse login já tem outra conta');
-  const done = page({ provider: undefined, notice: "done" });
-  expect(done).toContain('role="status">Conectado.');
-  expect(done).not.toContain("Conectar G");
+  expect(page("github")).toContain('Já escrevia aqui pelo GitHub?</p><a href="/conta" data-discover="true">Juntar as contas</a>');
+  expect(page(null)).not.toContain("Esta conta é nova");
 });
 
 test("others' texts are offered only after the writer sent theirs", () => {
@@ -218,7 +214,7 @@ test("others' texts are offered only after the writer sent theirs", () => {
     render({
       user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 },
       unfinished: null,
-      connect: NONE,
+      otherSignIn: null,
       today: { ...TODAY, publicCount: 2, text: { ...TODAY.text, latest } },
     });
 
@@ -228,7 +224,7 @@ test("others' texts are offered only after the writer sent theirs", () => {
 
 test("who gave today's theme up gets no editor, and a way to what others wrote", () => {
   const today = { ...TODAY, text: undefined, publicCount: 2, waived: true };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, connect: NONE, today });
+  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, otherSignIn: null, today });
 
   expect(html).toContain("Você não escreve mais para este tema.");
   expect(html).toContain('href="/temas/7" data-discover="true">Ler os 2 textos públicos deste tema</a>');

@@ -1,7 +1,7 @@
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser, hasGoogle } from "~/auth/auth.server";
-import { type Provider, providerToConnect } from "~/auth/connect.server";
+import { signInsOf } from "~/auth/connect.server";
 import { isOwner } from "~/auth/owner.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
@@ -15,6 +15,8 @@ import { Constraints, Editor, PromptPlane, stateLabel, Terms } from "~/texts/edi
 import { editorAction } from "~/texts/editor.server";
 import { getText, getUnfinishedText } from "~/texts/texts.server";
 import { requestLanguage } from "~/ui/language.server";
+import { goToProvider, PROVIDER_NAMES } from "~/ui/providers";
+import { SignOut } from "~/ui/sign-out";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
@@ -22,6 +24,8 @@ import type { Route } from "./+types/home";
 
 // Link previews need absolute addresses.
 const SITE = "https://justwrite.frega.dev";
+
+const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000;
 
 export function meta({ matches }: Route.MetaArgs) {
   const t = stringsOf(matches);
@@ -42,13 +46,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const user = await getUser(request, env);
   const language = requestLanguage(request, user);
   refillQueueInBackground(env, context.get(executionContext), language);
-  const { searchParams } = new URL(request.url);
-  const failed = searchParams.has("erro");
+  const failed = new URL(request.url).searchParams.has("erro");
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
   const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
   if (!user) return { user: null, google: hasGoogle(env), failed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
-  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, provider] = await Promise.all([
+  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, signIns] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
     getUnfinishedText(env.DB, user.id, prompt.id, now),
     settleCredits(env.DB, user.id, now),
@@ -56,12 +59,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     isOwner(env, user.id).then((owner) => (owner ? countPending(env.DB) : 0)),
     countPublic(env.DB, prompt.id),
     hasWaived(env.DB, user.id, prompt.id),
-    providerToConnect(env, user.id),
+    signInsOf(env, user.id),
   ]);
   return {
     user: { id: user.id, name: user.name, credits, freeLeft, toReview },
     unfinished,
-    connect: { provider, notice: connectNotice(searchParams) },
+    // Until the first text, a new account may be the second one of someone who signed in the other way.
+    otherSignIn:
+      !text && now.getTime() - user.createdAt.getTime() < NEW_ACCOUNT_MS ? (signIns.find((s) => !s.connected)?.provider ?? null) : null,
     today: {
       prompt: shown,
       publicCount,
@@ -75,13 +80,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       },
     },
   };
-}
-
-/** What came of connecting a second provider, from where api.auth.ts and Better Auth send the user back. */
-function connectNotice(params: URLSearchParams): "done" | "taken" | "failed" | null {
-  if (params.has("conectada")) return "done";
-  if (!params.has("erro")) return null;
-  return params.get("error") === "account_already_linked_to_different_user" ? "taken" : "failed";
 }
 
 /** A sent text goes on at its own page, where the roast is. */
@@ -101,59 +99,27 @@ export async function clientAction({ request, serverAction }: Route.ClientAction
 export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: ShouldRevalidateFunctionArgs) =>
   !(actionResult?.result && "error" in actionResult.result) && defaultShouldRevalidate;
 
-async function postAuth(path: string, body: object) {
-  const response = await fetch(`/api/auth/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`Falha na autenticação (${response.status}).`);
-  return response.json() as Promise<{ url?: string }>;
-}
-
-async function goToProvider(path: "sign-in/social" | "link-social", provider: Provider) {
-  const { url } = await postAuth(path, { provider });
-  if (url) window.location.assign(url);
-}
-
-async function signOut() {
-  await postAuth("sign-out", {});
-  window.location.assign("/");
-}
-
-const PROVIDER_NAMES = { github: "GitHub", google: "Google" };
-
 export default function Home({ loaderData, actionData }: Route.ComponentProps) {
   const t = useStrings();
   if (!loaderData.user) return <Landing {...loaderData} prompt={loaderData.today.prompt} />;
-  const { user, unfinished, connect, today } = loaderData;
-  const provider = connect.provider && PROVIDER_NAMES[connect.provider];
+  const { user, unfinished, otherSignIn, today } = loaderData;
   return (
     <>
       <SiteHeader nav>
         <span className="nome">{user.name}</span>
         <span>{t.credits(user.credits)}</span>
         {user.toReview > 0 && <Link to="/denuncias">{t.reports.toReview(user.toReview)}</Link>}
-        <button type="button" onClick={signOut}>
-          {t.nav.signOut}
-        </button>
+        <SignOut />
       </SiteHeader>
       <main>
-        {connect.notice && (
-          <p className="pendente" role={connect.notice === "done" ? "status" : "alert"}>
-            {t.connect[connect.notice]}
-          </p>
+        {otherSignIn && (
+          <div className="pendente">
+            <p>{t.connect.isNew(PROVIDER_NAMES[otherSignIn])}</p>
+            <Link to="/conta">{t.connect.join}</Link>
+          </div>
         )}
         {unfinished && <Unfinished text={unfinished} now={today.prompt.day} free={user.freeLeft > 0} />}
         <TodaysPrompt {...today} user={user} outcome={actionData} />
-        {connect.provider && provider && (
-          <div className="pendente conectar">
-            <p>{t.connect.offer(provider)}</p>
-            <button type="button" className="btn vazado" onClick={() => goToProvider("link-social", connect.provider!)}>
-              {t.connect.go(provider)}
-            </button>
-          </div>
-        )}
       </main>
     </>
   );
