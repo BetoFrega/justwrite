@@ -11,6 +11,7 @@ export default [
   route("denuncias", "routes/denuncias.tsx"),
   route("conta", "routes/conta.tsx"),
   route("conta/dados", "routes/conta.dados.ts"),
+  route("lembrete", "routes/lembrete.tsx"),
   route("privacidade", "routes/privacidade.tsx"),
   route("termos", "routes/termos.tsx"),
   route("rascunho", "routes/rascunho.ts"),

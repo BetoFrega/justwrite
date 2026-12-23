@@ -10,7 +10,7 @@ export async function exportData(d1: D1Database, userId: string) {
   const results = await d1.batch<Row>([
     all(
       `SELECT name, language, github_login AS githubLogin, ${date("github_created_at")} AS githubCreatedAt,
-         email AS emailCode, ${date("created_at")} AS createdAt FROM user WHERE id = ?1`,
+         email, daily_reminder AS dailyReminder, ${date("created_at")} AS createdAt FROM user WHERE id = ?1`,
     ),
     all(`SELECT provider_id AS provider, account_id AS accountId, ${date("created_at")} AS connectedAt FROM account WHERE user_id = ?1`),
     all(

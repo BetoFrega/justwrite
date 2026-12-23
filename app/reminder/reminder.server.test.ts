@@ -1,0 +1,115 @@
+import { RouterContextProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+import { envContext } from "~/context";
+import { getTodaysPrompt } from "~/prompts/queue.server";
+import * as offPage from "~/routes/lembrete";
+import { startPlatform } from "~/testing/platform";
+import { mailSettings, MAX_REMINDERS_PER_DAY, offLink, sendReminders, turnReminderOn } from "./reminder.server";
+
+type Mail = { to: string; subject: string; text: string; html: string; headers: Record<string, string> };
+
+const NOW = new Date("2026-12-24T11:00:00Z");
+let proxy: Awaited<ReturnType<typeof startPlatform>>;
+let env: Env;
+const send = vi.fn(async (_mail: Mail) => ({ messageId: "1" }));
+
+beforeAll(async () => {
+  proxy = await startPlatform();
+  env = {
+    ...proxy.env,
+    BETTER_AUTH_SECRET: "s".repeat(32),
+    EMAIL: { send } as unknown as SendEmail,
+  };
+});
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  send.mockReset();
+  await env.DB.prepare("DELETE FROM user").run();
+});
+afterAll(() => proxy?.dispose());
+
+async function signUp(id: string, email = `${id}@x.com`) {
+  await env.DB.prepare(
+    `INSERT INTO user (id, name, email, email_verified, github_login, created_at, updated_at) VALUES (?1, ?1, ?2, 0, '', 1, 1)`,
+  )
+    .bind(id, email)
+    .run();
+}
+const recipients = () => send.mock.calls.map(([mail]) => mail.to).sort();
+const reminderOf = async (id: string) => (await mailSettings(env.DB, id)).reminder;
+
+test("only who turned it on, has an address and has not dealt with today's theme gets it, in their language", async () => {
+  const pt = await getTodaysPrompt(env.DB, "pt-BR", NOW);
+  const en = await getTodaysPrompt(env.DB, "en", NOW);
+  for (const id of ["ana", "bob", "enviou", "rascunho", "abriu-mao", "desligado"]) await signUp(id);
+  await signUp("sem-endereco", "github-1@justwrite.invalid");
+  for (const id of ["ana", "enviou", "rascunho", "abriu-mao", "sem-endereco"]) await turnReminderOn(env.DB, id, "pt-BR");
+  await turnReminderOn(env.DB, "bob", "en");
+  const text = "INSERT INTO text (user_id, prompt_id, title, body, updated_at, first_sent_at, locks_at) VALUES (?1, ?2, '', '', 1, ?3, ?3)";
+  await env.DB.prepare(text).bind("enviou", pt.id, 1).run();
+  await env.DB.prepare(text).bind("rascunho", pt.id, null).run();
+  await env.DB.prepare("INSERT INTO prompt_waiver (user_id, prompt_id, created_at) VALUES ('abriu-mao', ?, 1)").bind(pt.id).run();
+
+  await sendReminders(env, NOW);
+
+  expect(recipients()).toEqual(["ana@x.com", "bob@x.com", "rascunho@x.com"]);
+  const mailTo = (to: string) => send.mock.calls.find(([mail]) => mail.to === to)![0];
+  expect(mailTo("ana@x.com").subject).toBe(`Tema de hoje: ${pt.theme}`);
+  expect(mailTo("bob@x.com").subject).toBe(`Today’s theme: ${en.theme}`);
+  expect(mailTo("ana@x.com").headers).toEqual({
+    "List-Unsubscribe": `<${await offLink(env, "ana")}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  });
+});
+
+test("an address Cloudflare refuses for good turns the reminder off; another failure keeps it", async () => {
+  for (const id of ["devolvido", "azar", "ok"]) {
+    await signUp(id);
+    await turnReminderOn(env.DB, id, "en");
+  }
+  send.mockImplementation(async ({ to }) => {
+    if (to === "ok@x.com") return { messageId: "1" };
+    throw Object.assign(new Error("no"), { code: to === "azar@x.com" ? "E_INTERNAL_SERVER_ERROR" : "E_RECIPIENT_SUPPRESSED" });
+  });
+  await sendReminders(env, NOW);
+  expect(recipients()).toHaveLength(3);
+  expect([await reminderOf("devolvido"), await reminderOf("azar"), await reminderOf("ok")]).toEqual([false, true, true]);
+});
+
+test("a day never sends more than the cap", async () => {
+  await env.DB.prepare(
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i <= ?1)
+     INSERT INTO user (id, name, email, email_verified, github_login, language, daily_reminder, created_at, updated_at)
+     SELECT 'u' || i, '', 'u' || i || '@x.com', 0, '', iif(i % 2, 'en', 'pt-BR'), 1, 1, 1 FROM n`,
+  )
+    .bind(MAX_REMINDERS_PER_DAY)
+    .run();
+  await sendReminders(env, NOW);
+  expect(send).toHaveBeenCalledTimes(MAX_REMINDERS_PER_DAY);
+});
+
+test("the link in the email turns the reminder off only when posted, and only for who it was made for", async () => {
+  for (const id of ["ana", "bia"]) {
+    await signUp(id);
+    await turnReminderOn(env.DB, id, "pt-BR");
+  }
+  const context = new RouterContextProvider();
+  context.set(envContext, env);
+  const args = (url: string, method = "GET") =>
+    ({ request: new Request(url, { method }), context, params: {} }) as unknown as Parameters<typeof offPage.action>[0];
+  const link = await offLink(env, "ana");
+
+  await offPage.loader(args(link));
+  expect(await reminderOf("ana")).toBe(true);
+  const forged = link.replace("u=ana", "u=bia");
+  await expect(offPage.action(args(forged, "POST"))).rejects.toMatchObject({ init: { status: 404 } });
+  await expect(offPage.loader(args("https://justwrite.frega.dev/lembrete"))).rejects.toMatchObject({ init: { status: 404 } });
+
+  await offPage.action(args(link, "POST"));
+  expect([await reminderOf("ana"), await reminderOf("bia")]).toEqual([false, true]);
+});

@@ -399,6 +399,10 @@ a {
   justify-content: space-between;
   gap: 16px;
   min-height: 68px;
+  padding-block: 12px;
+}
+.logins li > :nth-child(2) {
+  flex-shrink: 0;
 }
 .logins li + li {
   border-top: 1px solid var(--fio);

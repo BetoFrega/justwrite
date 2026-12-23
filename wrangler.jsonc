@@ -30,6 +30,10 @@
 			"database_id": "135e4bbe-e84d-4151-81b8-e61a36f15e06"
 		}
 	],
+	// 8:00 in São Paulo: the daily reminder.
+	"triggers": { "crons": ["0 11 * * *"] },
+	// Email Sending: justwrite.frega.dev must be a sending domain (docs/deploy.md).
+	"send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["lembrete@justwrite.frega.dev"] }],
 	// Workers AI (needs Workers Paid), and AI Gateway for Sonnet, whose key is stored on the gateway.
 	"ai": { "binding": "AI" },
 	// Serializes prompt generation rounds. No route reaches it: only RPC from this Worker.

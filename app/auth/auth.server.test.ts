@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import { RouterContextProvider } from "react-router";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
@@ -171,8 +173,19 @@ test("the same confirmed address opens the same account, whichever provider come
   expect((await userOf(await signInWithGithub("10.0.3.3", 62, "bia", true, confirmed))).id).toBe(bia.id);
 
   const emails = await env.DB.prepare("SELECT email FROM user").all<{ email: string }>();
-  expect(emails.results.filter((u) => !u.email.endsWith("@justwrite.invalid"))).toEqual([]);
-  expect(JSON.stringify(emails.results)).not.toMatch(/ana|bia|outra/i);
+  const confirmedOnes = emails.results.map((u) => u.email).filter((email) => !email.endsWith("@justwrite.invalid"));
+  expect(confirmedOnes.sort()).toEqual(["ana@x.com", "bia@x.com", "outra@x.com"]);
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
+test("a row that still holds the hash of the address is found by the other provider", async () => {
+  const github = await userOf(await signInWithGithub("10.0.7.1", 95, "ana"));
+  const key = createHmac("sha256", `email:${env.BETTER_AUTH_SECRET}`).update("ana@x.com").digest("hex");
+  await env.DB.prepare("UPDATE user SET email = ?").bind(`${key}@justwrite.invalid`).run();
+  const address = { email: "Ana@x.com", email_verified: true };
+  const google = await userOf(await returnFromGoogle(await startGoogle("sign-in/social", "10.0.7.2"), "950", "10.0.7.2", address));
+  expect(google.id).toBe(github.id);
+  expect(await env.DB.prepare("SELECT email FROM user").first("email")).toBe("ana@x.com");
   await env.DB.prepare("DELETE FROM user").run();
 });
 
