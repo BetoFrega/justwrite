@@ -11,6 +11,7 @@ import type { Route } from "./+types/root";
 import { getUser } from "./auth/auth.server";
 import { envContext, executionContext } from "./context";
 import { cookieLanguage, requestLanguage, saveLanguage } from "./ui/language.server";
+import { SiteFooter } from "./ui/site-footer";
 import { SiteHeader } from "./ui/site-header";
 import { useLanguage, useStrings } from "./ui/use-strings";
 import "./app.css";
@@ -33,7 +34,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (user && !user.language && picked) {
     context.get(executionContext).waitUntil(saveLanguage(env.DB, user.id, picked));
   }
-  return { language: requestLanguage(request, user) };
+  return { language: requestLanguage(request, user), signedIn: user !== null };
 }
 // Changing the language, signing in and signing out all reload the page.
 export const shouldRevalidate = () => false;
@@ -57,7 +58,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <SiteFooter />
+    </>
+  );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

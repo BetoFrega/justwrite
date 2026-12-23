@@ -50,6 +50,7 @@ test("signed out, home shows today's prompt, what the practice is and the GitHub
   expect(html).toContain('<button type="button" class="btn">Entrar com GitHub</button>');
   expect(html).not.toContain("Google");
   expect(html).toContain("Seu texto é privado até você decidir publicar.");
+  expect(html).toContain('concorda com os <a href="/termos" data-discover="true">Termos de uso</a>');
   expect(html).toContain("<mark>como quem guarda um segredo que ainda não entendeu</mark>");
   expect(html).not.toContain("Sair");
   expect(html).not.toContain("Não deu para entrar");
@@ -229,7 +230,7 @@ test("who gave today's theme up gets no editor, and a way to what others wrote",
   const today = { ...TODAY, text: undefined, publicCount: 2, waived: true };
   const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, connect: NONE, today });
 
-  expect(html).toContain("Você abriu mão deste tema.");
+  expect(html).toContain("Você não escreve mais para este tema.");
   expect(html).toContain('href="/temas/7" data-discover="true">Ler os 2 textos públicos deste tema</a>');
   expect(html).not.toContain("<textarea");
   expect(html).not.toContain("crítica grátis");

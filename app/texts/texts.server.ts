@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import { prompt, textVersion, userText } from "~/db/schema";
@@ -33,6 +33,8 @@ export type MyText = {
   state: TextState;
   published: PublishedAs | null;
   moderation: Moderation | null;
+  /** The author already asked for the takedown to be reviewed. */
+  appealed: boolean;
   versions: TextVersion[];
 };
 export type TextSummary = {
@@ -137,7 +139,7 @@ export async function saveDraft(
     if (todays.id !== open.id) return { mismatch: todays };
   }
   const result = await upsertDraft(d1, userId, promptId, valid.draft, now).run();
-  if (result.meta.changes === 0) return { error: row?.firstSentAt ? "text_locked" : "prompt_waived" };
+  if (result.meta.changes === 0) return { error: row?.firstSentAt && !row.erasedAt ? "text_locked" : "prompt_waived" };
   return { saved: { textId: (await findRow(d1, userId, promptId))!.id } };
 }
 
@@ -201,7 +203,7 @@ export async function sendVersion(
     })
     .from(textVersion)
     .innerJoin(userText, eq(userText.id, textVersion.textId))
-    .where(and(eq(userText.userId, userId), eq(userText.promptId, promptId)))
+    .where(and(eq(userText.userId, userId), eq(userText.promptId, promptId), isNull(userText.erasedAt)))
     .orderBy(desc(textVersion.number))
     .get();
   if (!latest) return { error: "prompt_waived" };
@@ -223,7 +225,7 @@ export async function getText(
   const row = await db
     .select()
     .from(userText)
-    .where(and(eq(userText.userId, userId), match))
+    .where(and(eq(userText.userId, userId), match, isNull(userText.erasedAt)))
     .get();
   const textPrompt = row && (await getPrompt(d1, row.promptId));
   if (!row || !textPrompt) return undefined;
@@ -241,7 +243,7 @@ export async function getText(
     .all();
   const { id, title, body } = row;
   const state = stateOf(row, textPrompt.closesAt, !row.firstSentAt && (await hasWaived(d1, userId, row.promptId)), now);
-  return { id, prompt: textPrompt, title, body, state, published: row.publishedAs, moderation: row.moderation, versions };
+  return { id, prompt: textPrompt, title, body, state, published: row.publishedAs, moderation: row.moderation, appealed: row.appeal !== null, versions };
 }
 
 /** The user's texts, newest activity first. A locked text goes by its last version's title, not the draft's. */
@@ -263,7 +265,7 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
     })
     .from(userText)
     .innerJoin(prompt, eq(prompt.id, userText.promptId))
-    .where(eq(userText.userId, userId))
+    .where(and(eq(userText.userId, userId), isNull(userText.erasedAt)))
     .orderBy(desc(userText.updatedAt), desc(userText.id))
     .all();
   return rows.map(({ firstSentAt, locksAt, closesAt, waived, sentTitle, ...summary }) => {
@@ -279,7 +281,7 @@ export async function getUnfinishedText(d1: D1Database, userId: string, exceptPr
     .prepare(
       `SELECT t.id, t.title, p.language, t.first_sent_at IS NOT NULL AS sent, coalesce(t.locks_at, p.closes_at) AS until
        FROM text t JOIN prompt p ON p.id = t.prompt_id
-       WHERE t.user_id = ?1 AND t.prompt_id <> ?2 AND coalesce(t.locks_at, p.closes_at) > ?3
+       WHERE t.user_id = ?1 AND t.prompt_id <> ?2 AND t.erased_at IS NULL AND coalesce(t.locks_at, p.closes_at) > ?3
          AND (t.first_sent_at IS NOT NULL OR (t.title || t.body <> ''
            AND NOT EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ?1 AND w.prompt_id = t.prompt_id)))
        ORDER BY until LIMIT 1`,

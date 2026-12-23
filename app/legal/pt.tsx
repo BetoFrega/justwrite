@@ -1,0 +1,232 @@
+import { Link } from "react-router";
+
+import { ContactLink, MAINTAINER } from "./contact";
+
+export const Privacy = () => (
+  <>
+    <p>
+      O justwrite é um site de treino de escrita mantido por {MAINTAINER}, que responde pelos seus dados. Você baixa,
+      corrige e exclui os seus dados <Link to="/conta">na página da conta</Link>, sem precisar pedir a ninguém.
+    </p>
+
+    <h2>O resumo</h2>
+    <ul>
+      <li>Os outros usuários só leem o que você publicar.</li>
+      <li>
+        Quem escreve as críticas é um modelo de linguagem, um programa que lê e escreve texto. Para isso, a versão que
+        você manda para a crítica vai para a Anthropic ou para a Cloudflare.
+      </li>
+      <li>O site não tem anúncios, não vende dados e não usa ferramentas que acompanham você por outros sites.</li>
+    </ul>
+
+    <h2>O que o site guarda</h2>
+    <ul>
+      <li>
+        <strong>Do GitHub:</strong> o número da sua conta, o nome de usuário, o nome e a data em que a conta
+        foi criada. A data serve para decidir se você ganha os créditos de boas-vindas.
+      </li>
+      <li>
+        <strong>Do Google:</strong> o número da sua conta e o nome.
+      </li>
+      <li>
+        <strong>Do seu e-mail:</strong> só um código calculado a partir dele, que não mostra o endereço. O site lê o
+        e-mail confirmado quando você entra, e o código permite reconhecer que o GitHub e o Google são da mesma pessoa.
+      </li>
+      <li>
+        <strong>O que você escreve:</strong> rascunhos, versões enviadas, críticas recebidas, votos e comentários sobre
+        críticas e os motivos das denúncias e dos pedidos de revisão que fizer.
+      </li>
+      <li>
+        <strong>O uso da conta:</strong> idioma escolhido, créditos ganhos e gastos, textos publicados e temas de que
+        você abriu mão.
+      </li>
+      <li>
+        <strong>Registros técnicos:</strong> endereço IP, navegador, página pedida e horário de cada acesso. Eles
+        servem para achar erros e conter abusos, e somem em até 7 dias.
+      </li>
+    </ul>
+    <p>
+      O site não guarda o seu endereço de e-mail e não manda mensagens para você. A sua senha nunca passa pelo justwrite, que também
+      não guarda acesso às suas contas do GitHub e do Google.
+    </p>
+
+    <h2>Quem pode ler os seus textos</h2>
+    <p>
+      Rascunhos e críticas não aparecem para outros usuários. Um texto publicado pode ser lido por quem tem conta e já
+      escreveu para o mesmo tema ou abriu mão dele. Você escolhe se ele sai com o seu nome ou como anônimo, e pode
+      voltar a deixá-lo privado quando quiser.
+    </p>
+    <p>
+      Quem mantém o site tem acesso técnico ao banco de dados, inclusive aos textos privados e à autoria dos anônimos.
+      Esse acesso só é usado para resolver um problema, avaliar uma denúncia, atender a um pedido seu ou cumprir a lei.
+    </p>
+
+    <h2>Quem recebe os seus dados</h2>
+    <ul>
+      <li>
+        <strong>Cloudflare:</strong> hospeda o site, o banco de dados e os registros técnicos. Quando a Anthropic não
+        responde, ela também roda os modelos de reserva que escrevem a crítica, o DeepSeek e o GLM. As empresas que
+        criaram esses dois modelos não recebem o texto.
+      </li>
+      <li>
+        <strong>Anthropic:</strong> recebe o título, o texto e o tema quando você pede uma crítica. Também recebe um
+        texto público que foi denunciado, para a primeira revisão. Os dados da sua conta não vão junto.
+      </li>
+      <li>
+        <strong>GitHub e Google:</strong> ficam sabendo que você entrou no justwrite, mas não recebem os seus textos.
+      </li>
+    </ul>
+    <p>
+      Pelos contratos dessas empresas,{" "}
+      <a href="https://www.anthropic.com/legal/commercial-terms">a Anthropic</a> e{" "}
+      <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">a Cloudflare</a> não podem treinar
+      modelos com o que o justwrite envia. A Anthropic apaga os textos em até 30 dias, mas pode guardar por até 2 anos o
+      que o sistema dela marcar como violação de regras. A Cloudflare pode manter uma cópia das respostas dos modelos por até 7 dias.
+    </p>
+    <p>
+      O banco de dados fica na América do Norte, e essas empresas também tratam dados fora do Brasil. Sem esse envio, o
+      site não funciona. Fora elas, os dados só são entregues a alguém por obrigação legal.
+    </p>
+    <p>
+      Os dados recebidos do Google só servem para o login, para reconhecer a sua conta e para mostrar o seu nome. Eles não são vendidos, não são
+      usados em anúncios e não treinam modelos.
+    </p>
+
+    <h2>Decisões automáticas</h2>
+    <p>
+      A crítica diz se uma versão cumpriu as restrições do tema, e só uma versão que cumpriu todas pode ser publicada.
+      Se discordar de uma crítica, peça outra enquanto o texto estiver aberto. Quando alguém denuncia um texto, uma
+      revisão automática pode tirá-lo do ar se o abuso for claro. Se for o seu, peça a revisão na página do texto: uma
+      pessoa decide, e o resultado aparece ali.
+    </p>
+
+    <h2>Cookies</h2>
+    <p>
+      O site usa só os cookies de que precisa: um mantém você conectado, outro existe por alguns minutos enquanto você
+      entra, e o terceiro lembra o idioma por um ano. Se a conexão cair, o que você está escrevendo também fica guardado
+      no seu navegador até ser salvo.
+    </p>
+
+    <h2>Por quanto tempo</h2>
+    <p>
+      A conta e os textos ficam guardados até você excluir. O que você exclui some do site na hora, mas pode continuar
+      nas cópias de segurança por até 30 dias.
+    </p>
+    <p>
+      De um texto enviado e excluído, ficam só o tema e as datas dos envios e das críticas, sem nada do que foi escrito, para
+      contar limites e créditos. Da <Link to="/conta">conta excluída</Link>, ficam o número da conta do GitHub ou do
+      Google, a data da exclusão, o mês em que os créditos de boas-vindas saíram e quantas críticas grátis foram pedidas
+      naquele dia. Assim ninguém ganha duas vezes os mesmos créditos.
+    </p>
+
+    <h2>Os seus direitos</h2>
+    <p>
+      Você mesmo faz, na hora:
+    </p>
+    <ul>
+      <li>
+        baixar uma cópia dos seus dados, corrigir o nome e excluir a conta, <Link to="/conta">na página da conta</Link>;
+      </li>
+      <li>excluir um texto ou voltar um texto público a privado, na página do texto.</li>
+    </ul>
+    <p>
+      Se perdeu o acesso à conta ou tem outra dúvida sobre os seus dados, escreva para <ContactLink />. Você também pode
+      reclamar à <a href="https://www.gov.br/anpd/pt-br">Autoridade Nacional de Proteção de Dados</a>.
+    </p>
+    <p>
+      Pela lei brasileira (LGPD), o site trata a conta, os textos e as críticas para prestar o serviço que você pediu.
+      Os registros técnicos, a revisão de denúncias e o controle dos créditos se apoiam no legítimo interesse de manter
+      o site seguro.
+    </p>
+
+    <h2>Idade</h2>
+    <p>O justwrite é para maiores de 18 anos. Se você é mais novo, não crie uma conta.</p>
+
+    <h2>Mudanças</h2>
+    <p>Quando esta política mudar, a data no topo muda junto. Uma mudança importante também é avisada no site.</p>
+  </>
+);
+
+export const Terms = () => (
+  <>
+    <p>
+      Estes termos valem para quem usa o justwrite, um site de treino de escrita mantido por {MAINTAINER}. Ao entrar com
+      a sua conta, você concorda com eles. A <Link to="/privacidade">política de privacidade</Link> explica o que
+      acontece com os seus dados.
+    </p>
+
+    <h2>Quem pode usar</h2>
+    <p>
+      Você precisa ter 18 anos ou mais e entrar com uma conta sua do GitHub ou do Google. Você responde pelo que for
+      feito com a sua conta.
+    </p>
+
+    <h2>Os seus textos são seus</h2>
+    <p>
+      O justwrite não fica com os direitos do que você escreve. Você só autoriza o site a guardar os seus textos, a
+      enviá-los aos modelos de linguagem que fazem a crítica e a revisão, e a mostrar aos outros usuários os que você
+      publicar. Essa última autorização acaba quando você volta o texto a privado.
+    </p>
+    <p>
+      Envie só o que você escreveu ou tem direito de usar. Os textos dos outros continuam sendo deles: para copiar ou
+      republicar, peça ao autor.
+    </p>
+
+    <h2>O que não pode ser publicado</h2>
+    <p>A ficção pode ser sombria. Mas não publique um texto que:</p>
+    <ul>
+      <li>sexualize crianças ou adolescentes;</li>
+      <li>ataque pessoas por raça, religião, gênero, orientação sexual, deficiência ou origem;</li>
+      <li>ameace, persiga ou difame uma pessoa real;</li>
+      <li>exponha dados pessoais de alguém;</li>
+      <li>incentive o leitor a se machucar;</li>
+      <li>seja propaganda, golpe ou cópia do texto de outra pessoa.</li>
+    </ul>
+    <p>Também não tente burlar os limites do site, acessar a conta de outra pessoa ou derrubar o serviço.</p>
+
+    <h2>Denúncias</h2>
+    <p>
+      Quem lê um texto público pode denunciá-lo, e o autor não fica sabendo quem foi. Uma revisão automática tira do ar
+      os casos claros de abuso. Se o seu texto sair do ar, você pode pedir a revisão na página dele, uma vez, e uma
+      pessoa decide se ele volta. Quem repetir abusos ou cometer um abuso grave pode perder a conta.
+    </p>
+
+    <h2>As críticas</h2>
+    <p>
+      As críticas são escritas por modelos de linguagem, não por pessoas. O tom é de brincadeira, e elas podem errar.
+      Use o que ajudar e ignore o resto.
+    </p>
+
+    <h2>Críticas grátis e créditos</h2>
+    <p>
+      Você tem direito a uma crítica grátis por dia, enquanto houver vaga no limite diário do site. Cada crítica a mais
+      custa 1 crédito. Hoje os créditos são um presente de boas-vindas, limitado por mês: não estão à venda, não valem
+      dinheiro e não passam de uma conta para outra. As quantidades podem mudar.
+    </p>
+
+    <h2>Prazos dos temas</h2>
+    <p>
+      Cada tema tem prazo para o primeiro envio. Depois dele, você tem 24 horas para mandar novas versões e pedir
+      críticas. Abrir mão de um tema para ler os textos dos outros não tem volta.
+    </p>
+
+    <h2>O site pode falhar ou mudar</h2>
+    <p>
+      O justwrite é um projeto pequeno e gratuito, oferecido como está. Ele pode sair do ar ou perder dados, então
+      guarde uma cópia do que for importante para você. Se o site for encerrar, o aviso sai antes, para você copiar os
+      seus textos.
+    </p>
+
+    <h2>Sair</h2>
+    <p>
+      Você pode parar de usar o site quando quiser, <Link to="/conta">baixar os seus dados e excluir a conta</Link>, com
+      tudo o que escreveu. Dúvidas sobre estes termos: <ContactLink />.
+    </p>
+
+    <h2>Lei e mudanças</h2>
+    <p>
+      Vale a lei brasileira, e nada aqui tira os direitos que ela garante a você. Quando estes termos mudarem, a data no
+      topo muda junto. Uma mudança importante também é avisada no site.
+    </p>
+  </>
+);

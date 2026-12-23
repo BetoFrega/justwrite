@@ -6,9 +6,11 @@ import { action as reviewAction, loader as loadReports } from "~/routes/denuncia
 import { action, loader as loadTheme } from "~/routes/temas.$id";
 import { action as reportAction, loader as loadPublicText } from "~/routes/temas.$id.$texto";
 import { REVIEWS_PER_DAY, reviewReported } from "~/moderation/review.server";
+import { exportData } from "~/auth/export.server";
 import { getPrompt } from "~/prompts/queue.server";
 import { startPlatform } from "~/testing/platform";
-import { countPending, countPublic, getPublicText, getTheme, listPublicTexts, listPublicThemes, listReported, moderateText, publicVersion, reportText, setPublished, waivePrompt } from "./public.server";
+import { appealTakedown, countPending, countPublic, getPublicText, getTheme, listPublicTexts, listPublicThemes, listReported, moderateText, publicVersion, reportText, setPublished, waivePrompt } from "./public.server";
+import { eraseText } from "./erase.server";
 import { getText, listMyTexts, saveDraft, sendVersion } from "./texts.server";
 
 const signedIn = vi.hoisted(() => ({ id: "bia" }));
@@ -265,6 +267,7 @@ test("a reported text stays up, on the owner's list, until the owner decides", a
       ...POEM,
       version: 1,
       moderation: "pending",
+      appeal: null,
       reports: [{ version: 1, reason: "Ofensivo.", createdAt: NOW }],
     },
   ]);
@@ -292,6 +295,26 @@ test("the AI hides clear abuse, and the owner can put it back", async () => {
 
   await moderateText(db, anas, { keep: 1 });
   expect(await countPublic(db, theme)).toBe(1);
+});
+
+test("the author asks once for a takedown to be reviewed, and only the owner decides", async () => {
+  await publish();
+  expect(await appealTakedown(db, "ana", anas, "Cedo demais.")).toBe(false);
+  await report();
+  await moderateText(db, anas, "remove");
+  expect(await countPending(db)).toBe(0);
+
+  expect(await appealTakedown(db, "bia", anas, "Não é meu.")).toBe(false);
+  expect(await appealTakedown(db, "ana", anas, "É só chuva.")).toBe(true);
+  expect(await countPublic(db, theme)).toBe(0);
+  expect(await countPending(db)).toBe(1);
+  expect(await listReported(db)).toMatchObject([{ moderation: "hidden", appeal: "É só chuva." }]);
+
+  await moderateText(db, anas, "remove");
+  expect(await appealTakedown(db, "ana", anas, "De novo.")).toBe(false);
+  await moderateText(db, anas, { keep: 1 });
+  expect(await countPublic(db, theme)).toBe(1);
+  expect(await getText(db, "ana", { textId: anas }, NOW)).toMatchObject({ moderation: null, appealed: false });
 });
 
 test.each([
@@ -387,4 +410,55 @@ test("only a reader with access reports, and only the owner opens and decides th
   expect(await loadReports(args())).toMatchObject({ texts: [{ id: anas }] });
   await reviewAction(args(keep));
   expect(await countPublic(db, theme)).toBe(1);
+});
+
+test("erasing a sent text removes all that was written, keeps the quotas and closes the theme", async () => {
+  await publish();
+  await report("Motivo.");
+  await review(ABUSE);
+  const other = await sendVersion(db, "bia", theme, { title: "Sol", body: "Fez sol." }, NOW);
+  expect(await eraseText(db, "bia", anas, NOW)).toBe(false);
+  const roasts = () => db.prepare("SELECT count(*) AS n FROM roast").first("n");
+  const before = await roasts();
+
+  expect(await eraseText(db, "ana", anas, NOW)).toBe(true);
+
+  expect(await roasts()).toBe(before);
+  const left = await Promise.all(
+    ["text", "text_version", "roast", "text_report", "text_review"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()),
+  );
+  const stored = JSON.stringify(left.map((r) => r.results));
+  for (const written of ["Chuva", "Choveu", "Motivo.", "cumprida", "abuse"]) expect(stored).not.toContain(written);
+  expect(stored).toContain("Fez sol.");
+  expect(other).toHaveProperty("sent");
+  expect(await getText(db, "ana", { textId: anas }, NOW)).toBeUndefined();
+  expect(await listMyTexts(db, "ana", NOW)).toEqual([]);
+  expect(await countPublic(db, theme)).toBe(0);
+  expect(await countPending(db)).toBe(0);
+  expect(await setPublished(db, "ana", anas, "name", NOW)).toBe(false);
+  expect(await sendVersion(db, "ana", theme, POEM, NOW)).toEqual(WAIVED);
+  expect(await saveDraft(db, "ana", theme, POEM, NOW)).toEqual(WAIVED);
+  expect(await eraseText(db, "ana", anas, NOW)).toBe(false);
+});
+
+test("a draft never sent goes whole, and the theme stays open", async () => {
+  await saveDraft(db, "bia", theme, POEM, NOW);
+  const draft = await getText(db, "bia", { promptId: theme }, NOW);
+  expect(await eraseText(db, "bia", draft!.id, NOW)).toBe(true);
+  expect(await sendVersion(db, "bia", theme, POEM, NOW)).toHaveProperty("sent");
+});
+
+test("the download holds the user's own writing and no one else's", async () => {
+  await publish();
+  await report("Só da bia.");
+  const anasFile = await exportData(db, "ana");
+  expect(anasFile).toMatchObject({
+    account: { name: "ana" },
+    texts: [{ title: "Chuva", publishedAs: "name" }],
+    versions: [{ body: POEM.body, checks: [{ passed: true }] }],
+    reportsSent: [],
+  });
+  expect(anasFile.roasts[0].result).toHaveProperty("restricoes");
+  expect(JSON.stringify(anasFile)).not.toContain("Só da bia.");
+  expect(await exportData(db, "bia")).toMatchObject({ texts: [], reportsSent: [{ textId: anas, reason: "Só da bia." }] });
 });

@@ -196,6 +196,9 @@ function Landing({ google, failed, prompt }: { google: boolean; failed: boolean;
             </div>
             {google && <p className="privado">{t.landing.sameWay}</p>}
             <p className="privado">{t.landing.private}</p>
+            <p className="privado">
+              {t.landing.agree} <Link to="/termos">{t.legal.Terms}</Link>.
+            </p>
           </div>
         </div>
         <section className="faixa hoje exemplo" aria-labelledby="exemplo">

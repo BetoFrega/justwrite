@@ -1,7 +1,7 @@
 import { type ActionFunctionArgs, data } from "react-router";
 
 import { envContext, executionContext } from "~/context";
-import { settleCredits } from "~/credits/credits.server";
+import { ACCOUNT_KEY, settleCredits } from "~/credits/credits.server";
 import { MAX_REASON, PAID_MAX_BODY } from "~/domain/limits";
 import { countCodePoints } from "~/domain/text";
 import { type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
@@ -46,6 +46,14 @@ const log = (event: string, data: object) => console.log(JSON.stringify({ event,
 const freeAttemptsSince = (user: string, since: string) => `FROM roast r
   JOIN text_version rv ON rv.id = r.text_version_id JOIN text rt ON rt.id = rv.text_id
   WHERE rt.user_id = ${user} AND r.tier = 'free' AND r.duel_of IS NULL AND r.created_at >= ${since}`;
+/** Whether the user deleted an account since a São Paulo midnight, with the same login, after a free roast. */
+const usedBeforeDeleting = (user: string, since: string) => `EXISTS (SELECT 1 FROM deleted_account d
+  JOIN account a ON d.account_key = ${ACCOUNT_KEY}
+  WHERE a.user_id = ${user} AND d.deleted_at >= ${since} AND d.free_roasts > 0)`;
+/** A tier's roasts since a São Paulo midnight, across all users. Deleted accounts count once per login they had. */
+const roastsSince = (tier: Tier, since: string) =>
+  `(SELECT count(*) FROM roast WHERE tier = '${tier}' AND duel_of IS NULL AND created_at >= ${since})` +
+  (tier === "free" ? ` + (SELECT coalesce(sum(free_roasts), 0) FROM deleted_account WHERE deleted_at >= ${since})` : "");
 /** Done, or pending and not yet stale: the attempts that use up the day's free roast. */
 const used = (now: string, stale: string) =>
   `r.status = 'done' OR (r.status = 'pending' AND r.created_at > ${now} - ${stale})`;
@@ -71,7 +79,8 @@ async function reserveFreeRoast(
        WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
          AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")} AND (${used("?5", "?8")})) < ?6
          AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")}) < ?7
-         AND (SELECT count(*) FROM roast WHERE tier = 'free' AND duel_of IS NULL AND created_at >= ?9) < ?10
+         AND NOT ${usedBeforeDeleting("?1", "?9")}
+         AND ${roastsSince("free", "?9")} < ?10
        RETURNING id`,
     )
     .bind(
@@ -90,10 +99,10 @@ async function reserveFreeRoast(
   return row?.id;
 }
 
-const roastsToday = (d1: D1Database, tier: "free" | "paid", now: Date) =>
+const roastsToday = (d1: D1Database, tier: Tier, now: Date) =>
   d1
-    .prepare(`SELECT count(*) AS n FROM roast WHERE tier = ?1 AND duel_of IS NULL AND created_at >= ?2`)
-    .bind(tier, saoPauloMidnight(saoPauloDay(now)))
+    .prepare(`SELECT ${roastsSince(tier, "?1")} AS n`)
+    .bind(saoPauloMidnight(saoPauloDay(now)))
     .first<{ n: number }>()
     .then((row) => row!.n);
 
@@ -121,7 +130,7 @@ async function reservePaidRoast(
            AND (SELECT count(*) FROM roast r JOIN text_version rv ON rv.id = r.text_version_id
                 WHERE rv.text_id = t.id AND r.tier = 'paid' AND r.duel_of IS NULL) < ?6
            AND (SELECT coalesce(sum(delta), 0) FROM credit_entry WHERE user_id = ?1) >= 1
-           AND (SELECT count(*) FROM roast WHERE tier = 'paid' AND duel_of IS NULL AND created_at >= ?7) < ?8
+           AND ${roastsSince("paid", "?7")} < ?8
          RETURNING id`,
       )
       .bind(
@@ -304,11 +313,13 @@ export type ShownRoast = Roasted & {
 export async function freeRoastsLeft(d1: D1Database, userId: string, now: Date): Promise<number> {
   const today = await d1
     .prepare(
-      `SELECT coalesce(sum(${used("?2", "?3")}), 0) AS done, count(*) AS attempts
+      `SELECT coalesce(sum(${used("?2", "?3")}), 0) AS done, count(*) AS attempts,
+         ${usedBeforeDeleting("?1", "?4")} AS usedBefore
        ${freeAttemptsSince("?1", "?4")}`,
     )
     .bind(userId, now.getTime(), STALE_PENDING_MS, saoPauloMidnight(saoPauloDay(now)))
-    .first<{ done: number; attempts: number }>();
+    .first<{ done: number; attempts: number; usedBefore: number }>();
+  if (today!.usedBefore) return 0;
   return Math.max(0, Math.min(FREE_ROASTS_PER_DAY - today!.done, FREE_ATTEMPTS_PER_DAY - today!.attempts));
 }
 

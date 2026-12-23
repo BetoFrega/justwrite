@@ -24,6 +24,8 @@ const ptDay = dayParts("pt-BR");
 const enDay = dayParts("en-US");
 const ptTime = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: TIME_ZONE });
 const enTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: TIME_ZONE });
+const ptLongDay = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: TIME_ZONE });
+const enLongDay = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: TIME_ZONE });
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 0 for a date on the same São Paulo day as now, 1 for the day before, -1 for the day after; São Paulo has no DST. */
 const daysAgo = (date: Date, now: Date) => {
@@ -62,7 +64,9 @@ const PT = {
     heading: "Escreva um texto curto por dia.",
     pitch:
       "Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe uma crítica automática e bem-humorada, que aponta o que funcionou e o que cortar. A primeira do dia é grátis.",
-    private: "Seu texto é privado até você decidir publicar.",
+    private: "Seu texto é privado até você decidir publicar. O login só serve para guardar os textos e as críticas na sua conta.",
+    /** The link to the terms comes next. */
+    agree: "Ao entrar, você confirma que tem 18 anos ou mais e concorda com os",
     loginFailed: "Não deu para entrar. Tente de novo.",
     signIn: (provider: string) => `Entrar com ${provider}`,
     sameWay: "Já tem conta? Entre do mesmo jeito da última vez.",
@@ -93,6 +97,36 @@ const PT = {
     waived: "Rascunho não enviado: você abriu mão deste tema",
     open: (until: string) => `Aceita novas versões e críticas até ${until}`,
     locked: (since: string) => `Travado desde ${since}`,
+  },
+  account: {
+    heading: "Sua conta",
+    name: "Nome",
+    nameWhy: "É como você assina os textos públicos, inclusive os que já estão no ar com o seu nome.",
+    saveName: "Salvar o nome",
+    nameSaved: "Nome salvo.",
+    data: "Seus dados",
+    dataWhat: "O arquivo traz tudo o que o site guarda sobre você: conta, textos, versões, críticas, créditos e denúncias que fez.",
+    download: "Baixar os meus dados",
+    deleting: "Excluir a conta",
+    what: "Isto apaga para sempre a sua conta, os textos, as versões, as críticas e os créditos. Os textos públicos saem do ar na hora. Baixe antes o que quiser guardar.",
+    stays: "Se você entrar de novo, vai começar uma conta nova. Os créditos de boas-vindas só são dados uma vez.",
+    sure: "Entendo que não dá para voltar atrás.",
+    delete: "Excluir a conta e os textos",
+    gone: "Conta excluída",
+    goneWhat: "Seus textos, críticas e créditos foram apagados. Obrigado por escrever aqui.",
+  },
+  /** Deleting one text. */
+  erasing: {
+    link: "Excluir este texto",
+    sent: "Isto apaga para sempre o texto, as versões e as críticas. Se ele for público, sai do ar na hora. Você não poderá escrever de novo para este tema, e os créditos gastos não voltam.",
+    draft: "Isto apaga o rascunho para sempre.",
+    go: "Excluir o texto",
+    back: "Voltar ao texto",
+  },
+  legal: {
+    Privacy: "Política de privacidade",
+    Terms: "Termos de uso",
+    updated: (day: Date) => `Última atualização: ${ptLongDay.format(day)}`,
   },
   /** A second way into the same account. */
   connect: {
@@ -133,6 +167,12 @@ const PT = {
     anonymously: "Publicar como anônimo",
     hidden: "Este texto saiu do ar depois de uma denúncia e vai ser revisado por uma pessoa.",
     removed: "Este texto saiu do ar depois de uma denúncia. Só você pode ler.",
+    appeal: "Pedir para rever",
+    appealWhy: "Por que o texto deve voltar ao ar? (opcional)",
+    appealOnce: "Uma pessoa vai ler o seu pedido e decidir. Dá para pedir uma vez.",
+    sendAppeal: "Enviar o pedido",
+    appealed: "Você pediu para rever. O resultado aparece aqui.",
+    appealDenied: "O seu pedido foi revisto por uma pessoa, e o texto continua fora do ar.",
     withdraw: "Voltar a privado",
     see: "Ver como os outros veem",
   },
@@ -158,8 +198,8 @@ const PT = {
     write: "Escrever antes",
     giveUp: "Abrir mão do tema e ler",
     forGood: "Não dá para voltar atrás.",
-    waivedHeading: "Você abriu mão deste tema.",
-    waivedWhy: "Você preferiu ler os textos dos outros. Amanhã você pode escrever para o próximo.",
+    waivedHeading: "Você não escreve mais para este tema.",
+    waivedWhy: "Você abriu mão dele ou excluiu o seu texto. Amanhã você pode escrever para o próximo.",
     seeDraft: "Ver o rascunho",
   },
   reports: {
@@ -174,9 +214,11 @@ const PT = {
     toReview: (n: number) => (n === 1 ? "1 denúncia para revisar" : `${n} textos denunciados para revisar`),
     state: {
       pending: "No ar, esperando a sua decisão",
-      hidden: "A revisão automática tirou do ar, esperando a sua decisão",
+      hidden: "Fora do ar, esperando a sua decisão",
       removed: "Você tirou do ar",
     },
+    appeal: "Quem escreveu pediu para rever",
+    noAppealReason: "Não disse por quê.",
     aiReview: "Revisão automática",
     noReview: "A revisão automática não leu esta versão.",
     verdict: { abuse: "Abuso claro.", unclear: "Caso duvidoso: precisa de você.", fine: "Não viu problema." },
@@ -371,7 +413,8 @@ const EN: Strings = {
     heading: "Write one short piece a day.",
     pitch:
       "Each day brings a theme and a handful of constraints. Write your piece, submit it, and an automated roast tells you what landed and what to cut. Your first one each day is free.",
-    private: "Your piece stays private until you choose to publish it.",
+    private: "Your piece stays private until you choose to publish it. Signing in just keeps your writing and roasts in your account.",
+    agree: "By signing in, you confirm you’re 18 or older and agree to the",
     loginFailed: "Sign-in didn’t go through. Give it another try.",
     signIn: (provider) => `Sign in with ${provider}`,
     sameWay: "Already have an account? Sign in the way you did last time.",
@@ -400,6 +443,35 @@ const EN: Strings = {
     waived: "Draft, never submitted: you gave up this theme",
     open: (until) => `Open for new versions and roasts until ${until}`,
     locked: (since) => `Locked since ${since}`,
+  },
+  account: {
+    heading: "Your account",
+    name: "Name",
+    nameWhy: "This is how you sign public pieces, including the ones already up under your name.",
+    saveName: "Save name",
+    nameSaved: "Name saved.",
+    data: "Your data",
+    dataWhat: "The file has everything the site stores about you: account, pieces, versions, roasts, credits, and the reports you sent.",
+    download: "Download my data",
+    deleting: "Delete account",
+    what: "This permanently deletes your account, pieces, versions, roasts, and credits. Public pieces come down right away. Download anything you want to keep first.",
+    stays: "If you sign in again, you’ll start a new account. Welcome credits are given only once.",
+    sure: "I understand this can’t be undone.",
+    delete: "Delete my account and writing",
+    gone: "Account deleted",
+    goneWhat: "Your pieces, roasts, and credits are gone. Thanks for writing here.",
+  },
+  erasing: {
+    link: "Delete this piece",
+    sent: "This permanently deletes the piece, its versions, and its roasts. If it’s public, it comes down right away. You won’t be able to write for this theme again, and spent credits don’t come back.",
+    draft: "This permanently deletes the draft.",
+    go: "Delete the piece",
+    back: "Back to the piece",
+  },
+  legal: {
+    Privacy: "Privacy policy",
+    Terms: "Terms of use",
+    updated: (day) => `Updated ${enLongDay.format(day)}`,
   },
   connect: {
     offer: (provider) => `Want to get into this same account with ${provider} too?`,
@@ -437,6 +509,12 @@ const EN: Strings = {
     anonymously: "Publish anonymously",
     hidden: "This piece was taken down after a report. A person will review it.",
     removed: "This piece was taken down after a report. Only you can read it.",
+    appeal: "Ask for a review",
+    appealWhy: "Why should this piece go back up? (optional)",
+    appealOnce: "A person will read your request and decide. You can ask once.",
+    sendAppeal: "Send request",
+    appealed: "You asked for a review. The result will show up here.",
+    appealDenied: "A person reviewed your request, and the piece stays down.",
     withdraw: "Make it private again",
     see: "See it as others do",
   },
@@ -460,8 +538,8 @@ const EN: Strings = {
     write: "Write first",
     giveUp: "Give up the theme and read",
     forGood: "This can’t be undone.",
-    waivedHeading: "You gave up this theme.",
-    waivedWhy: "You chose to read what others wrote. You can write for the next one tomorrow.",
+    waivedHeading: "You’re done with this theme.",
+    waivedWhy: "You gave it up or deleted your piece. You can write for the next one tomorrow.",
     seeDraft: "See your draft",
   },
   reports: {
@@ -475,9 +553,11 @@ const EN: Strings = {
     toReview: (n) => (n === 1 ? "1 report to review" : `${n} reported pieces to review`),
     state: {
       pending: "Still up, waiting for your decision",
-      hidden: "Taken down by the automated review, waiting for your decision",
+      hidden: "Down, waiting for your decision",
       removed: "You took it down",
     },
+    appeal: "The writer asked for a review",
+    noAppealReason: "They didn’t say why.",
     aiReview: "Automated review",
     noReview: "The automated review hasn’t read this version.",
     verdict: { abuse: "Clear abuse.", unclear: "Unclear: it needs you.", fine: "No problem found." },

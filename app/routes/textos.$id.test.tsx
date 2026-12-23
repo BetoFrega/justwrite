@@ -117,6 +117,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     userId: "bia",
     author: "Bia",
     published: null,
+    appealed: false,
     publicVersion: 1,
     moderation: null,
     now: NOW,
