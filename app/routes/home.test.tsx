@@ -7,6 +7,7 @@ import Home, { shouldRevalidate } from "./home";
 import type { Route } from "./+types/home";
 
 type LoaderData = Route.ComponentProps["loaderData"];
+type Today = Extract<LoaderData, { user: object }>["today"];
 type ActionData = Route.ComponentProps["actionData"];
 
 function render(loaderData: LoaderData, actionData?: ActionData) {
@@ -21,6 +22,7 @@ const PROMPT = {
   constraints: ["Entre 100 e 200 palavras."],
   wordRange: { min: 100, max: 200 },
   day: new Date("2026-12-19T15:00:00Z"),
+  closesAt: null,
 };
 const signedOut = (loginFailed = false) =>
   render({ user: null, loginFailed, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
@@ -29,10 +31,10 @@ const TODAY = {
   prompt: PROMPT,
   publicCount: 0,
   waived: false,
-  text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const }, latest: undefined },
+  text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const, closesAt: null }, latest: undefined },
 };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { id: "ana", name: "Ana <b>", credits: 3, toReview: 0 }, loginFailed: false, today: TODAY }, actionData);
+  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, loginFailed: false, today: TODAY }, actionData);
 
 test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
@@ -93,12 +95,12 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   ]);
   const page = (language: "en" | "pt-BR", state: TextState) => {
     const today = { ...TODAY, prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
-    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, toReview: 0 }, loginFailed: false, today };
+    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, loginFailed: false, today };
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
   };
   const locksAt = new Date("2026-12-22T15:00:00Z");
   const portuguese = page("pt-BR", { status: "locked", firstSentAt: locksAt, locksAt });
-  const english = page("en", { status: "draft" });
+  const english = page("en", { status: "draft", closesAt: null });
 
   expect(portuguese).toContain('<h1 class="tema" lang="pt-BR">');
   expect(portuguese).toContain("<b>Sat, Dec 19</b>");
@@ -112,7 +114,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
 test("a text already sent leads to its latest version, by that version's title once locked", () => {
   const page = (state: TextState) => {
     const text = { ...TODAY.text, title: "Mexido depois", state, latest: { number: 2, title: "Chuva" } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1, toReview: 0 }, loginFailed: false, today: { ...TODAY, text } });
+    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, loginFailed: false, today: { ...TODAY, text } });
   };
   const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
   const open = page({ status: "open", ...times });
@@ -123,6 +125,31 @@ test("a text already sent leads to its latest version, by that version's title o
   expect(locked).toContain('href="/textos/3?versao=2" data-discover="true">Ler o texto e as críticas</a>');
   expect(locked).toContain('<h2 class="titulo">Chuva</h2>');
   expect(locked).not.toContain("Mexido depois");
+});
+
+test("before the first send, home says until when, what follows and what a roast costs", () => {
+  const closesAt = new Date("2026-12-22T15:00:00Z");
+  const page = (today: Partial<Today>, balance = { credits: 3, freeLeft: 1 }) =>
+    render({
+      user: { id: "ana", name: "Ana", toReview: 0, ...balance },
+      loginFailed: false,
+      today: { ...TODAY, prompt: { ...PROMPT, closesAt }, ...today },
+    });
+  const state = (status: "open" | "locked") => ({ ...TODAY.text, state: { status, firstSentAt: closesAt, locksAt: closesAt }, latest: { number: 1, title: "Chuva" } });
+  const nothing = page({ text: undefined });
+  const draft = page({ text: { ...TODAY.text, state: { status: "draft", closesAt } } });
+  const open = page({ text: state("open") }, { credits: 2, freeLeft: 0 });
+
+  expect(nothing).toContain("<p>Comece hoje e envie até 22/12/2026, 12:00</p>");
+  expect(nothing).toContain("Depois do primeiro envio, você tem 24 horas");
+  expect(nothing).toContain("Você tem 1 crítica grátis hoje. Cada crítica a mais custa 1 crédito, e você tem 3.");
+  expect(draft).toContain("<p>Rascunho, ainda não enviado. Envie até 22/12/2026, 12:00</p>");
+  expect(draft).not.toContain("Comece hoje");
+  expect(open).toContain("Aceita novas versões e críticas até 22/12/2026, 12:00");
+  expect(open).not.toContain("Depois do primeiro envio");
+  expect(open).toContain("Você já usou a crítica grátis de hoje. Cada crítica a mais custa 1 crédito, e você tem 2.");
+  expect(page({ text: undefined }, { credits: 0, freeLeft: 0 })).toContain("<p>Você já usou a crítica grátis de hoje. Amanhã tem outra.</p>");
+  expect(page({ text: state("locked") })).not.toContain("crítica grátis");
 });
 
 test("a refused send keeps the page's prompt; a changed prompt loads the new one", () => {
@@ -144,9 +171,10 @@ test("signed out during a send, the editor keeps the text and offers to sign in 
 
 test("who gave today's theme up gets no editor, and a way to what others wrote", () => {
   const today = { ...TODAY, text: undefined, publicCount: 2, waived: true };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 1, toReview: 0 }, loginFailed: false, today });
+  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, loginFailed: false, today });
 
   expect(html).toContain("Você abriu mão deste tema.");
   expect(html).toContain('href="/temas/7" data-discover="true">Ler os 2 textos públicos deste tema</a>');
   expect(html).not.toContain("<textarea");
+  expect(html).not.toContain("crítica grátis");
 });

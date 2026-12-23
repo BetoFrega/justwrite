@@ -11,9 +11,10 @@ import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/pr
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
 
-/** draft: never sent. waived: a draft whose writer gave the prompt up. open: sent, accepts versions until locksAt. locked: read-only. */
+/** draft: never sent; closesAt is null while nobody has sent a text for its prompt. closed: a draft whose prompt stopped taking texts. waived: a draft whose writer gave the prompt up. open: sent, accepts versions until locksAt. locked: read-only. */
 export type TextState =
-  | { status: "draft" }
+  | { status: "draft"; closesAt: Date | null }
+  | { status: "closed"; closesAt: Date }
   | { status: "waived" }
   | { status: "open" | "locked"; firstSentAt: Date; locksAt: Date };
 export type TextVersion = {
@@ -55,8 +56,16 @@ export type SendResult = { sent: { textId: number; number: number } } | Mismatch
 
 type Row = typeof userText.$inferSelect;
 
-function stateOf(row: Pick<Row, "firstSentAt" | "locksAt">, waived: boolean, now: Date): TextState {
-  if (!row.firstSentAt || !row.locksAt) return { status: waived ? "waived" : "draft" };
+function stateOf(
+  row: Pick<Row, "firstSentAt" | "locksAt">,
+  closesAt: Date | null,
+  waived: boolean,
+  now: Date,
+): TextState {
+  if (!row.firstSentAt || !row.locksAt) {
+    if (waived) return { status: "waived" };
+    return closesAt && closesAt <= now ? { status: "closed", closesAt } : { status: "draft", closesAt };
+  }
   const status = now < row.locksAt ? "open" : "locked";
   return { status, firstSentAt: row.firstSentAt, locksAt: row.locksAt };
 }
@@ -230,7 +239,7 @@ export async function getText(
     .orderBy(asc(textVersion.number))
     .all();
   const { id, title, body } = row;
-  const state = stateOf(row, !row.firstSentAt && (await hasWaived(d1, userId, row.promptId)), now);
+  const state = stateOf(row, textPrompt.closesAt, !row.firstSentAt && (await hasWaived(d1, userId, row.promptId)), now);
   return { id, prompt: textPrompt, title, body, state, published: row.publishedAs, moderation: row.moderation, versions };
 }
 
@@ -243,6 +252,7 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
       theme: prompt.theme,
       firstSentAt: userText.firstSentAt,
       locksAt: userText.locksAt,
+      closesAt: prompt.closesAt,
       published: sql<boolean>`(${visible})`.mapWith(Boolean),
       waived: sql<number>`EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ${userText.userId} AND w.prompt_id = ${userText.promptId})`,
       sentTitle: sql<string | null>`(SELECT title FROM text_version WHERE text_id = ${userText.id} ORDER BY number DESC LIMIT 1)`,
@@ -255,8 +265,8 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
     .where(eq(userText.userId, userId))
     .orderBy(desc(userText.updatedAt), desc(userText.id))
     .all();
-  return rows.map(({ firstSentAt, locksAt, waived, sentTitle, ...summary }) => {
-    const state = stateOf({ firstSentAt, locksAt }, Boolean(waived), now);
+  return rows.map(({ firstSentAt, locksAt, closesAt, waived, sentTitle, ...summary }) => {
+    const state = stateOf({ firstSentAt, locksAt }, closesAt, Boolean(waived), now);
     const title = state.status === "locked" ? (sentTitle ?? summary.title) : summary.title;
     return { ...summary, title, state };
   });

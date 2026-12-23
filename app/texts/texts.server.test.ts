@@ -60,7 +60,7 @@ test("a draft autosaves on today's prompt without a title and spends nothing", a
 
   expect(again).toEqual(saved);
   const text = await getText(db, "ana", { promptId: today }, at(1));
-  expect(text).toMatchObject({ title: "", body: "Comecei de novo", state: { status: "draft" }, versions: [] });
+  expect(text).toMatchObject({ title: "", body: "Comecei de novo", state: { status: "draft", closesAt: null }, versions: [] });
   expect((await getTodaysPrompt(db, "pt-BR", at(1))).status).toBe("queued");
 });
 
@@ -193,4 +193,19 @@ test("users only ever see and change their own texts", async () => {
       published: false,
     },
   ]);
+});
+
+test("a draft carries its theme's deadline, set by anyone's first send, and closes with it", async () => {
+  await saveDraft(db, "ana", today, POEM, T0);
+  const states = async (now: Date) => [
+    (await getText(db, "ana", { promptId: today }, now))!.state,
+    ...(await listMyTexts(db, "ana", now)).map((text) => text.state),
+  ];
+  const twice = (state: object) => [state, state];
+
+  expect(await states(at(1))).toEqual(twice({ status: "draft", closesAt: null }));
+  await send("bia", at(1));
+  expect(await states(at(73, -1))).toEqual(twice({ status: "draft", closesAt: at(73) }));
+  expect(await states(at(73))).toEqual(twice({ status: "closed", closesAt: at(73) }));
+  expect(await saveDraft(db, "ana", today, { ...POEM, body: "Tarde." }, at(73))).toEqual({ error: "prompt_closed" });
 });

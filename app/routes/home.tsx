@@ -7,9 +7,10 @@ import { settleCredits } from "~/credits/credits.server";
 import { shownPrompt } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
+import { freeRoastsLeft } from "~/roast/roast.server";
 import { orKeepEditor } from "~/texts/editor.client-action";
 import { countPending, countPublic, hasWaived } from "~/texts/public.server";
-import { Constraints, Editor, PromptPlane, stateLabel } from "~/texts/editor";
+import { Constraints, Editor, PromptPlane, stateLabel, Terms } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText } from "~/texts/texts.server";
 import { requestLanguage } from "~/ui/language.server";
@@ -33,17 +34,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
-  const shown = { ...shownPrompt(prompt), day: now };
+  const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
   if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
-  const [text, credits, toReview, publicCount, waived] = await Promise.all([
+  const [text, credits, freeLeft, toReview, publicCount, waived] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
     settleCredits(env.DB, user.id, now),
+    freeRoastsLeft(env.DB, user.id, now),
     isOwner(env, user.id).then((owner) => (owner ? countPending(env.DB) : 0)),
     countPublic(env.DB, prompt.id),
     hasWaived(env.DB, user.id, prompt.id),
   ]);
   return {
-    user: { id: user.id, name: user.name, credits, toReview },
+    user: { id: user.id, name: user.name, credits, freeLeft, toReview },
     loginFailed,
     today: {
       prompt: shown,
@@ -112,7 +114,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         </button>
       </SiteHeader>
       <main>
-        <TodaysPrompt {...today} userId={user.id} outcome={actionData} />
+        <TodaysPrompt {...today} user={user} outcome={actionData} />
       </main>
     </>
   );
@@ -159,12 +161,17 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
   );
 }
 
-function TodaysPrompt({ prompt, text, publicCount, waived, userId, outcome }: Today & { userId: string; outcome: Route.ComponentProps["actionData"] }) {
+function TodaysPrompt(
+  props: Today & { user: NonNullable<Route.ComponentProps["loaderData"]["user"]>; outcome: Route.ComponentProps["actionData"] },
+) {
+  const { prompt, text, publicCount, waived, user, outcome } = props;
   const t = useStrings();
   const locked = text?.state.status === "locked";
   const status = (
     <>
       {text && <p>{stateLabel(text.state, t)}</p>}
+      {!text && !waived && prompt.closesAt && <p>{t.terms.startBy(t.dateTime(prompt.closesAt))}</p>}
+      {!waived && !locked && <Terms sent={!!text?.latest} freeLeft={user.freeLeft} credits={user.credits} />}
       {text?.latest && (
         <p>
           <Link to={`/textos/${text.id}?versao=${text.latest.number}`}>{locked ? t.texts.toLocked : t.texts.toVersions}</Link>
@@ -205,5 +212,5 @@ function TodaysPrompt({ prompt, text, publicCount, waived, userId, outcome }: To
   }
   const draft = text ?? { title: "", body: "" };
   const next = (text?.latest?.number ?? 0) + 1;
-  return <Editor key={prompt.id} userId={userId} prompt={prompt} draft={draft} outcome={outcome} status={status} next={next} />;
+  return <Editor key={prompt.id} userId={user.id} prompt={prompt} draft={draft} outcome={outcome} status={status} next={next} />;
 }
