@@ -151,7 +151,7 @@ test("before the first send, home says until when, what follows and what a roast
   const draft = page({ text: { ...TODAY.text, state: { status: "draft", closesAt } } });
   const open = page({ text: state("open") }, { credits: 2, freeLeft: 0 });
 
-  expect(nothing).toContain("<p>Você tem 1 crítica grátis hoje.</p><details><summary>Prazos e créditos</summary>");
+  expect(nothing).toContain("<p>Você tem 1 crítica grátis hoje. </p><details><summary>Prazos e créditos</summary>");
   expect(nothing).toContain("<p>Comece hoje e envie até 22/12/2026, 12:00</p>");
   expect(nothing).toContain("Depois do primeiro envio, você tem 24 horas");
   expect(nothing).toContain("Cada crítica a mais custa 1 crédito, e você tem 3.");

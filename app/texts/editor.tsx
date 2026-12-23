@@ -22,24 +22,20 @@ export function stateLabel(state: TextState, t: Strings): string {
 export function Terms(props: { sent: boolean; freeLeft: number; credits: number; startBy?: Date | null }) {
   const { sent, freeLeft, credits, startBy } = props;
   const { dateTime, terms: t } = useStrings();
-  const free = freeLeft > 0 ? t.free : t.freeUsed;
   const more = credits > 0 ? t.extra(credits) : t.tomorrow;
-  if (sent) {
-    return (
-      <p>
-        {free} {more}
-      </p>
-    );
-  }
   return (
     <>
-      <p>{free}</p>
-      <details>
-        <summary>{t.details}</summary>
-        {startBy && <p>{t.startBy(dateTime(startBy))}</p>}
-        <p>{t.window}</p>
-        <p>{more}</p>
-      </details>
+      <p>
+        {freeLeft > 0 ? t.free : t.freeUsed} {sent && more}
+      </p>
+      {!sent && (
+        <details>
+          <summary>{t.details}</summary>
+          {startBy && <p>{t.startBy(dateTime(startBy))}</p>}
+          <p>{t.window}</p>
+          <p>{more}</p>
+        </details>
+      )}
     </>
   );
 }

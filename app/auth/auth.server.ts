@@ -45,7 +45,7 @@ export function createAuth(env: Env) {
           disableDefaultScope: true,
           scope: ["openid", "profile"],
           includeGrantedScopes: false,
-          mapProfileToUser: (profile) => googleProfileToUser(profile as unknown as Record<string, unknown>),
+          mapProfileToUser: googleProfileToUser,
         },
       }),
     },

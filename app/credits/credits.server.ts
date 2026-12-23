@@ -11,8 +11,8 @@ export const MIN_GITHUB_AGE_MS = 30 * 24 * 60 * 60 * 1000;
  * Grants the signup bonus once per GitHub or Google account (account.account_id, the stable id; never
  * the login), only while the month's bonuses are under the cap. A GitHub account must have been older
  * than MIN_GITHUB_AGE_MS at signup; Google does not say how old its accounts are. One statement: the
- * cap and the unique id hold under concurrency. Only in the São Paulo month of signup: a user over that month's cap never gets it, so no backlog
- * of eligible accounts waits to drain later months.
+ * cap and the unique id hold under concurrency. Only in the São Paulo month of signup: a user over
+ * that month's cap never gets it, so no backlog of eligible accounts waits to drain later months.
  */
 const grantBonus = (d1: D1Database, userId: string, now: Date) => {
   const month = saoPauloDay(now).slice(0, 7);
