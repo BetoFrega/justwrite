@@ -15,6 +15,7 @@ Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4
 - **Idioma:** pt-BR e inglês, na interface, nos prompts e nos roasts (decidido em 2026-12-21; antes era só pt-BR). É localização, não tradução: cada idioma tem textos, prompts e persona próprios. O app abre no idioma do navegador, com um botão PT/EN no topo, e a escolha fica salva na conta. Quem usa o navegador em outro idioma vê o inglês. O roast sai no idioma do prompt.
 - **Login:** GitHub ou Google, via Better Auth. O botão do Google só aparece quando os dois segredos dele existem no Worker. Do Google vêm só o id e o nome, sem e-mail. Quem entra pelos dois tem duas contas separadas.
 - **Termo "IA":** os textos do app não usam "IA" nem "AI" (decidido em 2026-12-23). Eles dizem "automática", para ninguém achar que uma pessoa escreve a crítica ou faz a primeira revisão de uma denúncia.
+- **Privacidade e termos:** `/privacidade` e `/termos` abrem sem login, no idioma de quem lê, com o texto em `app/legal/`. Eles descrevem o que o código faz: uma mudança nos dados guardados, em quem os recebe ou nos prazos muda o texto e a data em `app/legal/contact.tsx` no mesmo PR.
 
 ## Prompt diário
 

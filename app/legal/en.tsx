@@ -1,0 +1,218 @@
+import { Link } from "react-router";
+
+import { ContactLink, MAINTAINER } from "./contact";
+
+// Written for English readers; it promises the same things as pt.tsx.
+
+export const Privacy = () => (
+  <>
+    <p>
+      justwrite is a writing practice site run from Brazil by {MAINTAINER}, who is responsible for your data. For
+      questions and requests, write to <ContactLink />.
+    </p>
+
+    <h2>The short version</h2>
+    <ul>
+      <li>Other users can read only what you publish.</li>
+      <li>
+        Roasts are written by a language model, a program that reads and writes text. To get one, the version you submit
+        for a roast is sent to Anthropic or Cloudflare.
+      </li>
+      <li>There are no ads, no selling of data, and no tools that follow you around the web.</li>
+    </ul>
+
+    <h2>What we store</h2>
+    <ul>
+      <li>
+        <strong>From GitHub:</strong> your account number, username, name, and the date the account was created.
+        The date decides whether you get the welcome credits.
+      </li>
+      <li>
+        <strong>From Google:</strong> your account number and name.
+      </li>
+      <li>
+        <strong>From your email:</strong> only a code computed from it, which doesn’t show the address. We read your
+        confirmed email when you sign in, and the code lets us recognize that a GitHub account and a Google account
+        belong to the same person.
+      </li>
+      <li>
+        <strong>What you write:</strong> drafts, submitted versions, the roasts you get, your votes and comments on
+        roasts, and the reasons you give when you report a piece.
+      </li>
+      <li>
+        <strong>How you use your account:</strong> your language, credits earned and spent, the pieces you published,
+        and the themes you gave up.
+      </li>
+      <li>
+        <strong>Technical logs:</strong> the IP address, browser, page requested, and time of each visit. We use them to
+        find errors and stop abuse, and they’re gone within 7 days.
+      </li>
+    </ul>
+    <p>
+      Without the address, we have no way to send you messages. We never see your password, and we don’t keep access to
+      your GitHub or Google account.
+    </p>
+
+    <h2>Who can read your writing</h2>
+    <p>
+      Drafts and roasts aren’t shown to other users. A published piece can be read by anyone with an account who has
+      written for the same theme or given it up. You choose whether it carries your name or stays anonymous, and you can
+      make it private again at any time.
+    </p>
+    <p>
+      The person who runs the site has technical access to the database, including private pieces and who wrote the
+      anonymous ones. That access is used only to fix a problem, review a report, handle a request from you, or comply
+      with the law.
+    </p>
+
+    <h2>Who receives your data</h2>
+    <ul>
+      <li>
+        <strong>Cloudflare</strong> hosts the site, its database, and the technical logs. When Anthropic can’t answer,
+        it also runs the backup models that write roasts, DeepSeek and GLM. The companies that made those two models
+        don’t receive your writing.
+      </li>
+      <li>
+        <strong>Anthropic</strong> receives the title, text, and theme when you ask for a roast. It also receives a
+        public piece that someone reported, for a first review. Your account details aren’t included.
+      </li>
+      <li>
+        <strong>GitHub and Google</strong> learn that you signed in to justwrite. They don’t receive your writing.
+      </li>
+    </ul>
+    <p>
+      Under their terms, <a href="https://www.anthropic.com/legal/commercial-terms">Anthropic</a> and{" "}
+      <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/">Cloudflare</a> may not train models on
+      what justwrite sends them. Anthropic deletes it within 30 days, but may keep anything its systems flag as a rules
+      violation for up to 2 years. Cloudflare may keep a copy of the models’ answers for up to 7 days.
+    </p>
+    <p>
+      The database is in North America, and these companies may process data in other countries too. The site can’t work
+      without them. Beyond that, we hand over data only when the law requires it.
+    </p>
+    <p>
+      Data from Google is used only to sign you in, recognize your account, and show your name. It isn’t sold, used for ads, or used to train
+      models.
+    </p>
+
+    <h2>Automated decisions</h2>
+    <p>
+      A roast decides whether a version met the theme’s constraints, and only a version that met them all can be
+      published. When someone reports a piece, an automated review can take it down if the abuse is clear. A person then
+      makes the final call. If you disagree with any of these results, email us and ask for a review.
+    </p>
+
+    <h2>Cookies</h2>
+    <p>
+      We use only the cookies the site needs: one keeps you signed in, one lasts a few minutes while you sign in, and
+      one remembers your language for a year. If your connection drops, what you’re writing is also kept in your browser
+      until it’s saved.
+    </p>
+
+    <h2>How long we keep it</h2>
+    <p>
+      We keep your account and your writing for as long as the account exists. After an account is deleted, its data can
+      remain in backups for up to 30 days. We may keep the GitHub or Google account number so that the welcome credits
+      aren’t given out twice.
+    </p>
+
+    <h2>Your rights</h2>
+    <p>
+      You can ask for a copy of your data, correct it, delete a piece or your whole account, and find out who your data
+      was shared with. Write to <ContactLink /> and you’ll get an answer within 15 days. If that doesn’t settle it, you
+      can complain to the <a href="https://www.gov.br/anpd/pt-br">Brazilian data protection authority</a> or the one
+      where you live.
+    </p>
+    <p>
+      Under Brazilian law (LGPD), we process your account, writing, and roasts to provide the service you asked for.
+      Technical logs, report reviews, and credit controls rely on our legitimate interest in keeping the site safe.
+    </p>
+
+    <h2>Age</h2>
+    <p>justwrite is for people 18 and older. If we learn that an account belongs to someone younger, we delete it.</p>
+
+    <h2>Changes</h2>
+    <p>When this policy changes, so does the date at the top. We’ll also announce important changes on the site.</p>
+  </>
+);
+
+export const Terms = () => (
+  <>
+    <p>
+      These terms apply to everyone who uses justwrite, a writing practice site run by {MAINTAINER}. By signing in, you
+      agree to them. The <Link to="/privacidade">privacy policy</Link> explains what happens to your data.
+    </p>
+
+    <h2>Who can use it</h2>
+    <p>
+      You need to be 18 or older and sign in with your own GitHub or Google account. You’re responsible for what happens
+      under your account.
+    </p>
+
+    <h2>Your writing is yours</h2>
+    <p>
+      justwrite doesn’t take any rights to what you write. You only allow the site to store your pieces, send them to
+      the language models that write roasts and review reports, and show other users the ones you publish. That last
+      permission ends when you make the piece private again.
+    </p>
+    <p>
+      Submit only what you wrote or have the right to use. Other people’s pieces remain theirs, so ask the writer before
+      you copy or repost one.
+    </p>
+
+    <h2>What you can’t publish</h2>
+    <p>Fiction is free to be dark. But don’t publish a piece that:</p>
+    <ul>
+      <li>sexualizes children or teenagers;</li>
+      <li>attacks people for their race, religion, gender, sexual orientation, disability, or origin;</li>
+      <li>threatens, harasses, or defames a real person;</li>
+      <li>exposes someone’s personal data;</li>
+      <li>encourages the reader to hurt themselves;</li>
+      <li>is advertising, a scam, or a copy of someone else’s work.</li>
+    </ul>
+    <p>Don’t try to get around the site’s limits, get into someone else’s account, or bring the service down.</p>
+
+    <h2>Reports</h2>
+    <p>
+      Anyone who can read a public piece can report it, and the writer won’t know who did. An automated review takes
+      down clear abuse, and a person then decides whether the piece goes back up. If yours is taken down and you
+      disagree, write to <ContactLink />. Serious or repeated abuse can cost you your account.
+    </p>
+
+    <h2>Roasts</h2>
+    <p>
+      Roasts are written by language models, not people. They’re meant in good fun, and they can be wrong. Take what
+      helps and leave the rest.
+    </p>
+
+    <h2>Free roasts and credits</h2>
+    <p>
+      You get one free roast a day, as long as the site hasn’t reached its daily limit. Each extra roast takes 1 credit.
+      For now, credits are a welcome gift, with a monthly limit across the site: they aren’t for sale, have no cash
+      value, and can’t be moved between accounts. These numbers may change.
+    </p>
+
+    <h2>Theme deadlines</h2>
+    <p>
+      Each theme has a deadline for your first submission. After that, you have 24 hours to send new versions and ask
+      for roasts. Giving up a theme to read what others wrote can’t be undone.
+    </p>
+
+    <h2>The site can break or change</h2>
+    <p>
+      justwrite is a small, free project, offered as is. It can go down or lose data, so keep a copy of anything that
+      matters to you. If the site is going to shut down, we’ll say so beforehand so you can copy your writing.
+    </p>
+
+    <h2>Leaving</h2>
+    <p>
+      You can stop using the site whenever you like, and ask us to delete your account at <ContactLink />.
+    </p>
+
+    <h2>Law and changes</h2>
+    <p>
+      Brazilian law applies, and nothing here takes away rights the law gives you. When these terms change, so does the
+      date at the top. We’ll also announce important changes on the site.
+    </p>
+  </>
+);

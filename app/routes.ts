@@ -8,6 +8,8 @@ export default [
   route("temas/:id", "routes/temas.$id.tsx"),
   route("temas/:id/:texto", "routes/temas.$id.$texto.tsx"),
   route("denuncias", "routes/denuncias.tsx"),
+  route("privacidade", "routes/privacidade.tsx"),
+  route("termos", "routes/termos.tsx"),
   route("rascunho", "routes/rascunho.ts"),
   route("idioma", "routes/idioma.ts"),
   route("api/auth/*", "routes/api.auth.ts"),

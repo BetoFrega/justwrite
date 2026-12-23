@@ -49,6 +49,7 @@ test("signed out, home shows today's prompt, what the practice is and the GitHub
   expect(html).toContain('<button type="button" class="btn">Entrar com GitHub</button>');
   expect(html).not.toContain("Google");
   expect(html).toContain("Seu texto é privado até você decidir publicar.");
+  expect(html).toContain('concorda com os <a href="/termos" data-discover="true">Termos de uso</a>');
   expect(html).toContain("<mark>como quem guarda um segredo que ainda não entendeu</mark>");
   expect(html).not.toContain("Sair");
   expect(html).not.toContain("Não deu para entrar");

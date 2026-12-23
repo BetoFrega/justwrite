@@ -325,6 +325,50 @@ a {
   border-top: 0;
 }
 
+/* site footer and legal documents */
+.rodape {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  padding: 20px var(--margem);
+  border-top: 1px solid var(--fio);
+  font-size: 15px;
+  color: var(--cinza);
+}
+.rodape a,
+.legal a,
+.convite .privado a {
+  color: inherit;
+  text-decoration: underline;
+}
+.legal > :not(h1) {
+  max-width: 38em;
+}
+.legal p.sub {
+  margin-top: 14px;
+  font-size: 15px;
+  color: var(--cinza);
+}
+.legal .sub + p {
+  margin-top: 28px;
+}
+.legal h2 {
+  margin-top: 36px;
+  font: 660 22px/1.2 var(--ui);
+}
+.legal p,
+.legal ul {
+  margin-top: 14px;
+  font: 400 18px/1.6 var(--texto);
+}
+.legal ul {
+  list-style: disc;
+  padding-left: 1.2em;
+}
+.legal li + li {
+  margin-top: 8px;
+}
+
 /* my texts */
 .pagina {
   padding: 40px var(--margem) 72px;

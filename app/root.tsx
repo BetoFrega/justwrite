@@ -11,6 +11,7 @@ import type { Route } from "./+types/root";
 import { getUser } from "./auth/auth.server";
 import { envContext, executionContext } from "./context";
 import { cookieLanguage, requestLanguage, saveLanguage } from "./ui/language.server";
+import { SiteFooter } from "./ui/site-footer";
 import { SiteHeader } from "./ui/site-header";
 import { useLanguage, useStrings } from "./ui/use-strings";
 import "./app.css";
@@ -56,7 +57,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <SiteFooter />
+    </>
+  );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

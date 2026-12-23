@@ -24,6 +24,8 @@ const ptDay = dayParts("pt-BR");
 const enDay = dayParts("en-US");
 const ptTime = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: TIME_ZONE });
 const enTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: TIME_ZONE });
+const ptLongDay = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: TIME_ZONE });
+const enLongDay = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: TIME_ZONE });
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 0 for a date on the same São Paulo day as now, 1 for the day before, -1 for the day after; São Paulo has no DST. */
 const daysAgo = (date: Date, now: Date) => {
@@ -62,7 +64,9 @@ const PT = {
     heading: "Escreva um texto curto por dia.",
     pitch:
       "Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe uma crítica automática e bem-humorada, que aponta o que funcionou e o que cortar. A primeira do dia é grátis.",
-    private: "Seu texto é privado até você decidir publicar.",
+    private: "Seu texto é privado até você decidir publicar. O login só serve para guardar os textos e as críticas na sua conta.",
+    /** The link to the terms comes next. */
+    agree: "Ao entrar, você confirma que tem 18 anos ou mais e concorda com os",
     loginFailed: "Não deu para entrar. Tente de novo.",
     signIn: (provider: string) => `Entrar com ${provider}`,
     sampleHeading: "Como é a crítica",
@@ -92,6 +96,11 @@ const PT = {
     waived: "Rascunho não enviado: você abriu mão deste tema",
     open: (until: string) => `Aceita novas versões e críticas até ${until}`,
     locked: (since: string) => `Travado desde ${since}`,
+  },
+  legal: {
+    Privacy: "Política de privacidade",
+    Terms: "Termos de uso",
+    updated: (day: Date) => `Última atualização: ${ptLongDay.format(day)}`,
   },
   /** On today's page, a text for an earlier theme that can still be worked on; its title comes first. */
   unfinished: {
@@ -362,7 +371,8 @@ const EN: Strings = {
     heading: "Write one short piece a day.",
     pitch:
       "Each day brings a theme and a handful of constraints. Write your piece, submit it, and an automated roast tells you what landed and what to cut. Your first one each day is free.",
-    private: "Your piece stays private until you choose to publish it.",
+    private: "Your piece stays private until you choose to publish it. Signing in just keeps your writing and roasts in your account.",
+    agree: "By signing in, you confirm you’re 18 or older and agree to the",
     loginFailed: "Sign-in didn’t go through. Give it another try.",
     signIn: (provider) => `Sign in with ${provider}`,
     sampleHeading: "What a roast sounds like",
@@ -390,6 +400,11 @@ const EN: Strings = {
     waived: "Draft, never submitted: you gave up this theme",
     open: (until) => `Open for new versions and roasts until ${until}`,
     locked: (since) => `Locked since ${since}`,
+  },
+  legal: {
+    Privacy: "Privacy policy",
+    Terms: "Terms of use",
+    updated: (day) => `Updated ${enLongDay.format(day)}`,
   },
   unfinished: {
     sent: (until) => `is open for new versions until ${until}.`,
