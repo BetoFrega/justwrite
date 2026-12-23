@@ -22,7 +22,8 @@ export const Privacy = () => (
     <h2>O que o site guarda</h2>
     <ul>
       <li>
-        <strong>Do GitHub:</strong> o número da sua conta, o nome de usuário, o nome e a data em que a conta foi criada. A data serve para decidir se você ganha os créditos de boas-vindas.
+        <strong>Do GitHub:</strong> o número da sua conta, o nome de usuário, o nome e a data em que a conta
+        foi criada. A data serve para decidir se você ganha os créditos de boas-vindas.
       </li>
       <li>
         <strong>Do Google:</strong> o número da sua conta e o nome.
@@ -45,7 +46,7 @@ export const Privacy = () => (
       </li>
     </ul>
     <p>
-      Sem o endereço, o site não tem como mandar mensagens para você. A sua senha nunca passa pelo justwrite, que também
+      O site não guarda o seu endereço de e-mail e não manda mensagens para você. A sua senha nunca passa pelo justwrite, que também
       não guarda acesso às suas contas do GitHub e do Google.
     </p>
 

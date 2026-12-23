@@ -49,7 +49,7 @@ export const Privacy = () => (
       </li>
     </ul>
     <p>
-      Without the address, we have no way to send you messages. We never see your password, and we don’t keep access to
+      We don’t keep your email address and never send you messages. We never see your password, and we don’t keep access to
       your GitHub or Google account.
     </p>
 
