@@ -1242,6 +1242,12 @@ q {
 .nao-ajudou .btn {
   justify-self: start;
 }
+.publicacao .nao-ajudou {
+  margin-top: 0;
+}
+.publicacao .nao-ajudou textarea {
+  width: 100%;
+}
 
 @media (max-width: 900px) {
   :root {

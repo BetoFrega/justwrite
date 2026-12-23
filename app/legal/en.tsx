@@ -37,7 +37,7 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>What you write:</strong> drafts, submitted versions, the roasts you get, your votes and comments on
-        roasts, and the reasons you give when you report a piece.
+        roasts, and the reasons you give when you report a piece or ask for a review.
       </li>
       <li>
         <strong>How you use your account:</strong> your language, credits earned and spent, the pieces you published,
@@ -116,7 +116,7 @@ export const Privacy = () => (
       remain in backups for up to 30 days.
     </p>
     <p>
-      When you delete a piece you had submitted, we keep only the dates of its submissions and roasts, with nothing you
+      When you delete a piece you had submitted, we keep only its theme and the dates of its submissions and roasts, with nothing you
       or the roast wrote, to count limits and credits. When you <Link to="/conta">delete your account</Link>, we keep
       the GitHub or Google account number, the deletion date, the month the welcome credits were granted, and how many
       free roasts were requested that day. That way nobody gets the same credits twice.

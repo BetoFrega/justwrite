@@ -53,9 +53,9 @@ export async function reviewReported(
   await d1.batch([
     d1
       .prepare(
-        // The writer may have deleted the text meanwhile: then nothing of it is kept.
-        `UPDATE text_review SET verdict = ?3, category = ?4,
-           quote = iif((SELECT erased_at FROM text WHERE id = ?1) IS NULL, ?5, '') WHERE text_id = ?1 AND version = ?2`,
+        // The writer may have deleted the text meanwhile: then nothing about it is kept.
+        `UPDATE text_review SET verdict = ?3, category = ?4, quote = ?5 WHERE text_id = ?1 AND version = ?2
+           AND EXISTS (SELECT 1 FROM text WHERE id = ?1 AND erased_at IS NULL)`,
       )
       .bind(ref.textId, ref.version, review.verdict, review.category, review.quote),
     d1

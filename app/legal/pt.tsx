@@ -34,7 +34,7 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>O que você escreve:</strong> rascunhos, versões enviadas, críticas recebidas, votos e comentários sobre
-        críticas e os motivos das denúncias que fizer.
+        críticas e os motivos das denúncias e dos pedidos de revisão que fizer.
       </li>
       <li>
         <strong>O uso da conta:</strong> idioma escolhido, créditos ganhos e gastos, textos publicados e temas de que
@@ -113,7 +113,7 @@ export const Privacy = () => (
       nas cópias de segurança por até 30 dias.
     </p>
     <p>
-      De um texto enviado e excluído, ficam só as datas dos envios e das críticas, sem nada do que foi escrito, para
+      De um texto enviado e excluído, ficam só o tema e as datas dos envios e das críticas, sem nada do que foi escrito, para
       contar limites e créditos. Da <Link to="/conta">conta excluída</Link>, ficam o número da conta do GitHub ou do
       Google, a data da exclusão, o mês em que os créditos de boas-vindas saíram e quantas críticas grátis foram pedidas
       naquele dia. Assim ninguém ganha duas vezes os mesmos créditos.

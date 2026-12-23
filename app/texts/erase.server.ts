@@ -23,7 +23,7 @@ export async function eraseText(d1: D1Database, userId: string, textId: number, 
        WHERE text_version_id IN ${versions}`,
     ),
     run(`UPDATE text_version SET title = '', body = '', checks = '[]' WHERE text_id = ${mine}`),
-    run(`UPDATE text_review SET quote = '' WHERE text_id = ${mine}`),
+    run(`UPDATE text_review SET verdict = NULL, category = NULL, quote = NULL WHERE text_id = ${mine}`),
     run(
       `UPDATE text SET title = '', body = '', published_at = NULL, published_as = NULL, moderation = NULL, appeal = NULL, erased_at = ?3
        WHERE id = ${mine}`,

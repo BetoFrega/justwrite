@@ -428,7 +428,7 @@ test("erasing a sent text removes all that was written, keeps the quotas and clo
     ["text", "text_version", "roast", "text_report", "text_review"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()),
   );
   const stored = JSON.stringify(left.map((r) => r.results));
-  for (const written of ["Chuva", "Choveu", "Motivo.", "cumprida"]) expect(stored).not.toContain(written);
+  for (const written of ["Chuva", "Choveu", "Motivo.", "cumprida", "abuse"]) expect(stored).not.toContain(written);
   expect(stored).toContain("Fez sol.");
   expect(other).toHaveProperty("sent");
   expect(await getText(db, "ana", { textId: anas }, NOW)).toBeUndefined();
