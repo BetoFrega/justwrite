@@ -5,8 +5,8 @@ import { ContactLink, MAINTAINER } from "./contact";
 export const Privacy = () => (
   <>
     <p>
-      O justwrite é um site de treino de escrita mantido por {MAINTAINER}, que responde pelos seus dados. Dúvidas e
-      pedidos: <ContactLink />.
+      O justwrite é um site de treino de escrita mantido por {MAINTAINER}, que responde pelos seus dados. Você baixa,
+      corrige e exclui os seus dados <Link to="/conta">na página da conta</Link>, sem precisar pedir a ninguém.
     </p>
 
     <h2>O resumo</h2>
@@ -34,7 +34,7 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>O que você escreve:</strong> rascunhos, versões enviadas, críticas recebidas, votos e comentários sobre
-        críticas e os motivos das denúncias que fizer.
+        críticas e os motivos das denúncias e dos pedidos de revisão que fizer.
       </li>
       <li>
         <strong>O uso da conta:</strong> idioma escolhido, créditos ganhos e gastos, textos publicados e temas de que
@@ -95,8 +95,9 @@ export const Privacy = () => (
     <h2>Decisões automáticas</h2>
     <p>
       A crítica diz se uma versão cumpriu as restrições do tema, e só uma versão que cumpriu todas pode ser publicada.
-      Quando alguém denuncia um texto, uma revisão automática pode tirá-lo do ar se o abuso for claro. Depois, uma
-      pessoa decide. Se discordar de um desses resultados, peça uma revisão pelo e-mail de contato.
+      Se discordar de uma crítica, peça outra enquanto o texto estiver aberto. Quando alguém denuncia um texto, uma
+      revisão automática pode tirá-lo do ar se o abuso for claro. Se for o seu, peça a revisão na página do texto: uma
+      pessoa decide, e o resultado aparece ali.
     </p>
 
     <h2>Cookies</h2>
@@ -108,17 +109,29 @@ export const Privacy = () => (
 
     <h2>Por quanto tempo</h2>
     <p>
-      A conta e os textos ficam guardados enquanto a conta existir. Quando a conta é excluída, os dados podem
-      continuar nas cópias de segurança por até 30 dias. Para que os créditos de boas-vindas não saiam duas vezes, o
-      número da conta do GitHub ou do Google pode ser mantido depois da exclusão.
+      A conta e os textos ficam guardados até você excluir. O que você exclui some do site na hora, mas pode continuar
+      nas cópias de segurança por até 30 dias.
+    </p>
+    <p>
+      De um texto enviado e excluído, ficam só o tema e as datas dos envios e das críticas, sem nada do que foi escrito, para
+      contar limites e créditos. Da <Link to="/conta">conta excluída</Link>, ficam o número da conta do GitHub ou do
+      Google, a data da exclusão, o mês em que os créditos de boas-vindas saíram e quantas críticas grátis foram pedidas
+      naquele dia. Assim ninguém ganha duas vezes os mesmos créditos.
     </p>
 
     <h2>Os seus direitos</h2>
     <p>
-      Você pode pedir uma cópia dos seus dados, corrigir o que estiver errado, excluir um texto ou a conta inteira e
-      perguntar com quem os dados foram compartilhados. Escreva para <ContactLink />, e a resposta chega em até 15 dias.
-      Se ela não resolver, você pode reclamar à{" "}
-      <a href="https://www.gov.br/anpd/pt-br">Autoridade Nacional de Proteção de Dados</a>.
+      Você mesmo faz, na hora:
+    </p>
+    <ul>
+      <li>
+        baixar uma cópia dos seus dados, corrigir o nome e excluir a conta, <Link to="/conta">na página da conta</Link>;
+      </li>
+      <li>excluir um texto ou voltar um texto público a privado, na página do texto.</li>
+    </ul>
+    <p>
+      Se perdeu o acesso à conta ou tem outra dúvida sobre os seus dados, escreva para <ContactLink />. Você também pode
+      reclamar à <a href="https://www.gov.br/anpd/pt-br">Autoridade Nacional de Proteção de Dados</a>.
     </p>
     <p>
       Pela lei brasileira (LGPD), o site trata a conta, os textos e as críticas para prestar o serviço que você pediu.
@@ -127,7 +140,7 @@ export const Privacy = () => (
     </p>
 
     <h2>Idade</h2>
-    <p>O justwrite é para maiores de 18 anos. A conta de alguém mais novo é excluída quando isso é descoberto.</p>
+    <p>O justwrite é para maiores de 18 anos. Se você é mais novo, não crie uma conta.</p>
 
     <h2>Mudanças</h2>
     <p>Quando esta política mudar, a data no topo muda junto. Uma mudança importante também é avisada no site.</p>
@@ -174,8 +187,8 @@ export const Terms = () => (
     <h2>Denúncias</h2>
     <p>
       Quem lê um texto público pode denunciá-lo, e o autor não fica sabendo quem foi. Uma revisão automática tira do ar
-      os casos claros de abuso, e depois uma pessoa decide se o texto volta. Se o seu texto sair do ar e você discordar,
-      escreva para <ContactLink />. Quem repetir abusos ou cometer um abuso grave pode perder a conta.
+      os casos claros de abuso. Se o seu texto sair do ar, você pode pedir a revisão na página dele, uma vez, e uma
+      pessoa decide se ele volta. Quem repetir abusos ou cometer um abuso grave pode perder a conta.
     </p>
 
     <h2>As críticas</h2>
@@ -206,7 +219,8 @@ export const Terms = () => (
 
     <h2>Sair</h2>
     <p>
-      Você pode parar de usar o site quando quiser e pedir a exclusão da conta em <ContactLink />.
+      Você pode parar de usar o site quando quiser, <Link to="/conta">baixar os seus dados e excluir a conta</Link>, com
+      tudo o que escreveu. Dúvidas sobre estes termos: <ContactLink />.
     </p>
 
     <h2>Lei e mudanças</h2>

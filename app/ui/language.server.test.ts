@@ -80,7 +80,7 @@ test("a choice is kept in a cookie and, signed in, on the account, then goes bac
 
   // Picked before signing in: the first page after it moves the choice to the account.
   user = ANA;
-  expect(await run(rootLoader as never, request({ Cookie: "__Host-idioma=en" }))).toEqual({ language: "en" });
+  expect(await run(rootLoader as never, request({ Cookie: "__Host-idioma=en" }))).toEqual({ language: "en", signedIn: true });
   expect(await saved()).toBe("en");
 
   await choose({ idioma: "pt-BR", volta: "/textos/5" });

@@ -58,6 +58,12 @@ function Reported({ text, now }: { text: ReportedText; now: Date }) {
         {text.review && text.review.category !== "none" && <p>{t.reports.category[text.review.category]}</p>}
         {text.review?.quote && <blockquote lang={lang}>{text.review.quote}</blockquote>}
       </div>
+      {text.appeal !== null && (
+        <div>
+          <p className="sub">{t.reports.appeal}</p>
+          {text.appeal ? <blockquote>{text.appeal}</blockquote> : <p>{t.reports.noAppealReason}</p>}
+        </div>
+      )}
       {text.reports.map((report, i) => (
         <div key={i}>
           <p className="sub">{t.reports.about(report.version, t.moment(report.createdAt, now))}</p>

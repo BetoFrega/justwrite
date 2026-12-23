@@ -33,7 +33,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (user && !user.language && picked) {
     context.get(executionContext).waitUntil(saveLanguage(env.DB, user.id, picked));
   }
-  return { language: requestLanguage(request, user) };
+  return { language: requestLanguage(request, user), signedIn: user !== null };
 }
 // Changing the language, signing in and signing out all reload the page.
 export const shouldRevalidate = () => false;

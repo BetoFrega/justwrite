@@ -1,6 +1,7 @@
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser, hasGoogle } from "~/auth/auth.server";
+import { type Provider, providerToConnect } from "~/auth/connect.server";
 import { isOwner } from "~/auth/owner.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
@@ -41,12 +42,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const user = await getUser(request, env);
   const language = requestLanguage(request, user);
   refillQueueInBackground(env, context.get(executionContext), language);
-  const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
+  const { searchParams } = new URL(request.url);
+  const failed = searchParams.has("erro");
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
   const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
-  if (!user) return { user: null, google: hasGoogle(env), loginFailed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
-  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived] = await Promise.all([
+  if (!user) return { user: null, google: hasGoogle(env), failed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
+  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, provider] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
     getUnfinishedText(env.DB, user.id, prompt.id, now),
     settleCredits(env.DB, user.id, now),
@@ -54,10 +56,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     isOwner(env, user.id).then((owner) => (owner ? countPending(env.DB) : 0)),
     countPublic(env.DB, prompt.id),
     hasWaived(env.DB, user.id, prompt.id),
+    providerToConnect(env, user.id),
   ]);
   return {
     user: { id: user.id, name: user.name, credits, freeLeft, toReview },
     unfinished,
+    connect: { provider, notice: connectNotice(searchParams) },
     today: {
       prompt: shown,
       publicCount,
@@ -71,6 +75,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       },
     },
   };
+}
+
+/** What came of connecting a second provider, from where api.auth.ts and Better Auth send the user back. */
+function connectNotice(params: URLSearchParams): "done" | "taken" | "failed" | null {
+  if (params.has("conectada")) return "done";
+  if (!params.has("erro")) return null;
+  return params.get("error") === "account_already_linked_to_different_user" ? "taken" : "failed";
 }
 
 /** A sent text goes on at its own page, where the roast is. */
@@ -100,8 +111,8 @@ async function postAuth(path: string, body: object) {
   return response.json() as Promise<{ url?: string }>;
 }
 
-async function signIn(provider: "google" | "github") {
-  const { url } = await postAuth("sign-in/social", { provider });
+async function goToProvider(path: "sign-in/social" | "link-social", provider: Provider) {
+  const { url } = await postAuth(path, { provider });
   if (url) window.location.assign(url);
 }
 
@@ -110,10 +121,13 @@ async function signOut() {
   window.location.assign("/");
 }
 
+const PROVIDER_NAMES = { github: "GitHub", google: "Google" };
+
 export default function Home({ loaderData, actionData }: Route.ComponentProps) {
   const t = useStrings();
   if (!loaderData.user) return <Landing {...loaderData} prompt={loaderData.today.prompt} />;
-  const { user, unfinished, today } = loaderData;
+  const { user, unfinished, connect, today } = loaderData;
+  const provider = connect.provider && PROVIDER_NAMES[connect.provider];
   return (
     <>
       <SiteHeader nav>
@@ -125,8 +139,21 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         </button>
       </SiteHeader>
       <main>
+        {connect.notice && (
+          <p className="pendente" role={connect.notice === "done" ? "status" : "alert"}>
+            {t.connect[connect.notice]}
+          </p>
+        )}
         {unfinished && <Unfinished text={unfinished} now={today.prompt.day} free={user.freeLeft > 0} />}
         <TodaysPrompt {...today} user={user} outcome={actionData} />
+        {connect.provider && provider && (
+          <div className="pendente conectar">
+            <p>{t.connect.offer(provider)}</p>
+            <button type="button" className="btn vazado" onClick={() => goToProvider("link-social", connect.provider!)}>
+              {t.connect.go(provider)}
+            </button>
+          </div>
+        )}
       </main>
     </>
   );
@@ -135,7 +162,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
 type Today = Route.ComponentProps["loaderData"]["today"];
 
 /** Signed out: today's theme as the plane, what the practice is, and the way in. */
-function Landing({ google, loginFailed, prompt }: { google: boolean; loginFailed: boolean; prompt: Today["prompt"] }) {
+function Landing({ google, failed, prompt }: { google: boolean; failed: boolean; prompt: Today["prompt"] }) {
   const t = useStrings();
   const { sample } = t.landing;
   const lang = useLangOf(prompt.language);
@@ -156,17 +183,18 @@ function Landing({ google, loginFailed, prompt }: { google: boolean; loginFailed
           <div className="papel convite">
             <h1>{t.landing.heading}</h1>
             <p>{t.landing.pitch}</p>
-            {loginFailed && <p role="alert">{t.landing.loginFailed}</p>}
+            {failed && <p role="alert">{t.landing.loginFailed}</p>}
             <div className="acoes">
               {google && (
-                <button type="button" className="btn" onClick={() => signIn("google")}>
+                <button type="button" className="btn" onClick={() => goToProvider("sign-in/social", "google")}>
                   {t.landing.signIn("Google")}
                 </button>
               )}
-              <button type="button" className={google ? "btn vazado" : "btn"} onClick={() => signIn("github")}>
+              <button type="button" className={google ? "btn vazado" : "btn"} onClick={() => goToProvider("sign-in/social", "github")}>
                 {t.landing.signIn("GitHub")}
               </button>
             </div>
+            {google && <p className="privado">{t.landing.sameWay}</p>}
             <p className="privado">{t.landing.private}</p>
             <p className="privado">
               {t.landing.agree} <Link to="/termos">{t.legal.Terms}</Link>.

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import { prompt, promptWaiver, textReport, textReview, textVersion, user, userText } from "~/db/schema";
@@ -13,7 +13,7 @@ const MAX_TEXTS = 100;
 type Access = "sent" | "waived";
 /** How the author signs a public text, chosen each time they publish it. */
 export type PublishedAs = NonNullable<typeof userText.$inferSelect.publishedAs>;
-/** pending: reported, still public. hidden: by the AI, until the owner decides. removed: by the owner. */
+/** pending: reported, still public. hidden: down until the owner decides. removed: by the owner. */
 export type Moderation = NonNullable<typeof userText.$inferSelect.moderation>;
 
 // prompt.id is spelled out: with no join, drizzle would write a bare "id", which the subqueries take as theirs.
@@ -89,7 +89,7 @@ export async function setPublished(
   const result = await drizzle(d1)
     .update(userText)
     .set({ publishedAs: as, publishedAt: as && sql`coalesce(${userText.publishedAt}, ${now.getTime()})` })
-    .where(and(eq(userText.id, textId), eq(userText.userId, userId), as ? sql.raw(`${PUBLIC_VERSION} IS NOT NULL`) : undefined))
+    .where(and(eq(userText.id, textId), eq(userText.userId, userId), isNull(userText.erasedAt), as ? sql.raw(`${PUBLIC_VERSION} IS NOT NULL`) : undefined))
     .run();
   return result.meta.changes > 0;
 }
@@ -192,6 +192,8 @@ export type ReportedText = {
   body: string;
   version: number;
   moderation: Moderation;
+  /** Why the author wants it back up, maybe empty; null when they did not ask. */
+  appeal: string | null;
   /** The AI's reading of this version; undefined when there is none or it did not finish. */
   review?: Review;
   reports: Array<{ version: number; reason: string; createdAt: Date }>;
@@ -209,6 +211,7 @@ export async function listReported(d1: D1Database): Promise<ReportedText[]> {
       body: textVersion.body,
       version: textVersion.number,
       moderation: sql<Moderation>`${userText.moderation}`,
+      appeal: userText.appeal,
       verdict: textReview.verdict,
       category: textReview.category,
       quote: textReview.quote,
@@ -248,6 +251,23 @@ export async function countPending(d1: D1Database): Promise<number> {
   return row!.n;
 }
 
+/** Puts the author's own text that was taken down before the owner, once per takedown; false when there is none to put. */
+export async function appealTakedown(d1: D1Database, userId: string, textId: number, reason: string): Promise<boolean> {
+  const result = await drizzle(d1)
+    .update(userText)
+    .set({ moderation: "hidden", appeal: reason })
+    .where(
+      and(
+        eq(userText.id, textId),
+        eq(userText.userId, userId),
+        inArray(userText.moderation, ["hidden", "removed"]),
+        isNull(userText.appeal),
+      ),
+    )
+    .run();
+  return result.meta.changes > 0;
+}
+
 /** The owner's decision on a reported text: keep the version they read, public again if it was hidden, or remove the text. */
 export async function moderateText(
   d1: D1Database,
@@ -256,7 +276,7 @@ export async function moderateText(
 ): Promise<void> {
   await drizzle(d1)
     .update(userText)
-    .set(decision === "remove" ? { moderation: "removed" } : { moderation: null, keptVersion: decision.keep })
+    .set(decision === "remove" ? { moderation: "removed" } : { moderation: null, keptVersion: decision.keep, appeal: null })
     .where(and(eq(userText.id, textId), isNotNull(userText.moderation)))
     .run();
 }
