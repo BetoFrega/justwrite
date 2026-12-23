@@ -10,7 +10,7 @@ import { startPlatform } from "~/testing/platform";
 import { requestLanguage } from "./language.server";
 
 let user: AppUser | null = null;
-vi.mock("~/auth/auth.server", () => ({ getUser: async () => user, requireUser: async () => user }));
+vi.mock("~/auth/auth.server", () => ({ getUser: async () => user, requireUser: async () => user, hasGoogle: () => false }));
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let env: Env;

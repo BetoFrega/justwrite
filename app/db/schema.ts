@@ -23,6 +23,7 @@ export const user = sqliteTable("user", {
   image: text("image"),
   // Picked with the PT/EN buttons; null until then.
   language: text("language", { enum: LANGUAGES }),
+  // Empty for who signs in with Google.
   githubLogin: text("github_login").notNull(),
   // Null when GitHub sent no valid date; a later PR denies the signup bonus then.
   githubCreatedAt: integer("github_created_at", { mode: "timestamp_ms" }),
@@ -273,6 +274,7 @@ export const creditEntry = sqliteTable(
       .references(() => user.id),
     delta: integer("delta").notNull(),
     reason: text("reason", { enum: ["bonus", "roast", "refund"] }).notNull(),
+    // The GitHub account id, or "google:" and the Google one.
     githubAccountId: text("github_account_id").unique(),
     bonusMonth: text("bonus_month"),
     roastId: integer("roast_id").references(() => roast.id),

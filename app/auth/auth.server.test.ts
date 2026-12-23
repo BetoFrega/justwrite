@@ -25,17 +25,17 @@ beforeAll(async () => {
 afterAll(() => proxy?.dispose());
 
 // Calls the /api/auth/* resource route the way React Router does.
-function callAuthRoute(path: string, init: RequestInit & { ip: string }) {
+function callAuthRoute(path: string, init: RequestInit & { ip: string }, routeEnv = env) {
   const headers = new Headers(init.headers);
   headers.set("cf-connecting-ip", init.ip);
   const request = new Request(`${ORIGIN}/api/auth/${path}`, { ...init, headers });
   const context = new RouterContextProvider();
-  context.set(envContext, env);
+  context.set(envContext, routeEnv);
   const args = { request, context, params: {} } as never;
   return request.method === "GET" ? loader(args) : action(args);
 }
 
-// The route must ignore this body: more scopes, a provider parameter, foreign redirects.
+// The route must ignore this body, but for a provider it has: more scopes, a provider parameter, foreign redirects.
 const HOSTILE_BODY = JSON.stringify({
   provider: "google",
   callbackURL: "https://evil.example/",
@@ -43,8 +43,8 @@ const HOSTILE_BODY = JSON.stringify({
   scopes: ["repo", "delete_repo"],
   additionalParams: { login: "victim" },
 });
-const post = (path: string, ip: string, headers: HeadersInit, body?: string) =>
-  callAuthRoute(path, { method: "POST", ip, headers: { Origin: ORIGIN, ...headers }, body });
+const post = (path: string, ip: string, headers: HeadersInit, body?: string, routeEnv = env) =>
+  callAuthRoute(path, { method: "POST", ip, headers: { Origin: ORIGIN, ...headers }, body }, routeEnv);
 const signInSocial = (ip: string) =>
   post("sign-in/social", ip, { "Content-Type": "application/json" }, HOSTILE_BODY);
 const cookieHeader = (response: Response) =>
@@ -72,6 +72,45 @@ test("GitHub sign-in ignores the client body, asks only for read:user and writes
   expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback/github`);
   expectHostCookies(response, ["oauth_state"]);
   expect(await count("verification")).toBe(0);
+});
+
+test("Google sign-in, once configured, asks for no email and signs in one user per Google id", async () => {
+  const withGoogle = { ...env, GOOGLE_CLIENT_ID: "google-id", GOOGLE_CLIENT_SECRET: "google-secret" };
+  const start = await post("sign-in/social", "10.0.1.1", { "Content-Type": "application/json" }, HOSTILE_BODY, withGoogle);
+  const url = new URL(((await start.json()) as { url: string }).url);
+  expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+  expect(url.searchParams.get("scope")).toBe("openid profile");
+  expect(url.searchParams.get("login")).toBeNull();
+  expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback/google`);
+
+  const claims = { iss: "https://accounts.google.com", aud: "google-id", sub: "1234567890", name: "Escritora" };
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const idToken = `${part({ alg: "RS256" })}.${part(claims)}.x`;
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input) === "https://oauth2.googleapis.com/token"
+      ? Response.json({ access_token: "ya29", id_token: idToken, token_type: "Bearer", expires_in: 3600 })
+      : realFetch(input, init),
+  );
+  try {
+    const back = await callAuthRoute(
+      `callback/google?code=abc&state=${url.searchParams.get("state")}`,
+      { method: "GET", ip: "10.0.1.1", headers: { Cookie: cookieHeader(start) } },
+      withGoogle,
+    );
+    expect(back.headers.get("Location")).toBe("/");
+    const user = await requireUser(new Request(ORIGIN, { headers: { Cookie: cookieHeader(back) } }), withGoogle);
+    expect(user.name).toBe("Escritora");
+    const row = await env.DB.prepare(
+      "SELECT u.email, u.image, a.account_id, a.access_token, a.id_token FROM user u JOIN account a ON a.user_id = u.id WHERE u.id = ?",
+    )
+      .bind(user.id)
+      .first();
+    expect(row).toEqual({ email: "google-1234567890@justwrite.invalid", image: null, account_id: "1234567890", access_token: null, id_token: null });
+    await env.DB.prepare("DELETE FROM user WHERE id = ?").bind(user.id).run();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 test("refuses email/password and cross-site sign-out", async () => {

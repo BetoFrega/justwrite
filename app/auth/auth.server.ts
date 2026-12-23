@@ -6,14 +6,17 @@ import { redirect } from "react-router";
 import * as schema from "~/db/schema";
 import { type Language, LANGUAGES } from "~/domain/language";
 import { githubProfileToUser } from "./github-profile";
+import { googleProfileToUser } from "./google-profile";
 
-/** Where a failed GitHub sign-in lands; home shows a message for it. */
+/** Where a failed sign-in lands; home shows a message for it. */
 export const LOGIN_ERROR_URL = "/?erro=login";
 
-// We never call GitHub on the user's behalf, so provider tokens are not stored.
+// We never call GitHub or Google on the user's behalf, so provider tokens are not stored.
 const withoutTokens = <T extends object>(account: T) => ({
   data: { ...account, accessToken: null, refreshToken: null, idToken: null },
 });
+
+export const hasGoogle = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
 export function createAuth(env: Env) {
   if ((env.BETTER_AUTH_SECRET ?? "").length < 32) {
@@ -35,6 +38,16 @@ export function createAuth(env: Env) {
         scope: ["read:user"],
         mapProfileToUser: (profile) => githubProfileToUser(profile as unknown as Record<string, unknown>),
       },
+      ...(hasGoogle(env) && {
+        google: {
+          clientId: env.GOOGLE_CLIENT_ID!,
+          clientSecret: env.GOOGLE_CLIENT_SECRET,
+          disableDefaultScope: true,
+          scope: ["openid", "profile"],
+          includeGrantedScopes: false,
+          mapProfileToUser: googleProfileToUser,
+        },
+      }),
     },
     user: {
       // Set from the GitHub profile on sign-up. They stay input fields because Better
@@ -50,8 +63,8 @@ export function createAuth(env: Env) {
       // OAuth state lives in an encrypted cookie: starting a sign-in writes nothing to D1.
       storeStateStrategy: "cookie",
       // Lets a sign-in adopt a user row a partial sign-up left without its account.
-      // Safe only because the email is synthetic and keyed by the GitHub id.
-      accountLinking: { trustedProviders: ["github"], requireLocalEmailVerified: false },
+      // Safe only because the email is synthetic and keyed by the provider and its id.
+      accountLinking: { trustedProviders: ["github", "google"], requireLocalEmailVerified: false },
     },
     databaseHooks: {
       account: {

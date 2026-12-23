@@ -15,8 +15,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const SIGNUP = Date.parse("2026-12-10T12:00:00Z");
 const NOW = new Date("2026-12-21T12:00:00Z");
 
-/** A GitHub user who signed up at `signup` with a GitHub account `ageDays` old (null: unknown). */
-async function signUp(id: string, githubId: string, ageDays: number | null, signup = SIGNUP) {
+/** A user who signed up at `signup` with a GitHub account `ageDays` old (null: unknown, as from Google). */
+async function signUp(id: string, accountId: string, ageDays: number | null, signup = SIGNUP, provider = "github") {
   await db.batch([
     db
       .prepare(
@@ -27,9 +27,9 @@ async function signUp(id: string, githubId: string, ageDays: number | null, sign
     db
       .prepare(
         `INSERT INTO account (id, account_id, provider_id, user_id, created_at, updated_at)
-         VALUES (?1 || '-gh', ?2, 'github', ?1, ?3, ?3)`,
+         VALUES (?1 || '-gh', ?2, ?4, ?1, ?3, ?3)`,
       )
-      .bind(id, githubId, signup),
+      .bind(id, accountId, signup, provider),
   ]);
 }
 
@@ -47,6 +47,17 @@ test("the bonus is three credits once, for GitHub accounts over 30 days old at s
   // Thirty days later the young account is old enough, but it was not at signup.
   const later = new Date(NOW.getTime() + 30 * DAY);
   expect(await Promise.all(["young", "unknown"].map((id) => settleCredits(db, id, later)))).toEqual([0, 0]);
+});
+
+test("a Google account gets the bonus once too, apart from a GitHub account with the same id", async () => {
+  await signUp("gh", "150", 31);
+  await signUp("goo", "150", null, SIGNUP, "google");
+  expect(await settleCredits(db, "gh", NOW)).toBe(3);
+  expect(await settleCredits(db, "goo", NOW)).toBe(3);
+
+  await db.prepare("DELETE FROM account WHERE user_id = 'goo'").run();
+  await signUp("goo2", "150", null, SIGNUP, "google");
+  expect(await settleCredits(db, "goo2", NOW)).toBe(0);
 });
 
 test("a new user row for the same GitHub account gets no second bonus", async () => {

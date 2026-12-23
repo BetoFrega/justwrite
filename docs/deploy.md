@@ -120,6 +120,24 @@ Faça na ordem, com uma conta GitHub com mais de 30 dias (ela ganha o bônus de 
 
 Se o login falhar, confira primeiro as duas URLs do OAuth app e os segredos (`npx wrangler secret list`).
 
+## Login com Google (opcional)
+
+Sem estes passos, a entrada mostra só **Entrar com GitHub**.
+
+1. Em https://console.cloud.google.com/auth/overview, crie ou escolha um projeto e configure a tela de consentimento: nome `justwrite`, público **External**.
+2. Em https://console.cloud.google.com/auth/clients, crie um cliente do tipo **Web application**, com a **Authorized redirect URI** `https://justwrite.frega.dev/api/auth/callback/google`. Copie o **Client ID** e o **Client secret**.
+3. Em https://console.cloud.google.com/auth/audience, publique o app (**In production**). Em **Testing**, só entram os usuários de teste cadastrados. O código pede só `openid` e `profile`.
+4. Na raiz do repositório, grave os dois segredos. Cada comando pede o valor e publica na hora:
+
+```bash
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+```
+
+**Confira:** a entrada mostra **Entrar com Google**, e o login volta para a home com o seu nome.
+
+**Desfazer:** `npx wrangler secret delete GOOGLE_CLIENT_ID` esconde o botão. Quem já entrou com Google fica sem acesso à própria conta até o segredo voltar, quando a sessão acabar.
+
 ## 8. Suíte de injeção contra os modelos (pendente)
 
 A suíte de prompt injection (`scripts/roast-injection-live.ts`) roda as 37 chamadas contra cada modelo de `ROAST_MODELS`, mas ainda não rodou inteira contra eles: os resultados em `docs/roast-injection-results.md` são do Gemma, um modelo anterior. Em 2026-12-22, parte dos casos rodou no Sonnet e nenhum ataque funcionou: 14 com as instruções novas em português e 22 com as anteriores. O caso `html-script` foi barrado pelo AI Gateway nas duas vezes. DeepSeek e glm-5.3 não foram testados. Ela custa dinheiro (estimativa: até ~US$ 2,80 por rodada, ~US$ 1,85 dele no Sonnet), então você decide quando. Rode de novo sempre que a lista de modelos mudar. O comando está no começo do script; ele precisa de um token da API com permissão de Workers AI e de AI Gateway (Run).
@@ -154,7 +172,7 @@ Os valores por chamada são **estimativas**, supondo uns 3 caracteres de pt-BR p
 | Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | 300 × US$ 0,07: até ~US$ 21 por dia; ~US$ 0,90 num dia típico no teto, todo no DeepSeek (300 × US$ 0,003) |
 | Roast pago | 100 tentativas por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto | 100 × US$ 0,056: até ~US$ 5,60 por dia |
 | Reembolsos | 2 por usuário a cada 24 horas (`REFUNDS_PER_DAY`) | um roast que falha devolve o crédito, mas a chamada já foi paga |
-| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 8,40 no pior caso, dentro do teto do roast pago |
+| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias ou conta Google, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 8,40 no pior caso, dentro do teto do roast pago |
 
 Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 27 (US$ 21 do roast grátis no teto + US$ 5,60 do pago no teto + US$ 0,20 da geração) e o pior mês em ~US$ 800 (30 × US$ 26,80), além da assinatura do Workers Paid. O pior caso supõe o Sonnet fora do ar o mês todo, o DeepSeek falhando sempre e o glm-5.3 com a saída no teto. O alerta de orçamento do passo 5 avisa antes disso.
 

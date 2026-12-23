@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { MAX_VERSIONS } from "~/domain/limits";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { startPlatform } from "~/testing/platform";
-import { getText, listMyTexts, saveDraft, sendVersion } from "./texts.server";
+import { getText, getUnfinishedText, listMyTexts, saveDraft, sendVersion } from "./texts.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -208,4 +208,33 @@ test("a draft carries its theme's deadline, set by anyone's first send, and clos
   expect(await states(at(73, -1))).toEqual(twice({ status: "draft", closesAt: at(73) }));
   expect(await states(at(73))).toEqual(twice({ status: "closed", closesAt: at(73) }));
   expect(await saveDraft(db, "ana", today, { ...POEM, body: "Tarde." }, at(73))).toEqual({ error: "prompt_closed" });
+});
+
+test("the text of another theme that still takes work is found until its deadline, the soonest first", async () => {
+  const [monday, tuesday] = [today, today + 1];
+  const unfinished = (now: Date, promptId = tuesday) => getUnfinishedText(db, "ana", promptId, now);
+  await send("bia", T0);
+  await saveDraft(db, "ana", monday, { title: "", body: "Comecei." }, at(1));
+
+  expect(await unfinished(at(1), monday)).toBeNull();
+  expect(await unfinished(at(30))).toMatchObject({ sent: false, title: "", until: at(72) });
+  expect(await unfinished(at(72))).toBeNull();
+  await send("ana", at(40));
+  expect(await unfinished(at(41))).toMatchObject({ sent: true, title: "Chuva", until: at(64) });
+  expect(await getUnfinishedText(db, "bia", tuesday, at(23))).toMatchObject({ until: at(24) });
+  await send("ana", at(41), POEM, tuesday);
+  expect(await unfinished(at(42), 0)).toMatchObject({ until: at(64) });
+  expect(await unfinished(at(64))).toBeNull();
+});
+
+test("an emptied draft, or one whose theme was given up, is not work to finish", async () => {
+  await send("bia", T0);
+  await saveDraft(db, "ana", today, { title: "", body: "" }, at(1));
+  expect(await getUnfinishedText(db, "ana", 0, at(2))).toBeNull();
+
+  await saveDraft(db, "ana", today, POEM, at(2));
+  expect(await getUnfinishedText(db, "ana", 0, at(3))).not.toBeNull();
+  await db.prepare("INSERT INTO prompt_waiver (user_id, prompt_id, created_at) VALUES ('ana', ?, 0)").bind(today).run();
+  expect(await getUnfinishedText(db, "ana", 0, at(3))).toBeNull();
+  await db.prepare("DELETE FROM prompt_waiver").run();
 });
