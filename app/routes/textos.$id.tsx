@@ -14,14 +14,14 @@ import {
 import { getUser, requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
-import { constraintTexts, wordRange } from "~/domain/prompt";
+import { shownPrompt } from "~/domain/prompt";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
 import { RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
 import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, PromptPlane, SavedNote, stateLabel, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
 import { parseEditorForm, readForm, requireFields, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
-import { type Moderation, type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
+import { type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
 import { type Draft, getText } from "~/texts/texts.server";
 import { sameDraft } from "~/texts/use-draft";
 import { ContinueFrom, DRAFT, here, type Shown, type Stop, Tabs, Trail, Work } from "~/texts/versions";
@@ -48,13 +48,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     publicVersion: await publicVersion(env.DB, text.id),
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
-    prompt: {
-      id: prompt.id,
-      language: prompt.language,
-      theme: prompt.theme,
-      constraints: constraintTexts(prompt, prompt.language),
-      wordRange: wordRange(prompt),
-    },
+    prompt: shownPrompt(prompt),
   };
 }
 
@@ -88,7 +82,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
     requireFields(fields, ["intent"]);
     const done = await setPublished(env.DB, user.id, Number(params.id), PUBLISHING[fields.intent], new Date());
     if (!done) throw data("Texto não encontrado.", { status: 404 });
-    return { intent: "publicar" as const, outcome: { done } };
+    return null;
   }
   if (!isRoastIntent(fields.intent)) {
     const saved = await runEditorForm(context, user.id, parseEditorForm(fields));
@@ -227,16 +221,9 @@ function AskForRoast(props: {
 }
 
 /** Who reads the text, and the way to change it. Publishing says what others will see, and asks how to sign it. */
-function Publishing({ textId, promptId, author, published, version, moderation, failed }: {
-  textId: number;
-  promptId: number;
-  author: string;
-  published: PublishedAs | null;
-  /** The one others read; null when none met every constraint. */
-  version: number | null;
-  moderation: Moderation | null;
-  failed: boolean;
-}) {
+function Publishing({ text, failed }: { text: Route.ComponentProps["loaderData"]; failed: boolean }) {
+  // version: the one others read; null when none met every constraint.
+  const { id, prompt, author, published, publicVersion: version, moderation } = text;
   const t = useStrings();
   const { search } = useLocation();
   const problem = failed && <p role="alert">{t.errors.not_saved}</p>;
@@ -247,7 +234,7 @@ function Publishing({ textId, promptId, author, published, version, moderation, 
     return (
       <Form method="post" action={search} replace preventScrollReset className="publicacao">
         <p>
-          {published === "name" ? t.publishing.public(author) : t.publishing.publicAnonymous} {t.publishing.showing(version)} <Link to={`/temas/${promptId}/${textId}`}>{t.publishing.see}</Link>
+          {published === "name" ? t.publishing.public(author) : t.publishing.publicAnonymous} {t.publishing.showing(version)} <Link to={`/temas/${prompt.id}/${id}`}>{t.publishing.see}</Link>
         </p>
         <button type="submit" name="intent" value="recolher" className="lk">
           {t.publishing.withdraw}
@@ -325,8 +312,8 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const navigate = useNavigate();
   const address = useAddress();
   // Roast, vote and thumbs-down outcomes show beside the version; the editor's go to the editor.
-  const publishing = actionData?.intent === "publicar" ? actionData.outcome : undefined;
-  const roastOutcome = actionData && "outcome" in actionData && actionData.intent !== "publicar" ? actionData.outcome : undefined;
+  const notPublished = actionData?.intent === "publicar";
+  const roastOutcome = actionData && "outcome" in actionData && !notPublished ? actionData.outcome : undefined;
   const failure = roastOutcome && "error" in roastOutcome ? roastOutcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
   const desk = useDesk({ userId: loaderData.userId, promptId: prompt.id, draft: loaderData, outcome: editorOutcome });
@@ -569,18 +556,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
           <div className="estado">
             <p>{stateLabel(state, t)}</p>
             {open && <SavedNote desk={desk} />}
-            {latest && (
-              <Publishing
-                key={String(loaderData.published)}
-                textId={id}
-                promptId={prompt.id}
-                author={loaderData.author}
-                published={loaderData.published}
-                version={loaderData.publicVersion}
-                moderation={loaderData.moderation}
-                failed={!!publishing && "error" in publishing}
-              />
-            )}
+            {latest && <Publishing text={loaderData} failed={notPublished} />}
           </div>
         </PromptPlane>
         <div className="versoes">

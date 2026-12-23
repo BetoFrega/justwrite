@@ -61,6 +61,25 @@ export const constraintTexts = (content: PromptContent, language: Language): str
   ...content.freeConstraints,
 ];
 
+/** What the pages show of a prompt. day: when it was, or is, today's. */
+export type ShownPrompt = {
+  id: number;
+  language: Language;
+  theme: string;
+  constraints: string[];
+  wordRange: { min: number; max: number };
+  day?: Date;
+};
+
+export const shownPrompt = (prompt: PromptContent & { id: number; language: Language }, day?: Date): ShownPrompt => ({
+  id: prompt.id,
+  language: prompt.language,
+  theme: prompt.theme,
+  constraints: constraintTexts(prompt, prompt.language),
+  wordRange: wordRange(prompt),
+  day,
+});
+
 /** parsePromptContent guarantees exactly one word range. */
 export function wordRange(content: PromptContent): { min: number; max: number } {
   const range = content.checks.find((c) => c.kind === "word_range");

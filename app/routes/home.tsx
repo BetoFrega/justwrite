@@ -4,7 +4,7 @@ import { getUser } from "~/auth/auth.server";
 import { isOwner } from "~/auth/owner.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
-import { constraintTexts, wordRange } from "~/domain/prompt";
+import { shownPrompt } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { orKeepEditor } from "~/texts/editor.client-action";
@@ -33,28 +33,22 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const loginFailed = new URL(request.url).searchParams.get("erro") === "login";
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
-  const shown = {
-    id: prompt.id,
-    language: prompt.language,
-    theme: prompt.theme,
-    constraints: constraintTexts(prompt, prompt.language),
-    wordRange: wordRange(prompt),
-    day: now,
-  };
+  const shown = { ...shownPrompt(prompt), day: now };
   if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
-  const text = await getText(env.DB, user.id, { promptId: prompt.id }, now);
+  const [text, credits, toReview, publicCount, waived] = await Promise.all([
+    getText(env.DB, user.id, { promptId: prompt.id }, now),
+    settleCredits(env.DB, user.id, now),
+    isOwner(env, user.id).then((owner) => (owner ? countPending(env.DB) : 0)),
+    countPublic(env.DB, prompt.id),
+    hasWaived(env.DB, user.id, prompt.id),
+  ]);
   return {
-    user: {
-      id: user.id,
-      name: user.name,
-      credits: await settleCredits(env.DB, user.id, now),
-      toReview: (await isOwner(env, user.id)) ? await countPending(env.DB) : 0,
-    },
+    user: { id: user.id, name: user.name, credits, toReview },
     loginFailed,
     today: {
       prompt: shown,
-      publicCount: await countPublic(env.DB, prompt.id),
-      waived: await hasWaived(env.DB, user.id, prompt.id),
+      publicCount,
+      waived,
       text: text && {
         id: text.id,
         title: text.title,

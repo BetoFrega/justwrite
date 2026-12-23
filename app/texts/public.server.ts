@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import { prompt, promptWaiver, textReport, textReview, textVersion, user, userText } from "~/db/schema";
@@ -10,27 +10,11 @@ const MAX_THEMES = 60;
 const MAX_TEXTS = 100;
 
 /** What lets a user read a prompt's public texts: having sent their own, or having given the prompt up. */
-export type Access = "sent" | "waived";
+type Access = "sent" | "waived";
 /** How the author signs a public text, chosen each time they publish it. */
-export type PublishedAs = "name" | "anonymous";
+export type PublishedAs = NonNullable<typeof userText.$inferSelect.publishedAs>;
 /** pending: reported, still public. hidden: by the AI, until the owner decides. removed: by the owner. */
-export type Moderation = "pending" | "hidden" | "removed";
-export type PublicTheme = {
-  id: number;
-  theme: string;
-  language: Language;
-  firstSubmissionAt: Date;
-  count: number;
-  access: Access | null;
-};
-/** author: null when the text is anonymous. */
-export type PublicSummary = { id: number; title: string; author: string | null; mine: boolean };
-export type Theme = {
-  prompt: SpentPrompt;
-  count: number;
-  /** null: the reader has to write or give up first, and gets no title or author. */
-  reading: { access: Access; texts: PublicSummary[] } | null;
-};
+export type Moderation = NonNullable<typeof userText.$inferSelect.moderation>;
 
 // prompt.id is spelled out: with no join, drizzle would write a bare "id", which the subqueries take as theirs.
 const accessOf = (userId: string) => sql<Access | null>`CASE
@@ -40,8 +24,8 @@ const accessOf = (userId: string) => sql<Access | null>`CASE
 END`;
 
 // What others may read: public, and neither hidden nor removed.
-const visible = and(isNotNull(userText.publishedAt), or(isNull(userText.moderation), eq(userText.moderation, "pending")));
-const VISIBLE = "published_at IS NOT NULL AND (moderation IS NULL OR moderation = 'pending')";
+const VISIBLE = "text.published_at IS NOT NULL AND (text.moderation IS NULL OR text.moderation = 'pending')";
+export const visible = sql.raw(VISIBLE);
 
 // The latest version of a text that met every constraint, null when none did: the code's checks all
 // passed, and one of its roasts found all the free constraints met. Only such a version is public.
@@ -111,12 +95,11 @@ export async function setPublished(
 }
 
 /** Themes in a language that have public texts, newest first. */
-export function listPublicThemes(d1: D1Database, userId: string, language: Language): Promise<PublicTheme[]> {
+export function listPublicThemes(d1: D1Database, userId: string, language: Language) {
   return drizzle(d1)
     .select({
       id: prompt.id,
       theme: prompt.theme,
-      language: prompt.language,
       // A prompt with texts was spent, so it has a first submission.
       firstSubmissionAt: sql<Date>`${prompt.firstSubmissionAt}`.mapWith(prompt.firstSubmissionAt),
       count: count(),
@@ -134,18 +117,25 @@ export function listPublicThemes(d1: D1Database, userId: string, language: Langu
 // The name of an anonymous author never leaves the database.
 const shownAuthor = sql<string | null>`CASE ${userText.publishedAs} WHEN 'name' THEN ${user.name} END`;
 
+const isMine = (userId: string) => sql<boolean>`${userText.userId} = ${userId}`.mapWith(Boolean);
+
 const shownVersion = and(eq(textVersion.textId, userText.id), sql`${textVersion.number} = ${sql.raw(PUBLIC_VERSION)}`);
 
-/** A theme and, for who may read them, its public texts. A queued prompt is undefined: its theme is still a secret. */
-export async function getTheme(d1: D1Database, userId: string, promptId: number): Promise<Theme | undefined> {
+/**
+ * A theme and what lets the user read its texts; null access: they have to write or give up first.
+ * A queued prompt is undefined: its theme is still a secret.
+ */
+export async function getTheme(d1: D1Database, userId: string, promptId: number): Promise<{ prompt: SpentPrompt; access: Access | null } | undefined> {
   const found = await getPrompt(d1, promptId);
   if (found?.status !== "spent") return undefined;
-  const db = drizzle(d1);
-  const { access } = (await db.select({ access: accessOf(userId) }).from(prompt).where(eq(prompt.id, promptId)).get())!;
-  const total = await countPublic(d1, promptId);
-  if (!access) return { prompt: found, count: total, reading: null };
-  const rows = await db
-    .select({ id: userText.id, title: textVersion.title, author: shownAuthor, authorId: user.id })
+  const row = await drizzle(d1).select({ access: accessOf(userId) }).from(prompt).where(eq(prompt.id, promptId)).get();
+  return { prompt: found, access: row!.access };
+}
+
+/** The public texts of a prompt, latest published first; author is null when anonymous. Callers check the reader's access first. */
+export function listPublicTexts(d1: D1Database, userId: string, promptId: number) {
+  return drizzle(d1)
+    .select({ id: userText.id, title: textVersion.title, author: shownAuthor, mine: isMine(userId) })
     .from(userText)
     .innerJoin(textVersion, shownVersion)
     .innerJoin(user, eq(user.id, userText.userId))
@@ -153,22 +143,17 @@ export async function getTheme(d1: D1Database, userId: string, promptId: number)
     .orderBy(desc(userText.publishedAt), desc(userText.id))
     .limit(MAX_TEXTS)
     .all();
-  const texts = rows.map(({ authorId, ...text }) => ({ ...text, mine: authorId === userId }));
-  return { prompt: found, count: total, reading: { access, texts } };
 }
 
 /** The version others read of one public text of a prompt. Callers check the reader's access first. */
-export async function getPublicText(d1: D1Database, userId: string, promptId: number, textId: number) {
-  const row = await drizzle(d1)
-    .select({ title: textVersion.title, body: textVersion.body, author: shownAuthor, authorId: user.id })
+export function getPublicText(d1: D1Database, userId: string, promptId: number, textId: number) {
+  return drizzle(d1)
+    .select({ title: textVersion.title, body: textVersion.body, author: shownAuthor, mine: isMine(userId) })
     .from(userText)
     .innerJoin(textVersion, shownVersion)
     .innerJoin(user, eq(user.id, userText.userId))
     .where(and(eq(userText.id, textId), eq(userText.promptId, promptId), visible))
     .get();
-  if (!row) return undefined;
-  const { authorId, ...text } = row;
-  return { ...text, mine: authorId === userId };
 }
 
 /**
@@ -255,7 +240,11 @@ export async function listReported(d1: D1Database): Promise<ReportedText[]> {
 }
 
 export async function countPending(d1: D1Database): Promise<number> {
-  const row = await drizzle(d1).select({ n: count() }).from(userText).where(or(eq(userText.moderation, "pending"), eq(userText.moderation, "hidden"))).get();
+  const row = await drizzle(d1)
+    .select({ n: count() })
+    .from(userText)
+    .where(inArray(userText.moderation, ["pending", "hidden"]))
+    .get();
   return row!.n;
 }
 
@@ -264,11 +253,10 @@ export async function moderateText(
   d1: D1Database,
   textId: number,
   decision: { keep: number } | "remove",
-): Promise<boolean> {
-  const result = await drizzle(d1)
+): Promise<void> {
+  await drizzle(d1)
     .update(userText)
     .set(decision === "remove" ? { moderation: "removed" } : { moderation: null, keptVersion: decision.keep })
     .where(and(eq(userText.id, textId), isNotNull(userText.moderation)))
     .run();
-  return result.meta.changes > 0;
 }

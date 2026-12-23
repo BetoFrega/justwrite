@@ -2,7 +2,7 @@ import { data, Form, Link, redirect } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext, executionContext } from "~/context";
-import { constraintTexts, wordRange } from "~/domain/prompt";
+import { shownPrompt } from "~/domain/prompt";
 import { MAX_REASON } from "~/domain/limits";
 import { countCodePoints, normalizeText } from "~/domain/text";
 import { reviewModel, reviewReported } from "~/moderation/review.server";
@@ -24,19 +24,12 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   if (!theme) throw data("Tema não encontrado.", { status: 404 });
   const { prompt } = theme;
   // A shared link leads to the choice between writing and reading; it never shows the text first.
-  if (!theme.reading) throw redirect(`/temas/${prompt.id}`);
+  if (!theme.access) throw redirect(`/temas/${prompt.id}`);
   const text = await getPublicText(env.DB, user.id, prompt.id, Number(params.texto));
   if (!text) throw data("Texto não encontrado.", { status: 404 });
   return {
     text,
-    prompt: {
-      id: prompt.id,
-      language: prompt.language,
-      theme: prompt.theme,
-      constraints: constraintTexts(prompt, prompt.language),
-      wordRange: wordRange(prompt),
-      day: prompt.firstSubmissionAt,
-    },
+    prompt: shownPrompt(prompt, prompt.firstSubmissionAt),
   };
 }
 
@@ -54,7 +47,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   const ref = { promptId: Number(params.id), textId: Number(params.texto) };
   const theme = await getTheme(env.DB, user.id, ref.promptId);
   const now = new Date();
-  const version = theme?.reading ? await reportText(env.DB, user.id, ref, reason, now) : undefined;
+  const version = theme?.access ? await reportText(env.DB, user.id, ref, reason, now) : undefined;
   if (version === undefined) throw data("Texto não encontrado.", { status: 404 });
   const review = reviewReported(env.DB, reviewModel(env.AI), { textId: ref.textId, version }, now);
   context.get(executionContext).waitUntil(review);

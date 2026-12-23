@@ -85,7 +85,6 @@ const PT = {
     public: (name: string) => `Público, assinado por ${name}.`,
     publicAnonymous: "Público, como anônimo.",
     publish: "Tornar público",
-    /** Read before confirming. */
     /** version: the latest that met every constraint. */
     showing: (version: number) => `Os outros leem a versão ${version}, a última que cumpriu todas as restrições.`,
     notYet: "Só você lê este texto. Para torná-lo público, uma versão precisa cumprir todas as restrições na crítica.",
