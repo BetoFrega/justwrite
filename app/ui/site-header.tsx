@@ -9,8 +9,7 @@ export function SiteHeader({ nav = false, children }: { nav?: boolean; children?
   return (
     <header className="topo">
       <Link className="marca" to="/" aria-label="justwrite">
-        <span>just</span>
-        <span>write</span>
+        just<span>w</span>rite
       </Link>
       {nav && (
         <nav aria-label={t.label}>
