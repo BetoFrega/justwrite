@@ -71,7 +71,7 @@ a {
   white-space: nowrap;
 }
 
-/* header: "just" inside the plane, "write" across the blue edge */
+/* header: the "w", the center of the 3x3 logo, inside the plane */
 .topo {
   display: flex;
   align-items: center;
@@ -81,19 +81,17 @@ a {
 }
 .marca {
   display: inline-flex;
+  align-items: center;
   font: 760 20px/1 var(--ui);
   font-stretch: 125%;
   letter-spacing: -0.01em;
   text-decoration: none;
   color: var(--tinta);
 }
-.marca span:first-child {
+.marca span {
   background: var(--amarelo);
-  padding: 6px 10px 6px 8px;
-  border-right: 4px solid var(--azul);
-}
-.marca span:last-child {
-  padding: 6px 0 6px 3px;
+  padding: 6px 5px;
+  margin: 0 2px;
 }
 .topo nav {
   display: flex;
