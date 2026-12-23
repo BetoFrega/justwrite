@@ -8,11 +8,12 @@ export const BONUSES_PER_MONTH = 50;
 export const MIN_GITHUB_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Grants the signup bonus once per GitHub or Google account (account.account_id, the stable id; never
- * the login), only while the month's bonuses are under the cap. A GitHub account must have been older
- * than MIN_GITHUB_AGE_MS at signup; Google does not say how old its accounts are. One statement: the
- * cap and the unique id hold under concurrency. Only in the São Paulo month of signup: a user over
- * that month's cap never gets it, so no backlog of eligible accounts waits to drain later months.
+ * Grants the signup bonus once per user and per GitHub or Google account (account.account_id, the
+ * stable id; never the login), only while the month's bonuses are under the cap. A GitHub account
+ * must have been older than MIN_GITHUB_AGE_MS at signup; Google does not say how old its accounts
+ * are. One statement: the cap and the unique id hold under concurrency. Only in the São Paulo month
+ * of signup: a user over that month's cap never gets it, so no backlog of eligible accounts waits
+ * to drain later months.
  */
 const grantBonus = (d1: D1Database, userId: string, now: Date) => {
   const month = saoPauloDay(now).slice(0, 7);
@@ -21,8 +22,10 @@ const grantBonus = (d1: D1Database, userId: string, now: Date) => {
       `INSERT INTO credit_entry (user_id, delta, reason, github_account_id, bonus_month, created_at)
        SELECT u.id, ?2, 'bonus', iif(a.provider_id = 'google', 'google:', '') || a.account_id, ?3, ?4
        FROM user u JOIN account a ON a.user_id = u.id
-       WHERE u.id = ?1 AND (a.provider_id = 'google' OR u.github_created_at <= u.created_at - ?5) AND u.created_at >= ?7
+       WHERE u.id = ?1 AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.user_id = u.id AND e.reason = 'bonus')
+         AND (a.provider_id = 'google' OR u.github_created_at <= u.created_at - ?5) AND u.created_at >= ?7
          AND (SELECT count(*) FROM credit_entry WHERE bonus_month = ?3) < ?6
+       ORDER BY a.provider_id LIMIT 1
        ON CONFLICT DO NOTHING`,
     )
     .bind(

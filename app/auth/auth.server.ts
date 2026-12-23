@@ -64,7 +64,8 @@ export function createAuth(env: Env) {
       storeStateStrategy: "cookie",
       // Lets a sign-in adopt a user row a partial sign-up left without its account.
       // Safe only because the email is synthetic and keyed by the provider and its id.
-      accountLinking: { trustedProviders: ["github", "google"], requireLocalEmailVerified: false },
+      // Those emails never match across providers, so connecting a second one must accept different emails.
+      accountLinking: { trustedProviders: ["github", "google"], requireLocalEmailVerified: false, allowDifferentEmails: true },
     },
     databaseHooks: {
       account: {

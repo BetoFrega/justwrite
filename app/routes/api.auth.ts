@@ -5,15 +5,20 @@ import { envContext } from "~/context";
 import type { Route } from "./+types/api.auth";
 
 const SIGN_IN = "/api/auth/sign-in/social";
+// Adds a provider to the signed-in user.
+const CONNECT = "/api/auth/link-social";
 const CALLBACKS = ["/api/auth/callback/github", "/api/auth/callback/google"];
 // Only these Better Auth endpoints are reachable over HTTP; everything else is 404.
-const PUBLIC_AUTH_PATHS = new Set([SIGN_IN, ...CALLBACKS, "/api/auth/sign-out"]);
+const PUBLIC_AUTH_PATHS = new Set([SIGN_IN, CONNECT, ...CALLBACKS, "/api/auth/sign-out"]);
 
 /** Only the choice of provider is read from the client: it cannot add scopes, parameters or redirect targets. */
-async function signInBody(request: Request, env: Env): Promise<string> {
+async function startBody(request: Request, env: Env, connect: boolean): Promise<string> {
   const body: unknown = await request.json().catch(() => null);
   const google = hasGoogle(env) && (body as { provider?: unknown } | null)?.provider === "google";
-  return JSON.stringify({ provider: google ? "google" : "github", callbackURL: "/" });
+  const provider = google ? "google" : "github";
+  return JSON.stringify(
+    connect ? { provider, callbackURL: "/?conectada", errorCallbackURL: "/?erro=conexao" } : { provider, callbackURL: "/" },
+  );
 }
 
 async function handle({ request, context }: Route.LoaderArgs | Route.ActionArgs) {
@@ -25,11 +30,12 @@ async function handle({ request, context }: Route.LoaderArgs | Route.ActionArgs)
     return new Response("Too Many Requests", { status: 429 });
   }
   const auth = createAuth(env);
-  if (pathname === SIGN_IN && request.method === "POST") {
+  if ((pathname === SIGN_IN || pathname === CONNECT) && request.method === "POST") {
     const headers = new Headers(request.headers);
     headers.set("Content-Type", "application/json");
     headers.delete("Content-Length");
-    return auth.handler(new Request(request.url, { method: "POST", headers, body: await signInBody(request, env) }));
+    const body = await startBody(request, env, pathname === CONNECT);
+    return auth.handler(new Request(request.url, { method: "POST", headers, body }));
   }
   const response = await auth.handler(request);
   // Better Auth logs, then answers a bare 500, when the callback throws (for example,
