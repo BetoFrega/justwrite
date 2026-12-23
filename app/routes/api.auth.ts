@@ -1,16 +1,20 @@
 import { redirect } from "react-router";
 
-import { createAuth, LOGIN_ERROR_URL } from "~/auth/auth.server";
+import { createAuth, hasGoogle, LOGIN_ERROR_URL } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import type { Route } from "./+types/api.auth";
 
 const SIGN_IN = "/api/auth/sign-in/social";
-const CALLBACK = "/api/auth/callback/github";
+const CALLBACKS = ["/api/auth/callback/github", "/api/auth/callback/google"];
 // Only these Better Auth endpoints are reachable over HTTP; everything else is 404.
-const PUBLIC_AUTH_PATHS = new Set([SIGN_IN, CALLBACK, "/api/auth/sign-out"]);
-// The only sign-in we start. Client bodies are never forwarded, so a client cannot
-// add scopes, provider parameters or redirect targets.
-const GITHUB_SIGN_IN = JSON.stringify({ provider: "github", callbackURL: "/" });
+const PUBLIC_AUTH_PATHS = new Set([SIGN_IN, ...CALLBACKS, "/api/auth/sign-out"]);
+
+/** Only the choice of provider is read from the client: it cannot add scopes, parameters or redirect targets. */
+async function signInBody(request: Request, env: Env): Promise<string> {
+  const body: unknown = await request.json().catch(() => null);
+  const google = hasGoogle(env) && (body as { provider?: unknown } | null)?.provider === "google";
+  return JSON.stringify({ provider: google ? "google" : "github", callbackURL: "/" });
+}
 
 async function handle({ request, context }: Route.LoaderArgs | Route.ActionArgs) {
   const { pathname } = new URL(request.url);
@@ -25,12 +29,12 @@ async function handle({ request, context }: Route.LoaderArgs | Route.ActionArgs)
     const headers = new Headers(request.headers);
     headers.set("Content-Type", "application/json");
     headers.delete("Content-Length");
-    return auth.handler(new Request(request.url, { method: "POST", headers, body: GITHUB_SIGN_IN }));
+    return auth.handler(new Request(request.url, { method: "POST", headers, body: await signInBody(request, env) }));
   }
   const response = await auth.handler(request);
   // Better Auth logs, then answers a bare 500, when the callback throws (for example,
-  // on a GitHub profile that githubProfileToUser rejects).
-  return pathname === CALLBACK && response.status >= 500 ? redirect(LOGIN_ERROR_URL) : response;
+  // on a profile that githubProfileToUser rejects).
+  return CALLBACKS.includes(pathname) && response.status >= 500 ? redirect(LOGIN_ERROR_URL) : response;
 }
 
 /** One bucket per IPv4 address or IPv6 /64, which one client usually holds whole. */

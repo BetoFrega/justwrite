@@ -18,7 +18,11 @@ import "./app.css";
 const font = (file: string) =>
   ({ rel: "preload", href: `/fonts/${file}`, as: "font", type: "font/woff2", crossOrigin: "anonymous" }) as const;
 
-export const links: Route.LinksFunction = () => [font("archivo.woff2"), font("source-serif-4.woff2")];
+export const links: Route.LinksFunction = () => [
+  { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+  font("archivo.woff2"),
+  font("source-serif-4.woff2"),
+];
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);

@@ -18,15 +18,28 @@ export function stateLabel(state: TextState, t: Strings): string {
   return t.state[state.status](t.dateTime(state.status === "closed" ? state.closesAt : state.locksAt));
 }
 
-/** What the writer can still do with an open text: the window the first send starts, and the roasts they have. */
-export function Terms({ sent, freeLeft, credits }: { sent: boolean; freeLeft: number; credits: number }) {
-  const t = useStrings().terms;
+/** The roasts the writer has. Before the first send, the deadlines and prices wait behind a toggle. */
+export function Terms(props: { sent: boolean; freeLeft: number; credits: number; startBy?: Date | null }) {
+  const { sent, freeLeft, credits, startBy } = props;
+  const { dateTime, terms: t } = useStrings();
+  const free = freeLeft > 0 ? t.free : t.freeUsed;
+  const more = credits > 0 ? t.extra(credits) : t.tomorrow;
+  if (sent) {
+    return (
+      <p>
+        {free} {more}
+      </p>
+    );
+  }
   return (
     <>
-      {!sent && <p>{t.window}</p>}
-      <p>
-        {freeLeft > 0 ? t.free : t.freeUsed} {credits > 0 ? t.extra(credits) : t.tomorrow}
-      </p>
+      <p>{free}</p>
+      <details>
+        <summary>{t.details}</summary>
+        {startBy && <p>{t.startBy(dateTime(startBy))}</p>}
+        <p>{t.window}</p>
+        <p>{more}</p>
+      </details>
     </>
   );
 }
@@ -40,10 +53,12 @@ export function PromptPlane(props: { prompt: ShownPrompt; compact?: boolean; chi
     <section className={compact ? "faixa cabecalho" : "faixa"}>
       <div className="plano">
         <h1 className="tema" lang={lang}>{prompt.theme}</h1>
-        <p className="data">
-          {prompt.day && <b>{t.day(prompt.day)}</b>}
-          <span>{t.editor.prompt(prompt.id)}</span>
-        </p>
+        {prompt.day && (
+          <p className="data">
+            <b>{t.day(prompt.day)}</b>
+            <span>{t.landing.todaysTheme}</span>
+          </p>
+        )}
       </div>
       <div className="borda" aria-hidden="true" />
       <div className="papel cabeca">{children}</div>

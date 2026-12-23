@@ -266,8 +266,48 @@ a {
   line-height: 1.5;
   max-width: 34em;
 }
-.convite .btn {
+.convite .acoes {
   margin-top: 28px;
+  flex-wrap: wrap;
+}
+.convite .privado {
+  font-size: 15px;
+  color: var(--cinza);
+}
+.exemplo blockquote {
+  padding: 0 var(--margem) 40px;
+  max-width: 34em;
+  font: 400 21px/1.6 var(--texto);
+}
+.exemplo mark {
+  background: var(--amarelo-suave);
+}
+.exemplo .fala {
+  margin-bottom: 18px;
+}
+.exemplo .papel {
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* today's page: an earlier text that still takes work */
+.pendente {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  padding: 12px var(--margem);
+  border-bottom: 2px solid var(--tinta);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.pendente strong {
+  font: 600 18px/1.2 var(--texto);
+  overflow-wrap: anywhere;
+}
+.pendente a {
+  font-weight: 600;
+  text-decoration: underline;
 }
 .hoje {
   border-top: 2px solid var(--tinta);
@@ -436,9 +476,17 @@ a {
 .estado p {
   text-wrap: pretty;
 }
-.estado a {
+.estado a,
+.estado summary {
   color: var(--tinta);
   text-decoration: underline;
+}
+.estado summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.estado details p {
+  margin-top: 6px;
 }
 .estado .feito {
   color: var(--tinta);
@@ -1182,6 +1230,10 @@ q {
   }
   .hoje ol {
     grid-column: auto;
+  }
+  .exemplo blockquote {
+    padding-block: 12px 28px;
+    font-size: 19px;
   }
   .data {
     font-size: 14px;

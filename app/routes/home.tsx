@@ -1,6 +1,6 @@
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
-import { getUser } from "~/auth/auth.server";
+import { getUser, hasGoogle } from "~/auth/auth.server";
 import { isOwner } from "~/auth/owner.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
@@ -12,17 +12,27 @@ import { orKeepEditor } from "~/texts/editor.client-action";
 import { countPending, countPublic, hasWaived } from "~/texts/public.server";
 import { Constraints, Editor, PromptPlane, stateLabel, Terms } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
-import { getText } from "~/texts/texts.server";
+import { getText, getUnfinishedText } from "~/texts/texts.server";
 import { requestLanguage } from "~/ui/language.server";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/home";
 
+// Link previews need absolute addresses.
+const SITE = "https://justwrite.frega.dev";
+
 export function meta({ matches }: Route.MetaArgs) {
+  const t = stringsOf(matches);
   return [
     { title: "justwrite" },
-    { name: "description", content: stringsOf(matches).description },
+    { name: "description", content: t.description },
+    { property: "og:title", content: `justwrite: ${t.landing.heading}` },
+    { property: "og:description", content: t.landing.pitch },
+    { property: "og:type", content: "website" },
+    { property: "og:url", content: SITE },
+    { property: "og:image", content: `${SITE}/og.png` },
+    { name: "twitter:card", content: "summary_large_image" },
   ];
 }
 
@@ -35,9 +45,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
   const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
-  if (!user) return { user: null, loginFailed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
-  const [text, credits, freeLeft, toReview, publicCount, waived] = await Promise.all([
+  if (!user) return { user: null, google: hasGoogle(env), loginFailed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
+  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
+    getUnfinishedText(env.DB, user.id, prompt.id, now),
     settleCredits(env.DB, user.id, now),
     freeRoastsLeft(env.DB, user.id, now),
     isOwner(env, user.id).then((owner) => (owner ? countPending(env.DB) : 0)),
@@ -46,7 +57,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   ]);
   return {
     user: { id: user.id, name: user.name, credits, freeLeft, toReview },
-    loginFailed,
+    unfinished,
     today: {
       prompt: shown,
       publicCount,
@@ -89,8 +100,8 @@ async function postAuth(path: string, body: object) {
   return response.json() as Promise<{ url?: string }>;
 }
 
-async function signIn() {
-  const { url } = await postAuth("sign-in/social", {});
+async function signIn(provider: "google" | "github") {
+  const { url } = await postAuth("sign-in/social", { provider });
   if (url) window.location.assign(url);
 }
 
@@ -101,8 +112,8 @@ async function signOut() {
 
 export default function Home({ loaderData, actionData }: Route.ComponentProps) {
   const t = useStrings();
-  const { user, loginFailed, today } = loaderData;
-  if (!user) return <Landing loginFailed={loginFailed} prompt={today.prompt} />;
+  if (!loaderData.user) return <Landing {...loaderData} prompt={loaderData.today.prompt} />;
+  const { user, unfinished, today } = loaderData;
   return (
     <>
       <SiteHeader nav>
@@ -114,6 +125,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         </button>
       </SiteHeader>
       <main>
+        {unfinished && <Unfinished text={unfinished} now={today.prompt.day} free={user.freeLeft > 0} />}
         <TodaysPrompt {...today} user={user} outcome={actionData} />
       </main>
     </>
@@ -123,8 +135,9 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
 type Today = Route.ComponentProps["loaderData"]["today"];
 
 /** Signed out: today's theme as the plane, what the practice is, and the way in. */
-function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today["prompt"] }) {
+function Landing({ google, loginFailed, prompt }: { google: boolean; loginFailed: boolean; prompt: Today["prompt"] }) {
   const t = useStrings();
+  const { sample } = t.landing;
   const lang = useLangOf(prompt.language);
   return (
     <>
@@ -136,6 +149,7 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
             <p className="data">
               <b>{t.day(prompt.day)}</b>
               <span>{t.landing.todaysTheme}</span>
+              <span>{t.editor.constraintCount(prompt.constraints.length)}</span>
             </p>
           </div>
           <div className="borda" aria-hidden="true" />
@@ -143,11 +157,34 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
             <h1>{t.landing.heading}</h1>
             <p>{t.landing.pitch}</p>
             {loginFailed && <p role="alert">{t.landing.loginFailed}</p>}
-            <button type="button" className="btn" onClick={signIn}>
-              {t.landing.signIn}
-            </button>
+            <div className="acoes">
+              {google && (
+                <button type="button" className="btn" onClick={() => signIn("google")}>
+                  {t.landing.signIn("Google")}
+                </button>
+              )}
+              <button type="button" className={google ? "btn vazado" : "btn"} onClick={() => signIn("github")}>
+                {t.landing.signIn("GitHub")}
+              </button>
+            </div>
+            <p className="privado">{t.landing.private}</p>
           </div>
         </div>
+        <section className="faixa hoje exemplo" aria-labelledby="exemplo">
+          <div>
+            <h2 id="exemplo">{t.landing.sampleHeading}</h2>
+            <blockquote>
+              {sample.before}
+              <mark>{sample.quote}</mark>
+              {sample.after}
+            </blockquote>
+          </div>
+          <div className="borda" aria-hidden="true" />
+          <div className="papel">
+            <p className="fala">{sample.roast}</p>
+            <p>{sample.suggestion}</p>
+          </div>
+        </section>
         <section className="faixa hoje" aria-labelledby="restricoes">
           <h2 id="restricoes">{t.landing.todaysConstraints}</h2>
           <ol className="regras papel">
@@ -161,8 +198,24 @@ function Landing({ loginFailed, prompt }: { loginFailed: boolean; prompt: Today[
   );
 }
 
+type SignedIn = Extract<Route.ComponentProps["loaderData"], { user: object }>;
+
+function Unfinished({ text, now, free }: { text: NonNullable<SignedIn["unfinished"]>; now: Date; free: boolean }) {
+  const { untitled, deadline, unfinished: t } = useStrings();
+  const lang = useLangOf(text.language);
+  return (
+    <div className="pendente">
+      <p>
+        <strong lang={text.title ? lang : undefined}>{text.title || untitled}</strong>{" "}
+        {(text.sent ? t.sent : t.draft)(deadline(text.until, now))} {text.sent && free && t.free}
+      </p>
+      <Link to={`/textos/${text.id}`}>{t.go}</Link>
+    </div>
+  );
+}
+
 function TodaysPrompt(
-  props: Today & { user: NonNullable<Route.ComponentProps["loaderData"]["user"]>; outcome: Route.ComponentProps["actionData"] },
+  props: Today & { user: SignedIn["user"]; outcome: Route.ComponentProps["actionData"] },
 ) {
   const { prompt, text, publicCount, waived, user, outcome } = props;
   const t = useStrings();
@@ -170,14 +223,15 @@ function TodaysPrompt(
   const status = (
     <>
       {text && <p>{stateLabel(text.state, t)}</p>}
-      {!text && !waived && prompt.closesAt && <p>{t.terms.startBy(t.dateTime(prompt.closesAt))}</p>}
-      {!waived && !locked && <Terms sent={!!text?.latest} freeLeft={user.freeLeft} credits={user.credits} />}
+      {!waived && !locked && (
+        <Terms sent={!!text?.latest} freeLeft={user.freeLeft} credits={user.credits} startBy={text ? null : prompt.closesAt} />
+      )}
       {text?.latest && (
         <p>
           <Link to={`/textos/${text.id}?versao=${text.latest.number}`}>{locked ? t.texts.toLocked : t.texts.toVersions}</Link>
         </p>
       )}
-      {publicCount > 0 && (
+      {publicCount > 0 && (waived || text?.latest) && (
         <p>
           <Link to={`/temas/${prompt.id}`}>{t.reading.toTheme(publicCount)}</Link>
         </p>

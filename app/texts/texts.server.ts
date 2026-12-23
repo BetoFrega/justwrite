@@ -7,6 +7,7 @@ import { countCodePoints, type ForbiddenChar, normalizeText, validateBody, valid
 import { MAX_BODY_CODE_POINTS, MAX_TITLE_CODE_POINTS, MAX_VERSIONS } from "~/domain/limits";
 import type { ErrorCode } from "~/ui/strings";
 import { hasWaived, type Moderation, type PublishedAs, visible } from "./public.server";
+import type { Language } from "~/domain/language";
 import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/prompts/queue.server";
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -270,4 +271,20 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
     const title = state.status === "locked" ? (sentTitle ?? summary.title) : summary.title;
     return { ...summary, title, state };
   });
+}
+
+/** The text for another theme that can still be worked on, by the soonest deadline: sent and open, or a draft its theme still takes. */
+export async function getUnfinishedText(d1: D1Database, userId: string, exceptPromptId: number, now: Date) {
+  const row = await d1
+    .prepare(
+      `SELECT t.id, t.title, p.language, t.first_sent_at IS NOT NULL AS sent, coalesce(t.locks_at, p.closes_at) AS until
+       FROM text t JOIN prompt p ON p.id = t.prompt_id
+       WHERE t.user_id = ?1 AND t.prompt_id <> ?2 AND coalesce(t.locks_at, p.closes_at) > ?3
+         AND (t.first_sent_at IS NOT NULL OR (t.title || t.body <> ''
+           AND NOT EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ?1 AND w.prompt_id = t.prompt_id)))
+       ORDER BY until LIMIT 1`,
+    )
+    .bind(userId, exceptPromptId, now.getTime())
+    .first<{ id: number; title: string; language: Language; sent: number; until: number }>();
+  return row && { ...row, sent: Boolean(row.sent), until: new Date(row.until) };
 }

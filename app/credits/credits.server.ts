@@ -8,10 +8,10 @@ export const BONUSES_PER_MONTH = 50;
 export const MIN_GITHUB_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * Grants the signup bonus once per GitHub account (account.account_id, the stable id; never the
- * login), only if the GitHub account was older than MIN_GITHUB_AGE_MS at signup and the month's
- * bonuses are under the cap. One statement: the cap and the unique id hold under concurrency.
- * Only in the São Paulo month of signup: a user over that month's cap never gets it, so no backlog
+ * Grants the signup bonus once per GitHub or Google account (account.account_id, the stable id; never
+ * the login), only while the month's bonuses are under the cap. A GitHub account must have been older
+ * than MIN_GITHUB_AGE_MS at signup; Google does not say how old its accounts are. One statement: the
+ * cap and the unique id hold under concurrency. Only in the São Paulo month of signup: a user over that month's cap never gets it, so no backlog
  * of eligible accounts waits to drain later months.
  */
 const grantBonus = (d1: D1Database, userId: string, now: Date) => {
@@ -19,9 +19,9 @@ const grantBonus = (d1: D1Database, userId: string, now: Date) => {
   return d1
     .prepare(
       `INSERT INTO credit_entry (user_id, delta, reason, github_account_id, bonus_month, created_at)
-       SELECT u.id, ?2, 'bonus', a.account_id, ?3, ?4
-       FROM user u JOIN account a ON a.user_id = u.id AND a.provider_id = 'github'
-       WHERE u.id = ?1 AND u.github_created_at <= u.created_at - ?5 AND u.created_at >= ?7
+       SELECT u.id, ?2, 'bonus', iif(a.provider_id = 'google', 'google:', '') || a.account_id, ?3, ?4
+       FROM user u JOIN account a ON a.user_id = u.id
+       WHERE u.id = ?1 AND (a.provider_id = 'google' OR u.github_created_at <= u.created_at - ?5) AND u.created_at >= ?7
          AND (SELECT count(*) FROM credit_entry WHERE bonus_month = ?3) < ?6
        ON CONFLICT DO NOTHING`,
     )

@@ -25,7 +25,7 @@ const enDay = dayParts("en-US");
 const ptTime = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: TIME_ZONE });
 const enTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: TIME_ZONE });
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** 0 for a date on the same São Paulo day as now, 1 for the day before; São Paulo has no DST. */
+/** 0 for a date on the same São Paulo day as now, 1 for the day before, -1 for the day after; São Paulo has no DST. */
 const daysAgo = (date: Date, now: Date) => {
   const day = (d: Date) => Math.floor((d.getTime() - 3 * 60 * 60 * 1000) / DAY_MS);
   return day(now) - day(date);
@@ -41,11 +41,13 @@ const PT = {
   dateTime: (date: Date) => ptDateTime.format(date),
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
-  /** "hoje, 10:53", "ontem, 21:41" or "19 dez, 15:43". */
+  /** "hoje, 10:53", "ontem, 21:41", "amanhã, 9:12" or "19 dez, 15:43". */
   moment: (date: Date, now: Date) => {
-    const day = ["hoje", "ontem"][daysAgo(date, now)] ?? `${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`;
+    const day = ["amanhã", "hoje", "ontem"][daysAgo(date, now) + 1] ?? `${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`;
     return `${day}, ${ptTime.format(date)}`;
   },
+  /** A moment ahead; in English it names the zone. */
+  deadline: (date: Date, now: Date): string => PT.moment(date, now),
   credits: (n: number) => (n === 1 ? "1 crédito" : `${n} créditos`),
   untitled: "Sem título",
   crash: {
@@ -57,11 +59,21 @@ const PT = {
   },
   landing: {
     todaysTheme: "tema de hoje",
-    heading: "Treino diário de escrita criativa.",
+    heading: "Escreva um texto curto por dia.",
     pitch:
-      "Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe uma crítica bem-humorada, feita por IA, que aponta o que funcionou e o que faltou. A primeira crítica do dia é grátis.",
-    loginFailed: "Não deu para entrar com o GitHub. Tente de novo.",
-    signIn: "Entrar com GitHub",
+      "Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe uma crítica automática e bem-humorada, que aponta o que funcionou e o que cortar. A primeira do dia é grátis.",
+    private: "Seu texto é privado até você decidir publicar.",
+    loginFailed: "Não deu para entrar. Tente de novo.",
+    signIn: (provider: string) => `Entrar com ${provider}`,
+    sampleHeading: "Como é a crítica",
+    /** Abridged from a roast Sonnet 5.6 wrote about a test piece: the piece, with the quoted bit apart, then the roast. */
+    sample: {
+      before: "Guardou de volta no bolso, com cuidado, ",
+      quote: "como quem guarda um segredo que ainda não entendeu",
+      after: ". O ônibus passou e você deixou ir.",
+      roast: "O narrador adora explicar a emoção que a cena já tinha entregado. Confie mais no leitor, ele também veio de casaco.",
+      suggestion: "A comparação com o segredo entrega a interpretação de bandeja. Pare no gesto cuidadoso e deixe o leitor entender o resto.",
+    },
     todaysConstraints: "Restrições de hoje",
   },
   texts: {
@@ -81,7 +93,15 @@ const PT = {
     open: (until: string) => `Aceita novas versões e críticas até ${until}`,
     locked: (since: string) => `Travado desde ${since}`,
   },
+  /** On today's page, a text for an earlier theme that can still be worked on; its title comes first. */
+  unfinished: {
+    sent: (until: string) => `aceita novas versões até ${until}.`,
+    draft: (until: string) => `ainda não foi enviado. Envie até ${until}.`,
+    free: "A crítica grátis de hoje serve para ele.",
+    go: "Continuar este texto",
+  },
   terms: {
+    details: "Prazos e créditos",
     startBy: (until: string) => `Comece hoje e envie até ${until}`,
     window: "Depois do primeiro envio, você tem 24 horas para mandar novas versões e pedir críticas.",
     free: "Você tem 1 crítica grátis hoje.",
@@ -145,11 +165,11 @@ const PT = {
     toReview: (n: number) => (n === 1 ? "1 denúncia para revisar" : `${n} textos denunciados para revisar`),
     state: {
       pending: "No ar, esperando a sua decisão",
-      hidden: "A IA tirou do ar, esperando a sua decisão",
+      hidden: "A revisão automática tirou do ar, esperando a sua decisão",
       removed: "Você tirou do ar",
     },
-    aiReview: "Revisão da IA",
-    noReview: "A IA não revisou esta versão.",
+    aiReview: "Revisão automática",
+    noReview: "A revisão automática não leu esta versão.",
     verdict: { abuse: "Abuso claro.", unclear: "Caso duvidoso: precisa de você.", fine: "Não viu problema." },
     category: {
       minors: "Sexualiza criança ou adolescente",
@@ -166,7 +186,6 @@ const PT = {
     keepDown: "Manter fora do ar",
   },
   editor: {
-    prompt: (id: number) => `prompt ${id}`,
     constraints: "Restrições",
     constraintCount: (n: number) => (n === 1 ? "1 restrição" : `${n} restrições`),
     show: "ver",
@@ -178,7 +197,7 @@ const PT = {
     field: { title: "Título", body: "Texto" },
     forbiddenChar: (field: string, position: number, reason: string, codePoint: string) =>
       `${field}, posição ${position}: ${reason} (${codePoint})`,
-    promptChanged: "O prompt do dia mudou. Confira as restrições antes de enviar.",
+    promptChanged: "O tema do dia mudou. Confira as restrições antes de enviar.",
     placeholder: "Escreva seu texto aqui",
     yourText: "Seu texto",
     offline: "Sem conexão com o servidor. Continue escrevendo: o texto está guardado neste navegador e vamos tentar salvar de novo.",
@@ -264,7 +283,7 @@ const PT = {
   duel: {
     title: "Duelo às cegas.",
     intro:
-      "Dois modelos de IA diferentes fizeram estas críticas, sem dizer qual é qual. Vote na que mais ajudou: os votos ajudam a escolher o modelo do justwrite.",
+      "Dois modelos de linguagem diferentes fizeram estas críticas, sem dizer qual é qual. Vote na que mais ajudou: os votos ajudam a escolher o modelo do justwrite.",
     voted: (side: string) => `Você preferiu a crítica ${side}. Obrigado pelo voto.`,
     heading: (side: string) => `Crítica ${side}`,
     pick: (side: string) => `Prefiro a crítica ${side}`,
@@ -278,7 +297,7 @@ const PT = {
     body_missing: "O texto é obrigatório.",
     body_too_long: `O texto pode ter até ${MAX_BODY_CODE_POINTS.toLocaleString("pt-BR")} caracteres.`,
     forbidden_chars: "Há caracteres invisíveis ou de controle.",
-    prompt_closed: "Este prompt não aceita mais textos.",
+    prompt_closed: "Este tema não aceita mais textos.",
     prompt_waived: "Você abriu mão deste tema para ler os textos dos outros. Ele não aceita mais o seu.",
     text_locked: "Este texto já travou: passaram 24h do primeiro envio.",
     too_many_versions: `Este texto já tem ${MAX_VERSIONS} versões, o máximo.`,
@@ -325,9 +344,10 @@ const EN: Strings = {
   dateTime: (date) => enDateTime.format(date),
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
   moment: (date, now) => {
-    const day = ["today", "yesterday"][daysAgo(date, now)] ?? `${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`;
+    const day = ["tomorrow", "today", "yesterday"][daysAgo(date, now) + 1] ?? `${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`;
     return `${day}, ${enTime.format(date)}`;
   },
+  deadline: (date, now) => `${EN.moment(date, now)} GMT-3`,
   credits: (n) => (n === 1 ? "1 credit" : `${n} credits`),
   untitled: "Untitled",
   crash: {
@@ -339,11 +359,20 @@ const EN: Strings = {
   },
   landing: {
     todaysTheme: "today’s theme",
-    heading: "A little creative writing, every day.",
+    heading: "Write one short piece a day.",
     pitch:
-      "Each day brings a theme and a handful of constraints. Write your piece, submit it, and get roasted: an AI critique of what landed and what didn’t. Your first roast each day is free.",
-    loginFailed: "GitHub sign-in didn’t go through. Give it another try.",
-    signIn: "Sign in with GitHub",
+      "Each day brings a theme and a handful of constraints. Write your piece, submit it, and an automated roast tells you what landed and what to cut. Your first one each day is free.",
+    private: "Your piece stays private until you choose to publish it.",
+    loginFailed: "Sign-in didn’t go through. Give it another try.",
+    signIn: (provider) => `Sign in with ${provider}`,
+    sampleHeading: "What a roast sounds like",
+    sample: {
+      before: "Instead you stand there and you feel very sad and very lonely, because ",
+      quote: "you realize that the house is a symbol of everything you have lost",
+      after: ".",
+      roast: "Just as the hairs on my neck were standing up, your narrator stopped to explain the symbolism, like a tour guide in a haunted house.",
+      suggestion: "Cut the explanation of the house. Show the loss through one specific thing you remember, and let the reader connect the dots.",
+    },
     todaysConstraints: "Today’s constraints",
   },
   texts: {
@@ -362,7 +391,14 @@ const EN: Strings = {
     open: (until) => `Open for new versions and roasts until ${until}`,
     locked: (since) => `Locked since ${since}`,
   },
+  unfinished: {
+    sent: (until) => `is open for new versions until ${until}.`,
+    draft: (until) => `hasn’t been submitted yet. Submit it by ${until}.`,
+    free: "You can use today’s free roast on it.",
+    go: "Pick it back up",
+  },
   terms: {
+    details: "Deadlines and credits",
     startBy: (until) => `Start today and submit by ${until}`,
     window: "Once you submit, you have 24 hours to send new versions and ask for roasts.",
     free: "You have 1 free roast today.",
@@ -422,11 +458,11 @@ const EN: Strings = {
     toReview: (n) => (n === 1 ? "1 report to review" : `${n} reported pieces to review`),
     state: {
       pending: "Still up, waiting for your decision",
-      hidden: "Taken down by the AI, waiting for your decision",
+      hidden: "Taken down by the automated review, waiting for your decision",
       removed: "You took it down",
     },
-    aiReview: "AI review",
-    noReview: "The AI hasn’t reviewed this version.",
+    aiReview: "Automated review",
+    noReview: "The automated review hasn’t read this version.",
     verdict: { abuse: "Clear abuse.", unclear: "Unclear: it needs you.", fine: "No problem found." },
     category: {
       minors: "Sexualizes a child or teenager",
@@ -443,7 +479,6 @@ const EN: Strings = {
     keepDown: "Keep it down",
   },
   editor: {
-    prompt: (id) => `prompt ${id}`,
     constraints: "Constraints",
     constraintCount: (n) => (n === 1 ? "1 constraint" : `${n} constraints`),
     show: "show",
@@ -453,7 +488,7 @@ const EN: Strings = {
     inRange: (words, where, min, max) => `${words}, ${where} the ${min} to ${max} range.`,
     field: { title: "Title", body: "Piece" },
     forbiddenChar: (field, position, reason, codePoint) => `${field}, position ${position}: ${reason} (${codePoint})`,
-    promptChanged: "Today’s prompt just changed. Check the constraints before you submit.",
+    promptChanged: "Today’s theme just changed. Check the constraints before you submit.",
     placeholder: "Write your piece here",
     yourText: "Your piece",
     offline: "Can’t reach the server. Keep writing: your piece is stored in this browser, and we’ll keep trying to save it.",
@@ -536,7 +571,7 @@ const EN: Strings = {
   duel: {
     title: "Blind duel.",
     intro:
-      "Two different AI models wrote these roasts, and we’re not saying which is which. Vote for the one that helped more: your votes help pick the model justwrite uses.",
+      "Two different language models wrote these roasts, and we’re not saying which is which. Vote for the one that helped more: your votes help pick the model justwrite uses.",
     voted: (side) => `You picked roast ${side}. Thanks for voting.`,
     heading: (side) => `Roast ${side}`,
     pick: (side) => `Roast ${side} helped more`,
@@ -549,7 +584,7 @@ const EN: Strings = {
     body_missing: "There’s nothing to submit yet. Write something first.",
     body_too_long: `Pieces can have up to ${MAX_BODY_CODE_POINTS.toLocaleString("en-US")} characters.`,
     forbidden_chars: "There are invisible or control characters in here.",
-    prompt_closed: "This prompt is closed to new pieces.",
+    prompt_closed: "This theme is closed to new pieces.",
     prompt_waived: "You gave up this theme to read what others wrote, so you can’t submit a piece for it.",
     text_locked: "This piece is locked: it’s been 24 hours since you first submitted it.",
     too_many_versions: `This piece already has ${MAX_VERSIONS} versions, the maximum.`,

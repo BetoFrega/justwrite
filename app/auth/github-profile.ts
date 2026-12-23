@@ -40,7 +40,7 @@ export function githubProfileToUser(profile: Record<string, unknown>): GithubUse
   };
 }
 
-function cleanName(raw: unknown): string {
+export function cleanName(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const text = normalizeText(raw);
   const forbidden = new Set(findForbiddenChars(text).map((c) => c.index));

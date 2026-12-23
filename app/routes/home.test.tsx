@@ -7,7 +7,9 @@ import Home, { shouldRevalidate } from "./home";
 import type { Route } from "./+types/home";
 
 type LoaderData = Route.ComponentProps["loaderData"];
-type Today = Extract<LoaderData, { user: object }>["today"];
+type SignedIn = Extract<LoaderData, { user: object }>;
+type Today = SignedIn["today"];
+type Unfinished = SignedIn["unfinished"];
 type ActionData = Route.ComponentProps["actionData"];
 
 function render(loaderData: LoaderData, actionData?: ActionData) {
@@ -24,8 +26,8 @@ const PROMPT = {
   day: new Date("2026-12-19T15:00:00Z"),
   closesAt: null,
 };
-const signedOut = (loginFailed = false) =>
-  render({ user: null, loginFailed, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
+const signedOut = (loginFailed = false, google = false) =>
+  render({ user: null, google, loginFailed, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
 
 const TODAY = {
   prompt: PROMPT,
@@ -34,23 +36,32 @@ const TODAY = {
   text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const, closesAt: null }, latest: undefined },
 };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, loginFailed: false, today: TODAY }, actionData);
+  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, today: TODAY }, actionData);
 
 test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
 
   expect(html).toContain('aria-label="justwrite"');
-  expect(html).toContain("<h1>Treino diário de escrita criativa.</h1>");
+  expect(html).toContain("<h1>Escreva um texto curto por dia.</h1>");
   expect(html).toContain('<p class="tema">Um guarda-chuva esquecido.</p>');
   expect(html).toContain("<b>sáb, 19 dez</b>");
   expect(html).toContain('Restrições de hoje</h2><ol class="regras papel"><li>Entre 100 e 200 palavras.</li></ol>');
-  expect(html).toContain("Entrar com GitHub");
+  expect(html).toContain('<button type="button" class="btn">Entrar com GitHub</button>');
+  expect(html).not.toContain("Google");
+  expect(html).toContain("Seu texto é privado até você decidir publicar.");
+  expect(html).toContain("<mark>como quem guarda um segredo que ainda não entendeu</mark>");
   expect(html).not.toContain("Sair");
   expect(html).not.toContain("Não deu para entrar");
 });
 
+test("with Google configured, it is offered first", () => {
+  const html = signedOut(false, true);
+
+  expect(html).toContain('class="btn">Entrar com Google</button><button type="button" class="btn vazado">Entrar com GitHub</button>');
+});
+
 test("after a failed sign-in, home shows a message to try again", () => {
-  expect(signedOut(true)).toContain("Não deu para entrar com o GitHub. Tente de novo.");
+  expect(signedOut(true)).toContain("Não deu para entrar. Tente de novo.");
 });
 
 test("signed in, home shows today's prompt and the editor with the saved draft", () => {
@@ -75,7 +86,7 @@ test("when today's prompt changed, home says so and keeps what the user typed", 
   const mismatch = { mismatch: {} } as Extract<NonNullable<ActionData>["result"], { mismatch: unknown }>;
   const html = signedIn({ intent: "enviar", draft: { title: "Novo", body: "Digitado agora." }, result: mismatch });
 
-  expect(html).toContain('<p role="alert">O prompt do dia mudou. Confira as restrições antes de enviar.</p>');
+  expect(html).toContain('<p role="alert">O tema do dia mudou. Confira as restrições antes de enviar.</p>');
   expect(html).toContain('<input class="titulo" form="rascunho" placeholder="Título" name="title" value="Novo"/>');
   expect(html).toContain(">Digitado agora.</textarea>");
 });
@@ -95,7 +106,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   ]);
   const page = (language: "en" | "pt-BR", state: TextState) => {
     const today = { ...TODAY, prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
-    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, loginFailed: false, today };
+    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, today };
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
   };
   const locksAt = new Date("2026-12-22T15:00:00Z");
@@ -114,7 +125,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
 test("a text already sent leads to its latest version, by that version's title once locked", () => {
   const page = (state: TextState) => {
     const text = { ...TODAY.text, title: "Mexido depois", state, latest: { number: 2, title: "Chuva" } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, loginFailed: false, today: { ...TODAY, text } });
+    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, today: { ...TODAY, text } });
   };
   const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
   const open = page({ status: "open", ...times });
@@ -132,7 +143,7 @@ test("before the first send, home says until when, what follows and what a roast
   const page = (today: Partial<Today>, balance = { credits: 3, freeLeft: 1 }) =>
     render({
       user: { id: "ana", name: "Ana", toReview: 0, ...balance },
-      loginFailed: false,
+      unfinished: null,
       today: { ...TODAY, prompt: { ...PROMPT, closesAt }, ...today },
     });
   const state = (status: "open" | "locked") => ({ ...TODAY.text, state: { status, firstSentAt: closesAt, locksAt: closesAt }, latest: { number: 1, title: "Chuva" } });
@@ -140,15 +151,16 @@ test("before the first send, home says until when, what follows and what a roast
   const draft = page({ text: { ...TODAY.text, state: { status: "draft", closesAt } } });
   const open = page({ text: state("open") }, { credits: 2, freeLeft: 0 });
 
+  expect(nothing).toContain("<p>Você tem 1 crítica grátis hoje.</p><details><summary>Prazos e créditos</summary>");
   expect(nothing).toContain("<p>Comece hoje e envie até 22/12/2026, 12:00</p>");
   expect(nothing).toContain("Depois do primeiro envio, você tem 24 horas");
-  expect(nothing).toContain("Você tem 1 crítica grátis hoje. Cada crítica a mais custa 1 crédito, e você tem 3.");
+  expect(nothing).toContain("Cada crítica a mais custa 1 crédito, e você tem 3.");
   expect(draft).toContain("<p>Rascunho, ainda não enviado. Envie até 22/12/2026, 12:00</p>");
   expect(draft).not.toContain("Comece hoje");
   expect(open).toContain("Aceita novas versões e críticas até 22/12/2026, 12:00");
   expect(open).not.toContain("Depois do primeiro envio");
   expect(open).toContain("Você já usou a crítica grátis de hoje. Cada crítica a mais custa 1 crédito, e você tem 2.");
-  expect(page({ text: undefined }, { credits: 0, freeLeft: 0 })).toContain("<p>Você já usou a crítica grátis de hoje. Amanhã tem outra.</p>");
+  expect(page({ text: undefined }, { credits: 0, freeLeft: 0 })).toContain("<p>Amanhã tem outra.</p>");
   expect(page({ text: state("locked") })).not.toContain("crítica grátis");
 });
 
@@ -169,9 +181,38 @@ test("signed out during a send, the editor keeps the text and offers to sign in 
   expect(html).toContain('<a href="/" target="_blank" rel="noreferrer">Entrar em outra aba</a>');
 });
 
+test("a text for an earlier theme that still takes work leads the page, until its deadline", () => {
+  const page = (unfinished: Partial<NonNullable<Unfinished>>, freeLeft = 1) =>
+    render({
+      user: { id: "ana", name: "Ana", credits: 1, freeLeft, toReview: 0 },
+      unfinished: { id: 2, title: "Bilhete", language: "pt-BR", sent: true, until: new Date("2026-12-20T12:12:00Z"), ...unfinished },
+      today: TODAY,
+    });
+  const sent = page({});
+  const draft = page({ sent: false, title: "" });
+
+  expect(sent).toContain("Bilhete</strong> aceita novas versões até amanhã, 09:12. A crítica grátis de hoje serve para ele.");
+  expect(sent).toContain('href="/textos/2" data-discover="true">Continuar este texto</a>');
+  expect(page({}, 0)).not.toContain("serve para ele");
+  expect(draft).toContain("ainda não foi enviado. Envie até amanhã, 09:12.");
+  expect(draft).not.toContain("serve para ele");
+});
+
+test("others' texts are offered only after the writer sent theirs", () => {
+  const page = (latest?: { number: number; title: string }) =>
+    render({
+      user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 },
+      unfinished: null,
+      today: { ...TODAY, publicCount: 2, text: { ...TODAY.text, latest } },
+    });
+
+  expect(page()).not.toContain('href="/temas/7"');
+  expect(page({ number: 1, title: "Chuva" })).toContain('href="/temas/7"');
+});
+
 test("who gave today's theme up gets no editor, and a way to what others wrote", () => {
   const today = { ...TODAY, text: undefined, publicCount: 2, waived: true };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, loginFailed: false, today });
+  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, today });
 
   expect(html).toContain("Você abriu mão deste tema.");
   expect(html).toContain('href="/temas/7" data-discover="true">Ler os 2 textos públicos deste tema</a>');

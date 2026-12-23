@@ -5,3 +5,8 @@ BETTER_AUTH_SECRET=
 # GitHub OAuth app with callback URL http://localhost:5173/api/auth/callback/github
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
+# Google sign-in is optional. To try it here, also add both names to secrets.required in
+# wrangler.jsonc, without committing that: local dev only loads the secrets listed there.
+# Callback URL: http://localhost:5173/api/auth/callback/google
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
