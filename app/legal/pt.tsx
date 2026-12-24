@@ -88,8 +88,9 @@ export const Privacy = () => (
         texto público que foi denunciado, para a primeira revisão. Os dados da sua conta não vão junto.
       </li>
       <li>
-        <strong>Stripe:</strong> processa a compra de créditos. Recebe o que você preenche na página de pagamento, o valor
-        e o número da sua conta no justwrite, e segue{" "}
+        <strong>Stripe:</strong> processa a compra de créditos. Recebe o que você preenche na página de pagamento ou o que a
+        sua carteira digital envia, como nome, e-mail e endereço, além do valor e do número da sua conta no justwrite, e
+        segue{" "}
         <a href="https://stripe.com/br/privacy">a política de privacidade dela</a>. Os seus textos não vão junto.
       </li>
       <li>

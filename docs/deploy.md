@@ -142,11 +142,14 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 
 Sem os três segredos abaixo, o site não mostra nada sobre compra. O pacote (quantidade e preço) fica em `app/credits/pack.ts`. Os termos e a privacidade já falam da venda, então grave os segredos antes do merge que a publica: a versão anterior do site os ignora.
 
-1. Em https://dashboard.stripe.com/settings/payment_methods, ligue **Pix** e **Cartões**.
-2. Em https://dashboard.stripe.com/settings/emails, ligue os e-mails de pagamento e de reembolso aos clientes: são o comprovante da compra.
-3. Em https://dashboard.stripe.com/webhooks, crie um destino para **Your account**, formato **Snapshot**, com a URL `https://justwrite.frega.dev/api/stripe` e os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed` e `charge.dispute.created`. Copie o segredo que começa com `whsec_`.
-4. Em https://dashboard.stripe.com/apikeys, crie uma chave restrita com permissão de escrita só em **Checkout Sessions** e nos reembolsos (**Charges and Refunds**).
-5. Na raiz do repositório, grave os três segredos. Cada comando pede o valor e publica na hora. `SELLER` aparece na página de créditos depois de "Vendido por" e precisa ter nome, CPF ou CNPJ e endereço (Decreto 7.962/2013):
+Use a conta de produção da Stripe, já ativada, e não a área restrita de testes.
+
+1. Em https://dashboard.stripe.com/settings/business-details, ponha `JUSTWRITE` como descrição no extrato. É o nome que aparece na fatura do cartão, e um nome desconhecido leva a contestações.
+2. Em https://dashboard.stripe.com/settings/payment_methods, ligue **Pix** e **Cartões**.
+3. Em https://dashboard.stripe.com/settings/emails, ligue os e-mails de pagamento e de reembolso aos clientes: são o comprovante da compra.
+4. Em https://dashboard.stripe.com/webhooks, crie um destino para **Your account**, formato **Snapshot**, com a URL `https://justwrite.frega.dev/api/stripe` e os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed` e `charge.dispute.created`. Copie o segredo que começa com `whsec_`.
+5. Em https://dashboard.stripe.com/apikeys, crie uma chave restrita com permissão de escrita só em **Checkout Sessions** e nos reembolsos (**Charges and Refunds**).
+6. Na raiz do repositório, grave os três segredos. Cada comando pede o valor e publica na hora. `SELLER` aparece na página de créditos depois de "Vendido por" e precisa ter nome, CPF ou CNPJ e endereço (Decreto 7.962/2013):
 
 ```bash
 npx wrangler secret put STRIPE_SECRET_KEY

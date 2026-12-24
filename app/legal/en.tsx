@@ -91,8 +91,9 @@ export const Privacy = () => (
         public piece that someone reported, for a first review. Your account details aren’t included.
       </li>
       <li>
-        <strong>Stripe</strong> handles credit purchases. It receives what you fill in on the payment page, the amount,
-        and your justwrite account number, under <a href="https://stripe.com/privacy">its own privacy policy</a>. It
+        <strong>Stripe</strong> handles credit purchases. It receives what you fill in on the payment page or what your
+        digital wallet sends, such as your name, email, and address, plus the amount and your justwrite account number,
+        under <a href="https://stripe.com/privacy">its own privacy policy</a>. It
         doesn’t receive your writing.
       </li>
       <li>
