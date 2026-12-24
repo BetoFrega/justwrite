@@ -200,6 +200,7 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             <p className="privado">{t.landing.private}</p>
           </div>
         </div>
+        <Moment {...t.landing.machine} />
         <Moment {...t.landing.start} />
         <Moment {...t.landing.nerve} />
         <section className="hoje" aria-labelledby="niveis">
