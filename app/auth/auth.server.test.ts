@@ -196,6 +196,12 @@ test("a sign-in that began at a page of ours ends there, never at another site",
   };
   expect(await landing("/textos/5?versao=2", "10.0.9.1")).toBe("/textos/5?versao=2");
   expect(await landing("https://evil.example/", "10.0.9.2")).toBe("/");
+  // Refused at the provider, the page is still known for the next try.
+  const start = await post("sign-in/social", "10.0.9.3", { "Content-Type": "application/json" }, JSON.stringify({ provider: "google", back: "/conta" }), withGoogle());
+  const headers = { Cookie: cookieHeader(start) };
+  const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state");
+  const refused = await callAuthRoute(`callback/google?error=access_denied&state=${state}`, { method: "GET", ip: "10.0.9.3", headers }, withGoogle());
+  expect(refused.headers.get("Location")).toBe("/?erro=login&volta=%2Fconta&error=access_denied");
   await env.DB.prepare("DELETE FROM user").run();
 });
 

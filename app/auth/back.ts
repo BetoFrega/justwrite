@@ -4,9 +4,10 @@ const PAGE = /^\/(?:textos|temas|conta|denuncias)(?:\/\w+)*(?:\?[\w=&-]*)?$/;
 export const backPath = (path: unknown): string | undefined =>
   typeof path === "string" && PAGE.test(path) ? path : undefined;
 
-/** The sign-in page, which returns to the page asked for. */
+/** The sign-in page, which returns to the page asked for. A link inside the site asks for its data: /conta.data?_routes=… */
 export function signInUrl(request: Request): string {
-  const { pathname, search } = new URL(request.url);
-  const back = request.method === "GET" ? backPath(pathname + search) : undefined;
+  const url = new URL(request.url);
+  url.searchParams.delete("_routes");
+  const back = request.method === "GET" ? backPath(url.pathname.replace(/\.data$/, "") + url.search) : undefined;
   return back ? `/?${new URLSearchParams({ volta: back })}` : "/";
 }

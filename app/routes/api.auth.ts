@@ -21,10 +21,15 @@ async function startBody(request: Request, env: Env, connect: boolean): Promise<
   const body = (await request.json().catch(() => null)) as { provider?: unknown; confirmEmail?: unknown; back?: unknown } | null;
   const google = hasGoogle(env) && body?.provider === "google";
   const provider = google ? "google" : "github";
+  const back = backPath(body?.back);
   return JSON.stringify(
     connect
       ? { provider, callbackURL: body?.confirmEmail === true ? "/conta" : CONNECTED_URL, errorCallbackURL: "/conta?erro=conexao" }
-      : { provider, callbackURL: backPath(body?.back) ?? "/" },
+      : {
+          provider,
+          callbackURL: back ?? "/",
+          errorCallbackURL: back ? `${LOGIN_ERROR_URL}&${new URLSearchParams({ volta: back })}` : LOGIN_ERROR_URL,
+        },
   );
 }
 
