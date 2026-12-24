@@ -37,7 +37,7 @@ export const Privacy = () => (
         críticas e os motivos das denúncias e dos pedidos de revisão que fizer.
       </li>
       <li>
-        <strong>O uso da conta:</strong> idioma escolhido, lembrete diário ligado ou desligado, créditos ganhos e gastos, textos publicados e temas de que
+        <strong>O uso da conta:</strong> idioma escolhido, a sua resposta ao lembrete diário, créditos ganhos e gastos, textos publicados e temas de que
         você abriu mão.
       </li>
       <li>
@@ -153,7 +153,7 @@ export const Privacy = () => (
     <p>Quando esta política mudar, a data no topo muda junto. Uma mudança importante também é avisada no site.</p>
     <p>
       Em dezembro de 2026, o site passou a guardar o seu endereço de e-mail e a oferecer o lembrete diário. Antes,
-      guardava só um código calculado a partir dele. O endereço entra na próxima vez que você fizer login.
+      guardava só um código calculado a partir dele. O endereço entra no próximo login ou quando você liga o lembrete.
     </p>
   </>
 );

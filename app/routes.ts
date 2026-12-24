@@ -10,6 +10,7 @@ export default [
   route("temas/:id/:texto", "routes/temas.$id.$texto.tsx"),
   route("denuncias", "routes/denuncias.tsx"),
   route("conta", "routes/conta.tsx"),
+  route("conta/lembrete", "routes/conta.lembrete.ts"),
   route("conta/dados", "routes/conta.dados.ts"),
   route("lembrete", "routes/lembrete.tsx"),
   route("privacidade", "routes/privacidade.tsx"),

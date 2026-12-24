@@ -1,0 +1,1 @@
+ALTER TABLE `user` ADD `reminder_answered` integer DEFAULT false NOT NULL;

@@ -17,6 +17,8 @@ import { settleCredits } from "~/credits/credits.server";
 import { MAX_REASON } from "~/domain/limits";
 import { shownPrompt } from "~/domain/prompt";
 import { countCodePoints, normalizeText } from "~/domain/text";
+import { ReminderOffer } from "~/reminder/offer";
+import { mailSettings } from "~/reminder/reminder.server";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
 import { RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
 import { RoastWait } from "~/roast/roast-wait";
@@ -50,6 +52,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     publicVersion: await publicVersion(env.DB, text.id),
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
+    mail: await mailSettings(env.DB, user.id),
     prompt: shownPrompt(prompt),
   };
 }
@@ -583,6 +586,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
         <span>{t.credits(balance)}</span>
       </SiteHeader>
       <main>
+        {latest && <ReminderOffer mail={loaderData.mail} />}
         <PromptPlane prompt={prompt} compact={versions.length > 0}>
           {shown === DRAFT && open ? (
             <TitleField desk={desk} language={prompt.language} />
