@@ -137,6 +137,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     freeLeft: 1,
     paidLeft: 5,
     credits: 2,
+    sells: false,
     mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true, paused: false, news: false },
     roasts: [],
     ...changes,
@@ -255,6 +256,7 @@ test("a version without a roast has one button, for that version, that says what
   expect(ask({ freeLeft: 0, credits: 0 })).toBe(
     "<p>Você já usou a crítica grátis de hoje. Amanhã tem outra. Você não tem créditos para mais uma crítica.</p>",
   );
+  expect(ask({ freeLeft: 0, credits: 0, sells: true })).toMatch(/href="\/creditos\?volta=%2Ftextos%2F5%3Fversao%3D1".*>Comprar créditos<\/a>/);
   expect(ask({ state: LOCKED })).toBe("<p>O prazo para pedir a crítica deste texto terminou.</p>");
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")] })).toContain("A versão 2 é a mais nova.");
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")], reading: 2 })).toBe(

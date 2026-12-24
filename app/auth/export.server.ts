@@ -29,7 +29,15 @@ export async function exportData(d1: D1Database, userId: string) {
          LEFT JOIN roast_feedback f ON f.roast_id = r.id LEFT JOIN duel_vote dv ON dv.duel_id = coalesce(r.duel_of, r.id)
        WHERE t.user_id = ?1 ORDER BY r.id`,
     ),
-    all(`SELECT delta, reason, roast_id AS roastId, ${date("created_at")} AS at FROM credit_entry WHERE user_id = ?1 ORDER BY id`),
+    all(
+      `SELECT delta, reason, roast_id AS roastId, purchase_id AS purchaseId, ${date("created_at")} AS at
+       FROM credit_entry WHERE user_id = ?1 ORDER BY id`,
+    ),
+    all(
+      `SELECT id, credits, amount AS amountInCents, currency, status, refund_amount AS refundInCents, payment_intent AS stripePayment, ${date("paid_at")} AS paidAt,
+         ${date("refund_requested_at")} AS refundRequestedAt
+       FROM purchase WHERE user_id = ?1 ORDER BY id`,
+    ),
     all(`SELECT p.theme, ${date("w.created_at")} AS at FROM prompt_waiver w JOIN prompt p ON p.id = w.prompt_id WHERE w.user_id = ?1`),
     all(`SELECT text_id AS textId, version, reason, ${date("created_at")} AS at FROM text_report WHERE user_id = ?1`),
     all(
@@ -38,7 +46,7 @@ export async function exportData(d1: D1Database, userId: string) {
     ),
     all(`SELECT ${date("created_at")} AS signedInAt, ${date("expires_at")} AS expiresAt FROM session WHERE user_id = ?1`),
   ]);
-  const [[account], logins, texts, versions, roasts, credits, themesGivenUp, reportsSent, automatedReviews, sessions] =
+  const [[account], logins, texts, versions, roasts, credits, purchases, themesGivenUp, reportsSent, automatedReviews, sessions] =
     results.map((r) => r.results);
   return {
     account,
@@ -47,6 +55,7 @@ export async function exportData(d1: D1Database, userId: string) {
     versions: versions.map((v) => ({ ...v, checks: JSON.parse(v.checks as string) as unknown })),
     roasts: roasts.map((r) => ({ ...r, result: JSON.parse((r.result as string | null) ?? "null") as Roast | null })),
     credits,
+    purchases,
     themesGivenUp,
     reportsSent,
     automatedReviews,

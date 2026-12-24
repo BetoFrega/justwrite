@@ -1,3 +1,4 @@
+import { REFUND_DAYS } from "~/credits/pack";
 import { DEFAULT_LANGUAGE, type Language } from "~/domain/language";
 import {
   MAX_BODY_CODE_POINTS,
@@ -5,6 +6,7 @@ import {
   MAX_TITLE_GRAPHEMES,
   MAX_VERSIONS,
   PAID_MAX_BODY,
+  PAID_ROASTS_PER_TEXT,
 } from "~/domain/limits";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 
@@ -17,6 +19,8 @@ const ptTime = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: 
 const enTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: TIME_ZONE });
 const ptLongDay = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: TIME_ZONE });
 const enLongDay = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: TIME_ZONE });
+type Price = { amount: number; currency: string };
+const priceIn = (locale: string, { amount, currency }: Price) => new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount / 100);
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 0 for a date on the same São Paulo day as now, 1 for the day before, -1 for the day after; São Paulo has no DST. */
 const daysAgo = (date: Date, now: Date) => {
@@ -100,7 +104,7 @@ const PT = {
     saveName: "Salvar o nome",
     nameSaved: "Nome salvo.",
     data: "Seus dados",
-    dataWhat: "O arquivo traz tudo o que o site guarda sobre você: conta, textos, versões, críticas, créditos e denúncias que fez.",
+    dataWhat: "O arquivo traz tudo o que o site guarda sobre você: conta, textos, versões, críticas, créditos, compras e denúncias que fez.",
     download: "Baixar os meus dados",
     deleting: "Excluir a conta",
     what: "Isto apaga para sempre a sua conta, os textos, as versões, as críticas e os créditos. Os textos públicos saem do ar na hora. Baixe antes o que quiser guardar.",
@@ -109,6 +113,45 @@ const PT = {
     delete: "Excluir a conta e os textos",
     gone: "Conta excluída",
     goneWhat: "Seus textos, críticas e créditos foram apagados. Obrigado por escrever aqui.",
+  },
+  /** The credits page. Its rules are in the terms too, and must match them. */
+  buying: {
+    heading: "Créditos",
+    link: "Comprar créditos",
+    manage: "Comprar créditos e ver as suas compras",
+    balance: "Seu saldo",
+    use: `Cada crédito paga uma crítica além da grátis do dia. São até ${PAID_ROASTS_PER_TEXT} por texto, em textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres. Se a crítica falhar, o crédito volta.`,
+    buy: "Comprar",
+    /** What Stripe's page and the receipt call it. */
+    product: (n: number) => `${n} créditos do justwrite`,
+    price: (price: Price) => priceIn("pt-BR", price),
+    offer: (n: number, price: string) => `${n} créditos por ${price}`,
+    how: "É um pagamento único, com Pix ou cartão, na página segura da Stripe. Os créditos não vencem.",
+    refunds: `Se mudar de ideia, você tem ${REFUND_DAYS} dias para pedir de volta, aqui mesmo, o valor dos créditos que não usou. Os usados não são reembolsados. As regras estão nos`,
+    pay: (price: string) => `Pagar ${price}`,
+    seller: (seller: string) => `Vendido por ${seller}.`,
+    onlyBrazil: "Por enquanto, os créditos só são vendidos no Brasil.",
+    paid: "Pagamento confirmado. Os créditos já estão no seu saldo.",
+    waiting: "A Stripe ainda não confirmou o pagamento. Os créditos entram no saldo assim que ela confirmar.",
+    back: "Voltar ao texto",
+    failed: {
+      checkout: "Não deu para abrir a página de pagamento. Nada foi cobrado. Tente de novo.",
+      refund: "Esta compra não pode mais ser reembolsada: o prazo terminou ou os créditos já foram usados.",
+    },
+    purchases: "Suas compras",
+    on: (day: Date) => ptLongDay.format(day),
+    status: {
+      refund_requested: (price: string) => `Reembolso de ${price} pedido. O dinheiro volta em alguns dias, pelo mesmo meio do pagamento.`,
+      refunded: (price: string) =>
+        `Reembolso de ${price} feito pelo mesmo meio do pagamento. No cartão, pode levar alguns dias para aparecer.`,
+      disputed: () => "Pagamento contestado no banco do cartão.",
+    },
+    askRefund: "Pedir reembolso",
+    refundWhat: (until: Date) =>
+      `Você pode pedir até ${ptLongDay.format(until)}. Você recebe o valor dos créditos que não usou, e eles saem do saldo.`,
+    allSpent: "Você já usou os créditos desta compra, então não há valor a devolver.",
+    refund: (price: string) => `Receber ${price} de volta`,
+    beforeDeleting: "Os créditos comprados também somem. Se ainda estiver no prazo, peça o reembolso antes.",
   },
   /** Deleting one text. */
   erasing: {
@@ -505,7 +548,7 @@ const EN: Strings = {
     saveName: "Save name",
     nameSaved: "Name saved.",
     data: "Your data",
-    dataWhat: "The file has everything the site stores about you: account, pieces, versions, roasts, credits, and the reports you sent.",
+    dataWhat: "The file has everything the site stores about you: account, pieces, versions, roasts, credits, purchases, and the reports you sent.",
     download: "Download my data",
     deleting: "Delete account",
     what: "This permanently deletes your account, pieces, versions, roasts, and credits. Public pieces come down right away. Download anything you want to keep first.",
@@ -514,6 +557,42 @@ const EN: Strings = {
     delete: "Delete my account and writing",
     gone: "Account deleted",
     goneWhat: "Your pieces, roasts, and credits are gone. Thanks for writing here.",
+  },
+  buying: {
+    heading: "Credits",
+    link: "Buy credits",
+    manage: "Buy credits and see your purchases",
+    balance: "Your balance",
+    use: `Each credit gets you one roast beyond the day’s free one, up to ${PAID_ROASTS_PER_TEXT} per piece, for pieces of up to ${PAID_MAX_BODY.toLocaleString("en-US")} characters. If a roast fails, you get the credit back.`,
+    buy: "Buy",
+    product: (n) => `${n} justwrite credits`,
+    price: (price) => priceIn("en-US", price),
+    offer: (n, price) => `${n} credits for ${price}`,
+    how: "You pay once, by Pix or card, on Stripe’s secure page. Credits don’t expire.",
+    refunds: `Changed your mind? You have ${REFUND_DAYS} days to get back, right here, what you paid for credits you haven’t used. Used credits aren’t refunded. The rules are in the`,
+    pay: (price) => `Pay ${price}`,
+    seller: (seller) => `Sold by ${seller}.`,
+    onlyBrazil: "For now, credits are sold only in Brazil.",
+    paid: "Payment confirmed. Your credits are ready to use.",
+    waiting: "Stripe hasn’t confirmed your payment yet. Your credits will show up as soon as it does.",
+    back: "Back to your piece",
+    failed: {
+      checkout: "We couldn’t open the payment page. You haven’t been charged. Give it another try.",
+      refund: "This purchase can’t be refunded anymore: time ran out or you’ve used the credits.",
+    },
+    purchases: "Your purchases",
+    on: (day) => enLongDay.format(day),
+    status: {
+      refund_requested: (price) => `You asked for ${price} back. It goes back the way you paid, within a few days.`,
+      refunded: (price) => `Refunded ${price} the way you paid. On a card, it can take a few days to show up.`,
+      disputed: () => "Payment disputed with the card’s bank.",
+    },
+    askRefund: "Ask for a refund",
+    refundWhat: (until) =>
+      `You can ask until ${enLongDay.format(until)}. You get back what you paid for the credits you haven’t used, and they come off your balance.`,
+    allSpent: "You’ve used the credits from this purchase, so there’s nothing to refund.",
+    refund: (price) => `Get ${price} back`,
+    beforeDeleting: "Credits you bought go too. If you can still get a refund, ask for it first.",
   },
   erasing: {
     link: "Delete this piece",

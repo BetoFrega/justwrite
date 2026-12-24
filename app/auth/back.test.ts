@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { backPath, signInUrl } from "./back";
 
 test("only pages of this site that need an account are a place to go back to", () => {
-  for (const path of ["/textos", "/textos/5?versao=2&ver=critica", "/temas/7/3", "/conta"]) expect(backPath(path)).toBe(path);
+  for (const path of ["/textos", "/textos/5?versao=2&ver=critica", "/temas/7/3", "/conta", "/creditos"]) expect(backPath(path)).toBe(path);
   for (const path of ["https://evil.example/", "//evil.example", "/textos//evil.example", "/api/auth/x", "/textos/../api", "/", null, 5])
     expect(backPath(path)).toBeUndefined();
 });

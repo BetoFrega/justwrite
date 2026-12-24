@@ -1,0 +1,174 @@
+import { data, Form, Link, redirect } from "react-router";
+
+import { requireUser } from "~/auth/auth.server";
+import { backPath } from "~/auth/back";
+import { countryContext, envContext } from "~/context";
+import { settleCredits } from "~/credits/credits.server";
+import { PACK } from "~/credits/pack";
+import { type Checkout, listPurchases, type Purchase, recordPurchase, requestRefund, sellsCredits, startCheckout } from "~/credits/purchases.server";
+import { stripe } from "~/credits/stripe.server";
+import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
+import { requestLanguage } from "~/ui/language.server";
+import { SiteHeader } from "~/ui/site-header";
+import { stringsOf } from "~/ui/strings";
+import { useStrings } from "~/ui/use-strings";
+import type { Route } from "./+types/creditos";
+
+export const meta = ({ matches }: Route.MetaArgs) => [{ title: `${stringsOf(matches).buying.heading} · justwrite` }];
+
+const notFound = () => data("Página não encontrada.", { status: 404 });
+
+/** The text the buyer was reading when their credits ran out. */
+const backToText = (path: unknown) => (backPath(path)?.startsWith("/textos/") ? (path as string) : undefined);
+
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const env = context.get(envContext);
+  if (!sellsCredits(env)) throw notFound();
+  const user = await requireUser(request, env);
+  const { searchParams } = new URL(request.url);
+  const now = new Date();
+  const paid = await cameFromCheckout(env, user.id, searchParams.get("sessao"), now);
+  const credits = await settleCredits(env.DB, user.id, now);
+  return {
+    paid,
+    back: backToText(searchParams.get("volta")),
+    credits,
+    seller: env.SELLER!,
+    // Selling abroad brings that country's taxes from the first sale.
+    inBrazil: (context.get(countryContext) ?? "BR") === "BR",
+    purchases: await listPurchases(env.DB, user.id, credits, now),
+  };
+}
+
+/** Whether the checkout that sent the buyer here is paid; null when none did, or its money went back. The webhook may not have arrived yet. */
+async function cameFromCheckout(env: Env, userId: string, session: string | null, now: Date): Promise<boolean | null> {
+  if (!session || !/^cs_\w+$/.test(session)) return null;
+  try {
+    const checkout = await stripe<Checkout>(env, `/checkout/sessions/${session}`);
+    if (checkout.metadata?.justwrite_user !== userId) return null;
+    const status = await recordPurchase(env, checkout, now);
+    return status === null ? false : status === "paid" || null;
+  } catch (error) {
+    console.error(JSON.stringify({ event: "checkout_check_failed", error: String(error) }));
+    return false;
+  }
+}
+
+export async function action({ request, context }: Route.ActionArgs) {
+  const env = context.get(envContext);
+  requireSameOrigin(request, env);
+  if (!sellsCredits(env)) throw notFound();
+  const user = await requireUser(request, env);
+  const fields = await readForm(request);
+  const now = new Date();
+  if (fields.intent === "reembolsar") {
+    requireFields(fields, ["intent", "compra"]);
+    return { failed: (await requestRefund(env, user.id, Number(fields.compra), now)) ? null : ("refund" as const) };
+  }
+  requireFields(fields, ["intent", "volta"]);
+  if (fields.intent !== "comprar") throw data("Pedido inválido.", { status: 400 });
+  if ((context.get(countryContext) ?? "BR") !== "BR") throw data("Compra indisponível.", { status: 403 });
+  let checkout: string;
+  try {
+    checkout = await startCheckout(env, user.id, requestLanguage(request, user), backToText(fields.volta));
+  } catch (error) {
+    console.error(JSON.stringify({ event: "checkout_failed", error: String(error) }));
+    return { failed: "checkout" as const };
+  }
+  return redirect(checkout, 303);
+}
+
+export default function Credits({ loaderData, actionData }: Route.ComponentProps) {
+  const { paid, back, credits, seller, inBrazil, purchases } = loaderData;
+  const strings = useStrings();
+  const t = strings.buying;
+  const price = t.price(PACK);
+  return (
+    <>
+      <SiteHeader nav />
+      <main className="pagina conta">
+        <h1>{t.heading}</h1>
+        {paid !== null && (
+          <p role="status">
+            {paid ? t.paid : t.waiting} {back && <Link to={back}>{t.back}</Link>}
+          </p>
+        )}
+        {actionData?.failed && <p role="alert">{t.failed[actionData.failed]}</p>}
+        <section>
+          <h2>{t.balance}</h2>
+          <div>
+            <p>
+              <b>{strings.credits(credits)}</b>
+            </p>
+            <p>{t.use}</p>
+          </div>
+        </section>
+        <section>
+          <h2>{t.buy}</h2>
+          <div>
+            {!inBrazil ? (
+              <p>{t.onlyBrazil}</p>
+            ) : (
+              <>
+                <p>
+                  <b>{t.offer(PACK.credits, price)}</b>
+                </p>
+                <p>{t.how}</p>
+                <p>
+                  {t.refunds} <Link to="/termos">{strings.legal.Terms}</Link>.
+                </p>
+                <Form method="post" className="ajuste">
+                  <input type="hidden" name="volta" value={back ?? ""} />
+                  <button type="submit" name="intent" value="comprar" className="btn">
+                    {t.pay(price)}
+                  </button>
+                </Form>
+              </>
+            )}
+            <p className="vendedor">{t.seller(seller)}</p>
+          </div>
+        </section>
+        {purchases.length > 0 && (
+          <section>
+            <h2>{t.purchases}</h2>
+            <ul className="logins">
+              {purchases.map((purchase) => (
+                <PurchaseItem key={purchase.id} purchase={purchase} />
+              ))}
+            </ul>
+          </section>
+        )}
+      </main>
+    </>
+  );
+}
+
+function PurchaseItem({ purchase }: { purchase: Purchase }) {
+  const { credits, buying: t } = useStrings();
+  const { id, status, refundUntil, refundAmount } = purchase;
+  const refund = t.price({ ...purchase, amount: refundAmount });
+  return (
+    <li>
+      <div>
+        <b>
+          {credits(purchase.credits)}, {t.price(purchase)}
+        </b>
+        <p>{t.on(purchase.paidAt)}</p>
+        {status !== "paid" && <p>{t.status[status](refund)}</p>}
+        {refundUntil && refundAmount === 0 && <p>{t.allSpent}</p>}
+        {refundUntil && refundAmount > 0 && (
+          <details>
+            <summary className="lk">{t.askRefund}</summary>
+            <p>{t.refundWhat(refundUntil)}</p>
+            <Form method="post" className="ajuste">
+              <input type="hidden" name="compra" value={id} />
+              <button type="submit" name="intent" value="reembolsar" className="btn vazado">
+                {t.refund(refund)}
+              </button>
+            </Form>
+          </details>
+        )}
+      </div>
+    </li>
+  );
+}

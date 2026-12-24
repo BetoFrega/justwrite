@@ -10,3 +10,9 @@ GITHUB_CLIENT_SECRET=
 # Callback URL: http://localhost:5173/api/auth/callback/google
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
+# Selling credits is optional too, with the same change to wrangler.jsonc for these three names.
+# Test keys only (sk_test_ or rk_test_). `stripe listen --all-snapshot --forward-to localhost:5173/api/stripe`
+# prints the webhook secret.
+# STRIPE_SECRET_KEY=
+# STRIPE_WEBHOOK_SECRET=
+# SELLER=
