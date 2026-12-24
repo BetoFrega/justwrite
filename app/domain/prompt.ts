@@ -71,6 +71,8 @@ export type ShownPrompt = {
   checks: Check[];
   wordRange: { min: number; max: number };
   day?: Date;
+  /** Whether it is the one to write for today. */
+  todays?: boolean;
 };
 
 export const shownPrompt = (prompt: PromptContent & { id: number; language: Language }, day?: Date): ShownPrompt => ({

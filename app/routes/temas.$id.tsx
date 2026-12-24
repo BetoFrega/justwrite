@@ -13,7 +13,7 @@ import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/temas.$id";
 
-export const meta = ({ matches }: Route.MetaArgs) => [{ title: stringsOf(matches).title.read }];
+export const meta = ({ matches, loaderData }: Route.MetaArgs) => [{ title: loaderData ? `${loaderData.prompt.theme} · justwrite` : stringsOf(matches).title.read }];
 
 export async function loader({ request, context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
@@ -31,10 +31,10 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   const reading = access && { access, texts };
   const draft = !reading && (await getText(env.DB, user.id, { promptId: prompt.id }, now));
   // Home starts today's prompt only; a draft of an older one goes on at its own page until the prompt closes.
-  const isTodays = !reading && prompt.day === saoPauloDay(now);
-  const writeAt = isTodays ? "/" : draft && prompt.closesAt > now ? `/textos/${draft.id}` : undefined;
+  const todays = prompt.day === saoPauloDay(now);
+  const writeAt = reading ? undefined : todays ? "/" : draft && prompt.closesAt > now ? `/textos/${draft.id}` : undefined;
   return {
-    prompt: shownPrompt(prompt, prompt.firstSubmissionAt),
+    prompt: { ...shownPrompt(prompt, prompt.firstSubmissionAt), todays },
     count,
     reading,
     hasDraft: !!draft && (draft.title !== "" || draft.body !== ""),

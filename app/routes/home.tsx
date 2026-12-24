@@ -59,7 +59,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
   refillQueueInBackground(env, context.get(executionContext), language);
-  const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
+  const shown = { ...shownPrompt(prompt), day: now, todays: true, closesAt: prompt.closesAt };
   if (!user) return { user: null, google: hasGoogle(env), failed, back, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
   const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, signIns, mail] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
