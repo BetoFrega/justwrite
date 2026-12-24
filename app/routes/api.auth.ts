@@ -2,6 +2,7 @@ import { getOAuthState } from "better-auth/api";
 import { redirect } from "react-router";
 
 import { createAuth, hasGoogle, LOGIN_ERROR_URL } from "~/auth/auth.server";
+import { backPath } from "~/auth/back";
 import type { Provider } from "~/auth/connect.server";
 import { joinUsers, usesAnother, userWith } from "~/auth/join.server";
 import { envContext } from "~/context";
@@ -15,15 +16,15 @@ const CALLBACKS = ["/api/auth/callback/github", "/api/auth/callback/google"];
 // Only these Better Auth endpoints are reachable over HTTP; everything else is 404.
 const PUBLIC_AUTH_PATHS = new Set([SIGN_IN, CONNECT, ...CALLBACKS, "/api/auth/sign-out"]);
 
-/** Only the provider and one of our two pages to return to are read from the client: it cannot add scopes, parameters or redirect targets. */
+/** Only the provider and one of our own pages to return to are read from the client: it cannot add scopes, parameters or redirect targets. */
 async function startBody(request: Request, env: Env, connect: boolean): Promise<string> {
-  const body = (await request.json().catch(() => null)) as { provider?: unknown; confirmEmail?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { provider?: unknown; confirmEmail?: unknown; back?: unknown } | null;
   const google = hasGoogle(env) && body?.provider === "google";
   const provider = google ? "google" : "github";
   return JSON.stringify(
     connect
       ? { provider, callbackURL: body?.confirmEmail === true ? "/conta" : CONNECTED_URL, errorCallbackURL: "/conta?erro=conexao" }
-      : { provider, callbackURL: "/" },
+      : { provider, callbackURL: backPath(body?.back) ?? "/" },
   );
 }
 

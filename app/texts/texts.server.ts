@@ -275,18 +275,18 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
   });
 }
 
-/** The text for another theme that can still be worked on, by the soonest deadline: sent and open, or a draft its theme still takes. */
+/** The text for another theme that can still be worked on, by the soonest deadline: sent and open, or a draft its theme still takes, with no deadline until someone sends to it. */
 export async function getUnfinishedText(d1: D1Database, userId: string, exceptPromptId: number, now: Date) {
   const row = await d1
     .prepare(
       `SELECT t.id, t.title, p.language, t.first_sent_at IS NOT NULL AS sent, coalesce(t.locks_at, p.closes_at) AS until
        FROM text t JOIN prompt p ON p.id = t.prompt_id
-       WHERE t.user_id = ?1 AND t.prompt_id <> ?2 AND t.erased_at IS NULL AND coalesce(t.locks_at, p.closes_at) > ?3
+       WHERE t.user_id = ?1 AND t.prompt_id <> ?2 AND t.erased_at IS NULL AND (p.closes_at IS NULL OR coalesce(t.locks_at, p.closes_at) > ?3)
          AND (t.first_sent_at IS NOT NULL OR (t.title || t.body <> ''
            AND NOT EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ?1 AND w.prompt_id = t.prompt_id)))
-       ORDER BY until LIMIT 1`,
+       ORDER BY until IS NULL, until LIMIT 1`,
     )
     .bind(userId, exceptPromptId, now.getTime())
-    .first<{ id: number; title: string; language: Language; sent: number; until: number }>();
-  return row && { ...row, sent: Boolean(row.sent), until: new Date(row.until) };
+    .first<{ id: number; title: string; language: Language; sent: number; until: number | null }>();
+  return row && { ...row, sent: Boolean(row.sent), until: row.until === null ? null : new Date(row.until) };
 }

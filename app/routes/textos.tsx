@@ -4,6 +4,7 @@ import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { stateLabel } from "~/texts/editor";
 import { listMyTexts } from "~/texts/texts.server";
+import { WriteToday } from "~/ui/write-today";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useStrings } from "~/ui/use-strings";
@@ -14,19 +15,22 @@ export const meta = ({ matches }: Route.MetaArgs) => [{ title: stringsOf(matches
 export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = await requireUser(request, env);
-  return { texts: await listMyTexts(env.DB, user.id, new Date()) };
+  const now = new Date();
+  const erased = new URL(request.url).searchParams.has("excluido");
+  return { texts: await listMyTexts(env.DB, user.id, now), now, erased };
 }
 
 export default function Texts({ loaderData }: Route.ComponentProps) {
   const t = useStrings();
-  const { texts } = loaderData;
+  const { texts, now, erased } = loaderData;
   return (
     <>
       <SiteHeader nav />
       <main className="pagina">
         <h1>{t.texts.heading}</h1>
+        {erased && <p className="vazio" role="status">{t.texts.erased}</p>}
         {texts.length === 0 ? (
-          <p className="vazio">{t.texts.empty}</p>
+          <WriteToday why={t.texts.empty} />
         ) : (
           <ul className="lista">
             {texts.map((text) => (
@@ -41,7 +45,7 @@ export default function Texts({ loaderData }: Route.ComponentProps) {
                       {t.texts.versions(text.versionCount)}, {t.texts.roasts(text.roastCount)}
                     </strong>
                   )}
-                  <span>{stateLabel(text.state, t)}</span>
+                  <span>{stateLabel(text.state, t, now)}</span>
                   {text.published && <span>{t.texts.public}</span>}
                 </p>
               </li>

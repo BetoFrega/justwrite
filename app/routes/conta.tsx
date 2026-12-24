@@ -1,6 +1,7 @@
 import { data, Form, redirect, useRevalidator } from "react-router";
 
 import { getUser, requireUser } from "~/auth/auth.server";
+import { signInUrl } from "~/auth/back";
 import { signInsOf } from "~/auth/connect.server";
 import { deleteAccount } from "~/auth/delete-account.server";
 import { cleanName, MAX_NAME_CODE_POINTS } from "~/auth/github-profile";
@@ -9,7 +10,7 @@ import { useReminder } from "~/reminder/offer";
 import { mailSettings, type MailSettings } from "~/reminder/reminder.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { ConfirmDelete } from "~/ui/confirm-delete";
-import { goToProvider, PROVIDER_NAMES } from "~/ui/providers";
+import { PROVIDER_NAMES, useProvider } from "~/ui/providers";
 import { SignOut } from "~/ui/sign-out";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
@@ -23,7 +24,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = await getUser(request, env);
   const { searchParams } = new URL(request.url);
-  if (!user && !searchParams.has("excluida")) throw redirect("/");
+  if (!user && !searchParams.has("excluida")) throw redirect(signInUrl(request));
   return {
     name: user?.name ?? null,
     signIns: user ? await signInsOf(env, user.id) : [],
@@ -60,6 +61,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 export default function Account({ loaderData: { name, signIns, mail, notice }, actionData }: Route.ComponentProps) {
   const { account: t, connect, reminder } = useStrings();
+  const provider = useProvider();
   if (name === null || !mail) {
     return (
       <>
@@ -98,19 +100,20 @@ export default function Account({ loaderData: { name, signIns, mail, notice }, a
           <div>
             {signIns.length > 1 && <p>{connect.why}</p>}
             <ul className="logins">
-              {signIns.map(({ provider, connected }) => (
-                <li key={provider}>
-                  <b>{PROVIDER_NAMES[provider]}</b>
+              {signIns.map(({ provider: way, connected }) => (
+                <li key={way}>
+                  <b>{PROVIDER_NAMES[way]}</b>
                   {connected ? (
                     <span>{connect.connected}</span>
                   ) : (
-                    <button type="button" className="btn vazado" onClick={() => goToProvider("link-social", provider)}>
-                      {connect.go(PROVIDER_NAMES[provider])}
+                    <button type="button" className="btn vazado" disabled={provider.busy} onClick={() => provider.go("link-social", way)}>
+                      {connect.go(PROVIDER_NAMES[way])}
                     </button>
                   )}
                 </li>
               ))}
             </ul>
+            {provider.failed && <p role="alert">{connect.failed}</p>}
           </div>
         </section>
         <section>

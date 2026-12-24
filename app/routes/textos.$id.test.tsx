@@ -166,11 +166,11 @@ test("a locked text opens on its last version, whole, with its roast and no edit
     roasts: [{ ...roasted(1, 1), roast: { ...roast("<script>alert(1)</script>") } }],
   });
 
-  expect(html).toContain("<p>Travado desde 22/12/2026, 12:00</p>");
+  expect(html).toContain("<p>Travado desde hoje, 12:00</p>");
   expect(html).toContain('<p class="titulo">Chuva</p>');
   expect(html).toContain('<p class="corpo">Choveu.</p>');
-  // Only the roast's thumbs-down and publishing stay open after the lock.
-  expect(html.match(/<form(?! class="idioma")[^>]*>/g)).toHaveLength(2);
+  // Only the roast's thumbs-down and publishing, at the top and under the roast, stay open after the lock.
+  expect(html.match(/<form(?! class="idioma")[^>]*>/g)).toHaveLength(3);
   expect(html).toContain('<input type="hidden" name="roast" value="1"/>');
   expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   expect(html).toContain('<li class="sim">1<span class="sr-only">, cumprida</span></li>');
@@ -217,9 +217,33 @@ test("the trail leads to each version by its own address; the draft comes last",
   expect(page("?versao=9", changes)).toContain("Choveu demais.</textarea>");
 });
 
+test("a version just sent says what code already checked, and the way to fix a slip", () => {
+  const slipped = { ...sent(1, "Choveu."), checks: [{ kind: "word_range" as const, passed: false, detail: "o texto tem 1 palavra" }] };
+  const html = page("?versao=1", { versions: [slipped] });
+
+  expect(html).toContain("Versão 1 enviada.");
+  expect(html).toContain("O site já conferiu 1 restrição: não cumprida.");
+  expect(html).toContain("O texto tem 1 palavra.");
+  expect(html).toContain('href="/?versao=rascunho" data-discover="true">Corrigir antes de pedir a crítica</a>');
+  expect(page("?versao=1")).not.toContain("Corrigir antes");
+  expect(page("?versao=1", { versions: [slipped], state: LOCKED })).not.toContain("Corrigir antes");
+});
+
+test("a roast leads to the rewrite, and to publishing when its version met everything", () => {
+  const after = (changes: Partial<LoaderData>) =>
+    page("?versao=1", { roasts: [roasted(1, 1)], ...changes }).split('<div class="seguir">')[1]?.split('<div class="pedir')[0];
+
+  expect(after({})).toContain('<a class="btn" href="/?versao=rascunho" data-discover="true">Reescrever</a>');
+  expect(after({})).toContain("A versão 1 cumpriu todas as restrições.");
+  expect(after({ publicVersion: null })).not.toContain("cumpriu todas");
+  expect(after({ published: "name" })).toContain('href="/temas/1/5"');
+  expect(after({ state: LOCKED })).not.toContain("Reescrever");
+  expect(after({ state: LOCKED, publicVersion: null })).toBeUndefined();
+});
+
 test("a version without a roast has one button, for that version, that says what it costs", () => {
   const ask = (changes: Partial<LoaderData>) =>
-    page("?versao=1", changes).match(/A versão 1 não tem crítica\.<\/h2>(.*?)<details class="restricoes/s)![1];
+    page("?versao=1", changes).match(/dependem? da crítica\.<\/p>(.*?)<details class="restricoes/s)![1];
 
   expect(ask({})).toContain('<button type="submit" value="roast" class="btn" name="intent">Pedir a crítica da versão 1</button>');
   expect(ask({})).toContain("Usa a crítica grátis de hoje.");
@@ -324,7 +348,7 @@ test("a draft whose theme closed can be read, not edited", () => {
   const html = page("", { state: { status: "closed", closesAt: NOW }, versions: [] });
 
   expect(html).toContain("Choveu.</p>");
-  expect(html).toContain("Rascunho não enviado: o prazo do tema terminou em 22/12/2026, 11:00");
+  expect(html).toContain("Rascunho não enviado. O prazo do tema foi hoje, 11:00");
   expect(html).not.toContain("<textarea");
 });
 

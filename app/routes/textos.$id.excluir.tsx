@@ -29,7 +29,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   const user = await requireUser(request, env);
   requireFields(await readForm(request), ["intent"]);
   if (!(await eraseText(env.DB, user.id, Number(params.id), new Date()))) throw notFound();
-  return redirect("/textos", 303);
+  return redirect("/textos?excluido", 303);
 }
 
 /** A page of its own, not a button on the text's: the editor there would save the draft back on the way out. */

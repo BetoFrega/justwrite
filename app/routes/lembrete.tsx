@@ -1,4 +1,4 @@
-import { data, Form } from "react-router";
+import { data, Form, Link } from "react-router";
 
 import { envContext } from "~/context";
 import { readReminderLink, turnReminderOff, turnReminderOn } from "~/reminder/reminder.server";
@@ -35,7 +35,7 @@ export async function action(args: Route.ActionArgs) {
 }
 
 export default function ReminderLink({ loaderData, actionData }: Route.ComponentProps) {
-  const t = useStrings().reminder;
+  const { reminder: t, account } = useStrings();
   const [button, done, what] = loaderData.wish === "keep" ? [t.keep, t.isKept, t.isKeptWhat] : [t.off, t.isOff, t.isOffWhat];
   return (
     <>
@@ -43,7 +43,12 @@ export default function ReminderLink({ loaderData, actionData }: Route.Component
       <main className="pagina legal">
         <h1>{actionData ? done : button}</h1>
         {actionData ? (
-          <p>{what}</p>
+          <>
+            <p>{what}</p>
+            <p>
+              <Link to="/conta">{account.heading}</Link>
+            </p>
+          </>
         ) : (
           <Form method="post" className="ajuste">
             <button type="submit" className="btn">

@@ -27,8 +27,8 @@ const PROMPT = {
   day: new Date("2026-12-19T15:00:00Z"),
   closesAt: null,
 };
-const signedOut = (failed = false, google = false) =>
-  render({ user: null, google, failed, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
+const signedOut = (failed = false, google = false, back?: string) =>
+  render({ user: null, google, failed, back, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
 
 const TODAY = {
   prompt: PROMPT,
@@ -36,6 +36,8 @@ const TODAY = {
   waived: false,
   text: { id: 3, title: "Chuva", body: "Choveu ontem.", state: { status: "draft" as const, closesAt: null }, latest: undefined },
 };
+/** What home knows of the last version sent, by default with no roast yet. */
+const LATEST = { number: 1, title: "Chuva", changed: false, reading: false, score: undefined };
 const signedIn = (actionData?: ActionData) =>
   render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: TODAY }, actionData);
 
@@ -124,20 +126,35 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   expect(english).toContain('name="intent">Submit version</button>');
 });
 
-test("a text already sent leads to its latest version, by that version's title once locked", () => {
+test("a text already sent shows no editor: it leads to its latest version, by that version's title", () => {
   const page = (state: TextState) => {
-    const text = { ...TODAY.text, title: "Mexido depois", state, latest: { number: 2, title: "Chuva" } };
+    const text = { ...TODAY.text, title: "Mexido depois", state, latest: { ...LATEST, number: 2 } };
     return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: { ...TODAY, text } });
   };
   const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
   const open = page({ status: "open", ...times });
   const locked = page({ status: "locked", ...times });
 
-  expect(open).toContain('href="/textos/3?versao=2" data-discover="true">Ver as versões e as críticas</a>');
-  expect(open).toContain(">Enviar versão 3</button>");
+  expect(open).toContain('<h2 class="titulo">Chuva</h2>');
+  expect(open).toContain('href="/textos/3?versao=2" data-discover="true">Pedir a crítica da versão 2</a>');
+  expect(open).not.toContain("<textarea");
   expect(locked).toContain('href="/textos/3?versao=2" data-discover="true">Ler o texto e as críticas</a>');
   expect(locked).toContain('<h2 class="titulo">Chuva</h2>');
   expect(locked).not.toContain("Mexido depois");
+});
+
+test("a text already sent has one next step, by what its last version still lacks", () => {
+  const page = (latest: Partial<NonNullable<NonNullable<Today["text"]>["latest"]>>) => {
+    const state = { status: "open" as const, firstSentAt: PROMPT.day, locksAt: PROMPT.day };
+    const text = { ...TODAY.text, state, latest: { ...LATEST, ...latest } };
+    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: { ...TODAY, text } }).match(/<div class="seguir">.*?<\/div>/s)![0];
+  };
+  const score = { met: 1, total: 2 };
+
+  expect(page({ score })).toContain("1 de 2 restrições cumpridas");
+  expect(page({ score })).toContain('<a class="btn" href="/textos/3?versao=1&amp;ver=critica" data-discover="true">Ver a crítica e reescrever</a>');
+  expect(page({ score, changed: true })).toContain(">Continuar o rascunho</a>");
+  expect(page({ reading: true, changed: true })).toContain("ver=critica");
 });
 
 test("before the first send, home says until when, what follows and what a roast costs", () => {
@@ -151,22 +168,27 @@ test("before the first send, home says until when, what follows and what a roast
       otherSignIn: null,
       today: { ...TODAY, prompt: { ...PROMPT, closesAt }, ...today },
     });
-  const state = (status: "open" | "locked") => ({ ...TODAY.text, state: { status, firstSentAt: closesAt, locksAt: closesAt }, latest: { number: 1, title: "Chuva" } });
+  const state = (status: "open" | "locked") => ({ ...TODAY.text, state: { status, firstSentAt: closesAt, locksAt: closesAt }, latest: LATEST });
   const nothing = page({ text: undefined });
   const draft = page({ text: { ...TODAY.text, state: { status: "draft", closesAt } } });
   const open = page({ text: state("open") }, { credits: 2, freeLeft: 0 });
 
   expect(nothing).toContain("<p>Você tem 1 crítica grátis hoje. </p><details><summary>Prazos e créditos</summary>");
-  expect(nothing).toContain("<p>Comece hoje e envie até 22/12/2026, 12:00</p>");
+  expect(nothing).toContain("<p>Comece hoje e envie até 22 dez, 12:00</p>");
   expect(nothing).toContain("Depois do primeiro envio, você tem 24 horas");
   expect(nothing).toContain("Cada crítica a mais custa 1 crédito, e você tem 3.");
-  expect(draft).toContain("<p>Rascunho, ainda não enviado. Envie até 22/12/2026, 12:00</p>");
+  expect(draft).toContain("<p>Rascunho, ainda não enviado. Envie até 22 dez, 12:00</p>");
   expect(draft).not.toContain("Comece hoje");
-  expect(open).toContain("Aceita novas versões e críticas até 22/12/2026, 12:00");
+  expect(open).toContain("Aceita novas versões e críticas até 22 dez, 12:00");
   expect(open).not.toContain("Depois do primeiro envio");
   expect(open).toContain("Você já usou a crítica grátis de hoje. Cada crítica a mais custa 1 crédito, e você tem 2.");
   expect(page({ text: undefined }, { credits: 0, freeLeft: 0 })).toContain("<p>Amanhã tem outra.</p>");
   expect(page({ text: state("locked") })).not.toContain("crítica grátis");
+});
+
+test("a link that needs an account is explained at the sign-in", () => {
+  expect(signedOut(false, false, "/textos")).toContain("Entre para abrir a página deste link.");
+  expect(signedOut()).not.toContain("página deste link");
 });
 
 test("a refused send keeps the page's prompt; a changed prompt loads the new one", () => {
@@ -204,6 +226,7 @@ test("a text for an earlier theme that still takes work leads the page, until it
   expect(page({}, 0)).not.toContain("serve para ele");
   expect(draft).toContain("ainda não foi enviado. Envie até amanhã, 09:12.");
   expect(draft).not.toContain("serve para ele");
+  expect(page({ sent: false, until: null })).toContain("Bilhete</strong> ainda não foi enviado.");
 });
 
 test("a new account learns it may be a second one, with the way to join them", () => {
@@ -215,7 +238,7 @@ test("a new account learns it may be a second one, with the way to join them", (
 });
 
 test("others' texts are offered only after the writer sent theirs", () => {
-  const page = (latest?: { number: number; title: string }) =>
+  const page = (latest?: typeof LATEST) =>
     render({
       user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 },
       unfinished: null,
@@ -226,7 +249,7 @@ test("others' texts are offered only after the writer sent theirs", () => {
     });
 
   expect(page()).not.toContain('href="/temas/7"');
-  expect(page({ number: 1, title: "Chuva" })).toContain('href="/temas/7"');
+  expect(page(LATEST)).toContain('href="/temas/7"');
 });
 
 test("who gave today's theme up gets no editor, and a way to what others wrote", () => {

@@ -5,6 +5,7 @@ import { envContext } from "~/context";
 import { listPublicThemes } from "~/texts/public.server";
 import { requestLanguage } from "~/ui/language.server";
 import { SiteHeader } from "~/ui/site-header";
+import { WriteToday } from "~/ui/write-today";
 import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/temas";
@@ -26,7 +27,7 @@ export default function Themes({ loaderData: { language, themes } }: Route.Compo
       <SiteHeader nav />
       <main className="pagina">
         <h1>{t.reading.heading}</h1>
-        <p className="vazio">{themes.length === 0 ? t.reading.noThemes : t.reading.intro}</p>
+        {themes.length === 0 ? <WriteToday why={t.reading.noThemes} /> : <p className="vazio">{t.reading.intro}</p>}
         <ul className="lista">
           {themes.map((theme) => (
             <li key={theme.id}>
