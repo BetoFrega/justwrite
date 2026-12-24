@@ -189,6 +189,9 @@ export interface Purchase {
   refundUntil: Date | null;
 }
 
+/** The credits page waits for the answer, which it can do without. */
+const METHOD_TIMEOUT_MS = 2000;
+
 /** Asks Stripe how the user's purchases were paid, once each: its news of a sale does not say. */
 export async function learnMethods(env: Env, userId: string): Promise<void> {
   const { results } = await env.DB.prepare(
@@ -200,7 +203,7 @@ export async function learnMethods(env: Env, userId: string): Promise<void> {
     results.map(async ({ payment }) => {
       try {
         type Charge = { paid: boolean; payment_method_details: { type: string } | null };
-        const { data } = await stripe<{ data: Charge[] }>(env, `/charges?payment_intent=${payment}`);
+        const { data } = await stripe<{ data: Charge[] }>(env, `/charges?payment_intent=${payment}`, undefined, undefined, METHOD_TIMEOUT_MS);
         // A card may have been refused before the one that paid.
         const method = data.find((charge) => charge.paid)?.payment_method_details?.type;
         if (method) await env.DB.prepare("UPDATE purchase SET payment_method = ?2 WHERE payment_intent = ?1").bind(payment, method).run();

@@ -1,9 +1,9 @@
-import { Form, Link, redirect } from "react-router";
+import { data, Form, Link, redirect } from "react-router";
 
 import { requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
-import { listPurchases, requestRefund } from "~/credits/purchases.server";
+import { listPurchases, requestRefund, sellsCredits } from "~/credits/purchases.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { PurchaseName } from "~/ui/purchase-name";
 import { SiteHeader } from "~/ui/site-header";
@@ -15,6 +15,8 @@ export const meta = ({ matches }: Route.MetaArgs) => [{ title: `${stringsOf(matc
 
 /** What a refund asked for now would do. The credits page says why, when there is nothing to refund. */
 async function offer(env: Env, userId: string, id: string, now: Date) {
+  // Without Stripe the credits would go and the money would not come back.
+  if (!sellsCredits(env)) throw data("Página não encontrada.", { status: 404 });
   const balance = await settleCredits(env.DB, userId, now);
   const purchase = (await listPurchases(env.DB, userId, balance, now)).find((p) => p.id === Number(id));
   if (!purchase?.refundUntil || purchase.refundAmount === 0) throw redirect("/creditos", 303);

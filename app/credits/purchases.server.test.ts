@@ -104,14 +104,14 @@ const submit = (fields: Record<string, string>, country?: string) =>
   } as never).catch(status);
 
 /** Presses the button on the page that asks to confirm a refund, which showed this amount. */
-const confirmRefund = (id: number, amount: number) =>
+const confirmRefund = (id: number, amount: number, bindings = env) =>
   askRefund({
     request: new Request("https://x", {
       method: "POST",
       body: new URLSearchParams({ valor: String(amount) }),
       headers: { Origin: new URL(env.BETTER_AUTH_URL).origin },
     }),
-    context: context(),
+    context: context(undefined, bindings),
     params: { id: String(id) },
   } as never);
 
@@ -307,6 +307,10 @@ test("a refund takes a confirmation of the amount shown, and then says it went t
   const [{ id }] = await purchases(new Date());
   const open = (id: number) => refundPage({ request: new Request("https://x"), context: context(), params: { id: String(id) } } as never);
   expect(await open(id)).toMatchObject({ purchase: { id, refundAmount: 1000 }, balance: 10, leaving: 10 });
+
+  // The seller turned Stripe off since: the credits stay.
+  await expect(confirmRefund(id, 1000, { ...env, STRIPE_SECRET_KEY: "" })).rejects.toMatchObject({ init: { status: 404 } });
+  expect(await balance()).toBe(10);
 
   // Spent in another tab since.
   await spend(4);
