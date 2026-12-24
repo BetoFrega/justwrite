@@ -6,7 +6,8 @@ import { getTodaysPrompt } from "~/prompts/queue.server";
 import { action as answer } from "~/routes/conta.lembrete";
 import * as offPage from "~/routes/lembrete";
 import { startPlatform } from "~/testing/platform";
-import { mailSettings, MAX_REMINDERS_PER_DAY, offLink, sendReminders, turnReminderOn } from "./reminder.server";
+import { mailSettings, MAX_REMINDERS_PER_DAY, reminderLink, sendReminders, turnReminderOff, turnReminderOn } from "./reminder.server";
+import { REMINDERS_BEFORE_PAUSE } from "./pause";
 
 vi.mock("~/auth/auth.server", async (original) => ({
   ...(await original<typeof import("~/auth/auth.server")>()),
@@ -68,7 +69,7 @@ test("only who turned it on, has an address and has not dealt with today's theme
   expect(mailTo("ana@x.com").subject).toBe(`Tema de hoje: ${pt.theme}`);
   expect(mailTo("bob@x.com").subject).toBe(`Today’s theme: ${en.theme}`);
   expect(mailTo("ana@x.com").headers).toEqual({
-    "List-Unsubscribe": `<${await offLink(env, "ana")}>`,
+    "List-Unsubscribe": `<${await reminderLink(env, "ana", "off")}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
   });
 });
@@ -108,7 +109,7 @@ test("the link in the email turns the reminder off only when posted, and only fo
   context.set(envContext, env);
   const args = (url: string, method = "GET") =>
     ({ request: new Request(url, { method }), context, params: {} }) as unknown as Parameters<typeof offPage.action>[0];
-  const link = await offLink(env, "ana");
+  const link = await reminderLink(env, "ana", "off");
 
   await offPage.loader(args(link));
   expect(await reminderOf("ana")).toBe(true);
@@ -118,6 +119,49 @@ test("the link in the email turns the reminder off only when posted, and only fo
 
   await offPage.action(args(link, "POST"));
   expect([await reminderOf("ana"), await reminderOf("bia")]).toEqual([false, true]);
+});
+
+test("the reminder pauses after enough of them without a visit, and the last one offers to keep it", async () => {
+  const context = new RouterContextProvider();
+  context.set(envContext, env);
+  const open = (url: string, method: string) =>
+    offPage.action({ request: new Request(url, { method }), context, params: {} } as unknown as Parameters<typeof offPage.action>[0]);
+  const unseen = (n: number) => env.DB.prepare("UPDATE user SET reminders_unseen = ?1 WHERE id = 'ana'").bind(n).run();
+  const settings = async () => {
+    const { reminder, answered, paused } = await mailSettings(env.DB, "ana");
+    return { reminder, answered, paused };
+  };
+  await signUp("ana");
+  await turnReminderOn(env.DB, "ana", "pt-BR");
+  const keep = await reminderLink(env, "ana", "keep");
+
+  for (let i = 1; i < REMINDERS_BEFORE_PAUSE; i++) await sendReminders(env, NOW);
+  expect(send.mock.calls.some(([mail]) => mail.text.includes(keep))).toBe(false);
+  // A failed one does not count.
+  send.mockRejectedValueOnce(new Error("no"));
+  await sendReminders(env, NOW);
+  expect(await settings()).toEqual({ reminder: true, answered: true, paused: false });
+
+  await sendReminders(env, NOW);
+  expect(send.mock.lastCall![0].text).toContain(keep);
+  expect(await settings()).toEqual({ reminder: false, answered: false, paused: true });
+  send.mockClear();
+  await sendReminders(env, NOW);
+  expect(send).not.toHaveBeenCalled();
+
+  // An off link cannot be made to turn it on.
+  const off = await reminderLink(env, "ana", "off");
+  await expect(open(`${off}&continuar=1`, "POST")).rejects.toMatchObject({ init: { status: 404 } });
+  await open(keep, "POST");
+  expect(await settings()).toEqual({ reminder: true, answered: true, paused: false });
+  await sendReminders(env, NOW);
+  expect(send.mock.lastCall![0].text).not.toContain(keep);
+
+  // A no after a pause is a no: nothing is offered again.
+  await unseen(REMINDERS_BEFORE_PAUSE - 1);
+  await sendReminders(env, NOW);
+  await turnReminderOff(env.DB, "ana");
+  expect(await settings()).toEqual({ reminder: false, answered: true, paused: false });
 });
 
 test("a yes or a no is an answer, and only our own pages can give it", async () => {

@@ -76,6 +76,8 @@ export function createAuth(env: Env, onIdentity?: (provider: Provider, accountId
         githubLogin: { type: "string", required: true },
         githubCreatedAt: { type: "date", required: false },
         language: { type: "string", required: false, input: false },
+        dailyReminder: { type: "boolean", required: false, input: false },
+        remindersUnseen: { type: "number", required: false, input: false },
       },
     },
     account: {
@@ -119,7 +121,11 @@ export type AppUser = { id: string; name: string; githubLogin: string; language?
 export async function getUser(request: Request, env: Env): Promise<AppUser | null> {
   const session = await createAuth(env).api.getSession({ headers: request.headers });
   if (!session) return null;
-  const { id, name, githubLogin, language, createdAt } = session.user;
+  const { id, name, githubLogin, language, createdAt, dailyReminder, remindersUnseen } = session.user;
+  if (dailyReminder && remindersUnseen) {
+    // A visit restarts the count that pauses the reminder. A paused one keeps it: the pages offer it again.
+    await env.DB.prepare("UPDATE user SET reminders_unseen = 0 WHERE id = ?1 AND daily_reminder = 1").bind(id).run();
+  }
   return { id, name, githubLogin, language: LANGUAGES.find((l) => l === language), createdAt };
 }
 

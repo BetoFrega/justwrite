@@ -136,7 +136,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     freeLeft: 1,
     paidLeft: 5,
     credits: 2,
-    mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true },
+    mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true, paused: false },
     roasts: [],
     ...changes,
   };
@@ -153,7 +153,7 @@ const stops = (html: string) =>
   }));
 
 test("a sent text offers the reminder until answered; a draft does not", () => {
-  const mail = { address: "bia@x.com", provider: "github" as const, reminder: false, answered: false };
+  const mail = { address: "bia@x.com", provider: "github" as const, reminder: false, answered: false, paused: false };
   expect(page("", { mail })).toContain("Quer receber o tema do dia por e-mail?");
   expect(page("")).not.toContain("Quer receber");
   expect(page("", { mail, versions: [], state: { status: "draft", closesAt: null } })).not.toContain("Quer receber");

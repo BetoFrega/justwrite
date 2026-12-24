@@ -291,6 +291,17 @@ test("rate limits auth requests per IPv6 /64", async () => {
   expect((await signInSocial("2001:db8:1:3::1")).status).toBe(200);
 });
 
+test("a visit restarts the count of reminders, unless they are paused", async () => {
+  const cookie = cookieHeader(await returnFromGoogle(await startGoogle("sign-in/social", "10.0.10.1"), "980", "10.0.10.1"));
+  const visit = async (reminder: number) => {
+    await env.DB.prepare("UPDATE user SET daily_reminder = ?1, reminders_unseen = 5").bind(reminder).run();
+    await requireUser(new Request(ORIGIN, { headers: { Cookie: cookie } }), env);
+    return env.DB.prepare("SELECT reminders_unseen AS n FROM user").first("n");
+  };
+  expect([await visit(1), await visit(0)]).toEqual([0, 5]);
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
 test("requireUser redirects home without a valid session", async () => {
   const forged = new Request(ORIGIN, {
     headers: { Cookie: "__Host-better-auth.session_token=forged.signature" },

@@ -55,7 +55,7 @@ export function ReminderOffer({ mail, news }: { mail: MailSettings; news?: boole
   return (
     <div className="pendente oferta">
       <p>
-        <strong>{t.reminder.offer}</strong> {mail.address ? t.reminder.offerTo(mail.address) : t.reminder.offerConfirm(PROVIDER_NAMES[mail.provider])}{" "}
+        <strong>{mail.paused ? t.reminder.offerPaused : t.reminder.offer}</strong> {mail.address ? t.reminder.offerTo(mail.address) : t.reminder.offerConfirm(PROVIDER_NAMES[mail.provider])}{" "}
         {news && <Link to="/privacidade">{mail.address ? t.reminder.addressKept : t.reminder.whatChanged}</Link>}
       </p>
       <div>

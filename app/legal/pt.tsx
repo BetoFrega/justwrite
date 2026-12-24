@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
 export const Privacy = () => (
@@ -37,7 +38,8 @@ export const Privacy = () => (
         críticas e os motivos das denúncias e dos pedidos de revisão que fizer.
       </li>
       <li>
-        <strong>O uso da conta:</strong> idioma escolhido, a sua resposta ao lembrete diário, créditos ganhos e gastos, textos publicados e temas de que
+        <strong>O uso da conta:</strong> idioma escolhido, a sua resposta ao lembrete diário, quantos
+        lembretes você recebeu desde a última vez que entrou, créditos ganhos e gastos, textos publicados e temas de que
         você abriu mão.
       </li>
       <li>
@@ -52,7 +54,8 @@ export const Privacy = () => (
 
     <h2>Os e-mails que você recebe</h2>
     <p>
-      O lembrete com o tema do dia só chega se você ligar, e cada um traz um link para desligar. Fora ele, o site só
+      O lembrete com o tema do dia só chega se você ligar, e cada um traz um link para desligar. Ele pausa
+      depois de {REMINDERS_BEFORE_PAUSE} e-mails seguidos sem você entrar no site. O site não registra se você abriu o e-mail. Fora o lembrete, o site só
       escreve para avisar de algo importante sobre a conta, como uma mudança nos termos. Nenhum e-mail traz anúncio, e
       os outros usuários não veem o seu endereço.
     </p>
