@@ -110,7 +110,10 @@ async function send(env: Env, to: Recipient, language: Language, theme: string) 
     console.error(JSON.stringify({ event: "reminder_failed", userId: to.id, code }));
     return false;
   }
-  await countReminder(env.DB, to.id, last);
+  // The email is out: a failed count must not stop the ones after it.
+  await countReminder(env.DB, to.id, last).catch((error) =>
+    console.error(JSON.stringify({ event: "reminder_not_counted", userId: to.id, message: String(error) })),
+  );
   return true;
 }
 

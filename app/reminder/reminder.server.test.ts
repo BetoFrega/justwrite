@@ -88,6 +88,22 @@ test("an address Cloudflare refuses for good turns the reminder off; another fai
   expect([await reminderOf("devolvido"), await reminderOf("azar"), await reminderOf("ok")]).toEqual([false, true, true]);
 });
 
+test("a reminder that cannot be counted is logged, and everyone else still gets theirs", async () => {
+  const ids = Array.from({ length: 12 }, (_, i) => `p${i}`);
+  for (const id of [...ids, "en"]) {
+    await signUp(id);
+    await turnReminderOn(env.DB, id, id === "en" ? "en" : "pt-BR");
+  }
+  await env.DB.prepare(
+    "CREATE TRIGGER broken BEFORE UPDATE OF reminders_unseen ON user WHEN old.id = 'p0' BEGIN SELECT raise(ABORT, 'broken'); END",
+  ).run();
+  await sendReminders(env, NOW).finally(() => env.DB.prepare("DROP TRIGGER broken").run());
+  expect(send).toHaveBeenCalledTimes(13);
+  const { results } = await env.DB.prepare("SELECT id FROM user WHERE reminders_unseen = 0").all();
+  expect(results).toEqual([{ id: "p0" }]);
+  expect(vi.mocked(console.error).mock.calls.map(([line]) => JSON.parse(line))).toMatchObject([{ event: "reminder_not_counted", userId: "p0" }]);
+});
+
 test("a day never sends more than the cap", async () => {
   await env.DB.prepare(
     `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i <= ?1)
