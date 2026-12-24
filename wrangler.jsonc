@@ -7,7 +7,9 @@
 	"routes": [{ "pattern": "justwrite.frega.dev", "custom_domain": true }],
 	// No second origin on *.workers.dev: auth and the Origin checks expect this one.
 	"workers_dev": false,
-	"preview_urls": false,
+	// The `previews` below need this for their address. Production versions get none: Cloudflare gives
+	// no version URL to a Worker with a Durable Object.
+	"preview_urls": true,
 	// Keeps every request: the llm_usage and generation_* logs are how we watch spend.
 	"observability": {
 		"enabled": true,
