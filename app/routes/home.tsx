@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser, hasGoogle } from "~/auth/auth.server";
@@ -199,7 +200,8 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             <p className="privado">{t.landing.private}</p>
           </div>
         </div>
-        <Points id="ganhos" heading={t.landing.gainsHeading} points={t.landing.gains} />
+        <Moment {...t.landing.start} />
+        <Moment {...t.landing.nerve} />
         <section className="hoje" aria-labelledby="niveis">
           <div className="faixa exemplo">
             <h2 id="niveis">{t.landing.levelsHeading}</h2>
@@ -227,7 +229,14 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             </div>
           ))}
         </section>
-        <Points id="cuidado" heading={t.landing.careHeading} points={t.landing.care} />
+        <Moment {...t.landing.rewrite}>
+          <blockquote>
+            {t.landing.rewrite.before}
+            <del>{t.landing.rewrite.cut}</del>
+            {t.landing.rewrite.after}
+          </blockquote>
+        </Moment>
+        <Moment {...t.landing.care} />
         <section className="faixa hoje" aria-labelledby="preco">
           <h2 id="preco">{t.landing.priceHeading}</h2>
           <dl className="papel precos">
@@ -258,18 +267,15 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
   );
 }
 
-function Points({ id, heading, points }: { id: string; heading: string; points: { name: string; what: string }[] }) {
+/** One thing the writer feels, then what happens here. */
+function Moment({ heading, text, children }: { heading: string; text: string; children?: ReactNode }) {
   return (
-    <section className="hoje" aria-labelledby={id}>
-      <h2 id={id}>{heading}</h2>
-      <dl className="pontos">
-        {points.map(({ name, what }) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{what}</dd>
-          </div>
-        ))}
-      </dl>
+    <section className="faixa hoje momento">
+      <h2>{heading}</h2>
+      <div className="papel">
+        {children}
+        <p>{text}</p>
+      </div>
     </section>
   );
 }

@@ -47,7 +47,7 @@ test("signed out, home shows today's prompt, what the practice is and the GitHub
   const html = signedOut();
 
   expect(html).toContain('aria-label="justwrite"');
-  expect(html).toContain("<h1>Escreva todo dia e saiba o que melhorar.</h1>");
+  expect(html).toContain("<h1>Quem lê o que você escreve?</h1>");
   expect(html).toContain('<p class="tema">Um guarda-chuva esquecido.</p>');
   expect(html).toContain("<b>sáb, 19 dez</b>");
   expect(html).toContain('<ol class="regras papel"><li>Entre 100 e 200 palavras.</li></ol>');

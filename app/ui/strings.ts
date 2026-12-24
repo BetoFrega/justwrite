@@ -55,9 +55,9 @@ const PT = {
   },
   landing: {
     todaysTheme: "tema de hoje",
-    heading: "Escreva todo dia e saiba o que melhorar.",
+    heading: "Quem lê o que você escreve?",
     pitch:
-      "Todo dia sai um tema novo. Você escreve um texto curto e recebe uma crítica automática e bem-humorada, ajustada ao seu nível: o que funcionou, o que mudar e por quê. A primeira do dia é grátis.",
+      "Os amigos dizem que ficou ótimo. A gaveta não diz nada. Aqui você escreve um texto curto e ouve, com humor, o que ele tem de bom e onde tropeça. A crítica é automática, e a primeira do dia é grátis.",
     private: "Seu texto é privado até você decidir publicar. O login só serve para guardar os textos e as críticas na sua conta.",
     /** The link to the terms comes next. */
     agree: "Ao entrar, você confirma que tem 18 anos ou mais e concorda com os",
@@ -66,9 +66,17 @@ const PT = {
     signInFirst: "Entre para abrir a página deste link.",
     signIn: (provider: string) => `Entrar com ${provider}`,
     sameWay: "Já tem conta? Entre do mesmo jeito da última vez.",
-    levelsHeading: "Uma crítica para cada nível",
+    start: {
+      heading: "A vontade de escrever você já tem.",
+      text: "Faltam a hora, o assunto, o primeiro parágrafo. Todo dia tem um tema à sua espera, com algumas regras para provocar. É coisa de 20 a 40 minutos, para começar antes que a vontade passe.",
+    },
+    nerve: {
+      heading: "Aqui pode sair torto.",
+      text: "Mostrar um texto dá um frio na barriga, então o seu começa privado. Você escreve, ouve o que ele precisa e mexe à vontade. Se um dia quiser que outros leiam, você publica.",
+    },
+    levelsHeading: "Uma leitura sincera, em qualquer fase",
     levels:
-      "Ela estima o nível pelo próprio texto e ajusta o vocabulário, o rigor e o tom. Com quem está começando, fala como professor. Com quem já escreve há anos, como editor literário.",
+      "Quem está começando ouve um professor que torce junto. Quem escreve há anos ouve um editor que vai direto à frase que sobra. É a mesma crítica automática, ajustada ao seu texto.",
     samplesNote: "Trechos de críticas que o justwrite fez a textos de teste.",
     /** Abridged from roasts Sonnet 5.6 wrote about test pieces: the piece, with the quoted bit apart, then the roast. */
     samples: [
@@ -100,21 +108,19 @@ const PT = {
           "Termine a frase em “apareceu”. O furo do cliente já derruba o álibi sozinho, e sem a justificativa a piada fica mais seca e deixa o leitor fazer a conta.",
       },
     ],
-    gainsHeading: "O que você ganha",
-    gains: [
-      { name: "Um ponto de partida todo dia", what: "O tema já vem com restrições, que ajudam a começar e obrigam a fazer escolhas. A ideia é caber em 20 a 40 minutos." },
-      { name: "Retorno na hora", what: "A crítica costuma sair em menos de um minuto, com sugestões ligadas aos trechos do seu texto. Cada uma diz o que mudar." },
-      { name: "Tempo para reescrever", what: "Depois do primeiro envio, você tem 24 horas para mandar novas versões e comparar o que mudou entre elas." },
-      { name: "Um texto que continua seu", what: "Ele fica privado até você decidir publicar. Dá para baixar ou apagar tudo quando quiser." },
-    ],
-    careHeading: "O cuidado com a crítica",
-    care: [
-      { name: "Primeiro entende, depois sugere", what: "Ela começa pela história: quem narra, o que acontece e o que fica nas entrelinhas." },
-      { name: "Respeita a sua voz", what: "Gíria, fala popular e palavra inventada contam como estilo quando combinam com o texto. Nos testes, ela aceitou “os cara do depósito” na voz de um entregador e corrigiu “os homem desceram” na de um narrador formal." },
-      { name: "Faz graça sem ser cruel", what: "A piada sai de algo que só existe no seu texto e vem junto com sugestões práticas." },
-      { name: "Foi testada antes de chegar a você", what: "Comparamos várias versões das instruções dela em textos de níveis diferentes, alguns com erros plantados de propósito. Mesmo assim, ela é automática e pode errar." },
-    ],
-    startHeading: "Comece pelo tema de hoje",
+    rewrite: {
+      heading: "A segunda versão é a melhor parte.",
+      text: "Você corta uma frase, lê de novo e sente a diferença. São 24 horas para reescrever e ver o que mudou de uma versão para a outra.",
+      /** The last sample with its suggestion applied. */
+      before: "E foi com cliente, então conta como trabalho. O cliente não apareceu",
+      cut: ", mas a intenção era essa",
+      after: ".\nDirigi bem. O poste é que não.",
+    },
+    care: {
+      heading: "A voz continua sendo sua.",
+      text: "O medo de toda crítica é sair dela escrevendo como outra pessoa. Por isso reescrevemos e testamos as instruções desta em textos de vários níveis, para ela separar o que é estilo do que é descuido. Às vezes ela erra, e a última palavra é sua.",
+    },
+    startHeading: "O tema de hoje está esperando.",
     priceHeading: "Quanto custa",
     freeName: "Grátis",
     freeWhat: "Um tema e uma crítica por dia. Escrever, guardar e ler os outros não custa nada.",
@@ -563,18 +569,26 @@ const EN: Strings = {
   },
   landing: {
     todaysTheme: "today’s theme",
-    heading: "Write every day. See what to fix.",
+    heading: "Who reads what you write?",
     pitch:
-      "Each day brings a new theme. Write a short piece and get an automated roast pitched at your level: what landed, what to change and why. Your first one each day is free.",
+      "Your friends say it’s great. The drawer says nothing. Here you write something short and get a roast: what’s good about it, where it trips, and a laugh along the way. It’s automated, and the first one each day is free.",
     private: "Your piece stays private until you choose to publish it. Signing in just keeps your writing and roasts in your account.",
     agree: "By signing in, you confirm you’re 18 or older and agree to the",
     loginFailed: "Sign-in didn’t go through. Give it another try.",
     signInFirst: "Sign in to open the page you followed a link to.",
     signIn: (provider) => `Sign in with ${provider}`,
     sameWay: "Already have an account? Sign in the way you did last time.",
-    levelsHeading: "A roast for every level",
+    start: {
+      heading: "You already want to write.",
+      text: "What’s missing is the hour, the idea, the first line. Every day there’s a theme waiting, with a few rules to provoke you. It’s meant to take 20 to 40 minutes, so you can start before the urge wears off.",
+    },
+    nerve: {
+      heading: "Messy drafts are welcome.",
+      text: "Showing your writing to anyone takes nerve, so your piece starts out private. Write it, hear what it needs, and tinker as much as you like. If you ever want others to read it, you can publish it.",
+    },
+    levelsHeading: "An honest read, wherever you are",
     levels:
-      "It works out your level from the piece itself, then adjusts its vocabulary, rigor and tone. Beginners get a teacher. Seasoned writers get a literary editor.",
+      "If you’re just starting, you get a teacher who’s rooting for you. If you’ve been at it for years, you get an editor who goes straight for the extra phrase. It’s the same automated roast, fitted to your piece.",
     samplesNote: "Excerpts from roasts justwrite gave to test pieces.",
     samples: [
       {
@@ -602,21 +616,18 @@ const EN: Strings = {
         suggestion: "You already show an unhurried exit with the careful lift and the walk past the streetlight. “Not hurrying” is a label on a picture that doesn’t need one.",
       },
     ],
-    gainsHeading: "What you get",
-    gains: [
-      { name: "A place to start, every day", what: "The theme comes with constraints that get you going and force some interesting choices. It’s meant to fit in 20 to 40 minutes." },
-      { name: "Feedback right away", what: "A roast usually takes less than a minute. Its suggestions point to lines in your piece and say what to change." },
-      { name: "Time to rewrite", what: "After you first submit, you have 24 hours to send new versions and compare what changed between them." },
-      { name: "Writing that stays yours", what: "Your piece is private until you choose to publish it. Download or delete everything whenever you like." },
-    ],
-    careHeading: "The care behind the roast",
-    care: [
-      { name: "It teases the writing, never the writer", what: "The jokes come from your piece, and they come with suggestions you can use." },
-      { name: "Your English is fine", what: "The roast is set up to accept any variety of English, British and American spelling alike." },
-      { name: "The counting is exact", what: "Word limits and banned or required words are checked by code. The roast handles what takes judgment." },
-      { name: "Tested before it got to you", what: "We compared three models on pieces from beginner to professional and kept the one whose notes were the most natural and specific. It’s still automated, and it can get things wrong." },
-    ],
-    startHeading: "Start with today’s theme",
+    rewrite: {
+      heading: "The second draft is the fun part.",
+      text: "You cut a phrase, read it again and feel the difference. You have 24 hours to rewrite and see what changed from one version to the next.",
+      before: "Then he lifts the mower over the curb, sets it down as if someone were sleeping, and walks it off toward the corner, past the last working streetlight",
+      cut: ", not hurrying",
+      after: ".",
+    },
+    care: {
+      heading: "It should still sound like you.",
+      text: "The fear with any critique is coming out of it sounding like someone else. So this one is told to accept your variety of English and to tease the writing, never the writer. We tried it on a beginner’s ghost story, a draft still finding its way and a polished piece. It still gets things wrong sometimes, and the last word is yours.",
+    },
+    startHeading: "Today’s theme is waiting.",
     priceHeading: "What it costs",
     freeName: "Free",
     freeWhat: "One theme and one roast a day. Writing, keeping your work and reading others costs nothing.",
