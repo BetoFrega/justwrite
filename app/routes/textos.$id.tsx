@@ -27,7 +27,7 @@ import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, PromptPlane, SavedNote, stateLabel, Terms, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
 import { parseEditorForm, readForm, requireFields, requireSameOrigin, runEditorForm, signedOut } from "~/texts/editor.server";
-import { appealTakedown, type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
+import { appealTakedown, countPublic, type PublishedAs, publicVersion, setPublished } from "~/texts/public.server";
 import { type Draft, getText } from "~/texts/texts.server";
 import { sameDraft } from "~/texts/use-draft";
 import { ContinueFrom, DRAFT, here, type Shown, type Stop, Tabs, Trail, Work } from "~/texts/versions";
@@ -61,6 +61,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     credits: await settleCredits(env.DB, user.id, now),
     sells: sellsCredits(env),
     mail: await mailSettings(env.DB, user.id, now),
+    publicCount: await countPublic(env.DB, prompt.id),
     prompt: shownPrompt(prompt),
   };
 }
@@ -398,7 +399,7 @@ function KeptDraft({ loaderData }: Route.ComponentProps) {
   const lang = useLangOf(prompt.language);
   return (
     <>
-      <SiteHeader nav />
+      <SiteHeader />
       <main>
         <PromptPlane prompt={prompt} compact>
           <p className="titulo" lang={lang}>
@@ -674,9 +675,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
 
   return (
     <>
-      <SiteHeader nav>
-        {loaderData.sells ? <Link to="/creditos">{t.credits(balance)}</Link> : <span>{t.credits(balance)}</span>}
-      </SiteHeader>
+      <SiteHeader />
       <main>
         {latest && <ReminderOffer mail={loaderData.mail} />}
         <PromptPlane prompt={prompt} compact={versions.length > 0}>
@@ -692,6 +691,11 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
             {!latest && <Terms sent={false} freeLeft={loaderData.freeLeft} credits={balance} now={now} />}
             {open && <SavedNote desk={desk} />}
             {latest && <Publishing text={loaderData} failed={notPublished} />}
+            {latest && loaderData.publicCount > 0 && (
+              <p>
+                <Link to={`/temas/${prompt.id}`}>{t.reading.toTheme(loaderData.publicCount)}</Link>
+              </p>
+            )}
             <p>
               <Link to={`/textos/${id}/excluir`}>{t.erasing.link}</Link>
             </p>

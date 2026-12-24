@@ -49,7 +49,7 @@ export default function AskRefund({ loaderData: { purchase, balance, leaving }, 
   const refund = t.price({ ...purchase, amount: purchase.refundAmount });
   return (
     <>
-      <SiteHeader nav />
+      <SiteHeader />
       <main className="pagina legal">
         <h1>{t.askRefund}</h1>
         {actionData?.changed && <p role="alert">{t.refundChanged}</p>}

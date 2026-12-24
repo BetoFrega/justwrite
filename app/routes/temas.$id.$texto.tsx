@@ -60,7 +60,7 @@ export default function PublicTextPage({ loaderData: { text, prompt }, actionDat
   const lang = useLangOf(prompt.language);
   return (
     <>
-      <SiteHeader nav />
+      <SiteHeader />
       <main>
         <PromptPlane prompt={prompt} compact>
           <p className="titulo">{text.author === null ? t.reading.anonymous : t.reading.by(text.author)}</p>

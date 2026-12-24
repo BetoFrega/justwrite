@@ -6,9 +6,11 @@ import { countryContext, envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { PACK } from "~/credits/pack";
 import { type Checkout, learnMethods, listPurchases, type Purchase, recordPurchase, sellsCredits, startCheckout } from "~/credits/purchases.server";
+import { freeRoastsLeft } from "~/roast/roast.server";
 import { stripe } from "~/credits/stripe.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { requestLanguage } from "~/ui/language.server";
+import { AccountHeading } from "~/ui/account-heading";
 import { PurchaseName } from "~/ui/purchase-name";
 import { SiteHeader } from "~/ui/site-header";
 import { type Strings, stringsOf } from "~/ui/strings";
@@ -38,6 +40,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     refunded: purchases.find((p) => p.id === Number(searchParams.get("reembolso")) && p.status !== "paid"),
     back: backToText(searchParams.get("volta")),
     credits,
+    freeLeft: await freeRoastsLeft(env.DB, user.id, now),
     seller: env.SELLER!,
     // Selling abroad brings that country's taxes from the first sale.
     inBrazil: (context.get(countryContext) ?? "BR") === "BR",
@@ -79,15 +82,15 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function Credits({ loaderData, actionData }: Route.ComponentProps) {
-  const { paid, refunded, back, credits, seller, inBrazil, purchases } = loaderData;
+  const { paid, refunded, back, credits, freeLeft, seller, inBrazil, purchases } = loaderData;
   const strings = useStrings();
   const t = strings.buying;
   const price = t.price(PACK);
   return (
     <>
-      <SiteHeader nav />
+      <SiteHeader />
       <main className="pagina conta">
-        <h1>{t.heading}</h1>
+        <AccountHeading sells />
         {paid !== null && (
           <p role="status">
             {paid ? t.paid : t.waiting} {back && <Link to={back}>{t.back}</Link>}
@@ -98,9 +101,16 @@ export default function Credits({ loaderData, actionData }: Route.ComponentProps
         <section>
           <h2>{t.balance}</h2>
           <div>
-            <p>
-              <b>{strings.credits(credits)}</b>
-            </p>
+            <dl className="saldo">
+              <dt>{t.today}</dt>
+              <dd>
+                <b>{t.freeToday(freeLeft)}</b> {t.freeRenews}
+              </dd>
+              <dt>{t.kept}</dt>
+              <dd>
+                <b>{strings.credits(credits)}.</b> {t.keptWhat}
+              </dd>
+            </dl>
             <p>{t.use}</p>
           </div>
         </section>

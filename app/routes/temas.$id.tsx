@@ -29,7 +29,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   ]);
   // Without access: no title or author, only the choice between writing and giving up.
   const reading = access && { access, texts };
-  const draft = !reading && (await getText(env.DB, user.id, { promptId: prompt.id }, now));
+  const mine = await getText(env.DB, user.id, { promptId: prompt.id }, now);
+  const draft = !reading && mine;
   // Home starts today's prompt only; a draft of an older one goes on at its own page until the prompt closes.
   const todays = prompt.day === saoPauloDay(now);
   const writeAt = reading ? undefined : todays ? "/" : draft && prompt.closesAt > now ? `/textos/${draft.id}` : undefined;
@@ -37,6 +38,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     prompt: { ...shownPrompt(prompt, prompt.firstSubmissionAt), todays },
     count,
     reading,
+    mineId: mine?.id,
     hasDraft: !!draft && (draft.title !== "" || draft.body !== ""),
     writeAt,
   };
@@ -56,19 +58,26 @@ export async function action({ request, context, params }: Route.ActionArgs) {
 }
 
 export default function ThemePage({ loaderData }: Route.ComponentProps) {
-  const { prompt, count, reading, writeAt } = loaderData;
+  const { prompt, count, reading, mineId, writeAt } = loaderData;
   const t = useStrings();
   const lang = useLangOf(prompt.language);
   const reported = useSearchParams()[0].has("denunciado");
   return (
     <>
-      <SiteHeader nav />
+      <SiteHeader />
       <main>
         <PromptPlane prompt={prompt}>
           {reading || count === 0 ? (
             <>
               <h2 className="titulo">{t.reading.count(count)}</h2>
-              <div className="estado">{reading && <p>{t.reading.access[reading.access]}</p>}</div>
+              <div className="estado">
+                {reading && <p>{t.reading.access[reading.access]}</p>}
+                {mineId && (
+                  <p>
+                    <Link to={`/textos/${mineId}`}>{t.reading.openMine}</Link>
+                  </p>
+                )}
+              </div>
             </>
           ) : (
             <div className="porta">

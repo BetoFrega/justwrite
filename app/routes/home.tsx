@@ -3,9 +3,9 @@ import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router"
 import { getUser, hasGoogle } from "~/auth/auth.server";
 import { backPath } from "~/auth/back";
 import { signInsOf } from "~/auth/connect.server";
-import { isOwner } from "~/auth/owner.server";
-import { envContext, executionContext } from "~/context";
+import { countryContext, envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { PACK } from "~/credits/pack";
 import { sellsCredits } from "~/credits/purchases.server";
 import { shownPrompt } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
@@ -15,7 +15,7 @@ import { mailSettings } from "~/reminder/reminder.server";
 import { freeRoastsLeft, listRoasts } from "~/roast/roast.server";
 import { verdictsOf } from "~/roast/roast-view";
 import { orKeepEditor } from "~/texts/editor.client-action";
-import { countPending, countPublic, hasWaived } from "~/texts/public.server";
+import { countPublic, hasWaived } from "~/texts/public.server";
 import { Constraints, Editor, PromptPlane, stateLabel, Terms } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText, getUnfinishedText } from "~/texts/texts.server";
@@ -23,7 +23,6 @@ import { sameDraft } from "~/texts/use-draft";
 import { DRAFT, here } from "~/texts/versions";
 import { requestLanguage } from "~/ui/language.server";
 import { PROVIDER_NAMES, useProvider } from "~/ui/providers";
-import { SignOut } from "~/ui/sign-out";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
@@ -60,20 +59,23 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const prompt = await getTodaysPrompt(env.DB, language, now);
   refillQueueInBackground(env, context.get(executionContext), language);
   const shown = { ...shownPrompt(prompt), day: now, todays: true, closesAt: prompt.closesAt };
-  if (!user) return { user: null, google: hasGoogle(env), failed, back, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
-  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, signIns, mail] = await Promise.all([
+  if (!user) {
+    // As on the credits page, only Brazil can buy.
+    const sells = sellsCredits(env) && (context.get(countryContext) ?? "BR") === "BR";
+    return { user: null, google: hasGoogle(env), sells, failed, back, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
+  }
+  const [text, unfinished, credits, freeLeft, publicCount, waived, signIns, mail] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
     getUnfinishedText(env.DB, user.id, prompt.id, now),
     settleCredits(env.DB, user.id, now),
     freeRoastsLeft(env.DB, user.id, now),
-    isOwner(env, user.id).then((owner) => (owner ? countPending(env.DB) : 0)),
     countPublic(env.DB, prompt.id),
     hasWaived(env.DB, user.id, prompt.id),
     signInsOf(env, user.id),
     mailSettings(env.DB, user.id, now),
   ]);
   return {
-    user: { id: user.id, name: user.name, credits, freeLeft, toReview, sells: sellsCredits(env) },
+    user: { id: user.id, credits, freeLeft },
     unfinished,
     mail,
     // Until the first text, a new account may be the second one of someone who signed in the other way.
@@ -133,12 +135,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
   const { user, unfinished, mail, otherSignIn, today } = loaderData;
   return (
     <>
-      <SiteHeader nav>
-        <span className="nome">{user.name}</span>
-        {user.sells ? <Link to="/creditos">{t.credits(user.credits)}</Link> : <span>{t.credits(user.credits)}</span>}
-        {user.toReview > 0 && <Link to="/denuncias">{t.reports.toReview(user.toReview)}</Link>}
-        <SignOut />
-      </SiteHeader>
+      <SiteHeader />
       <main>
         <ReminderOffer mail={mail} />
         {otherSignIn && (
@@ -157,7 +154,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
 type Today = Route.ComponentProps["loaderData"]["today"];
 
 /** Signed out: today's theme as the plane, what the practice is, and the way in. */
-function Landing({ google, failed, back, prompt }: { google: boolean; failed: boolean; back?: string; prompt: Today["prompt"] }) {
+function Landing({ google, sells, failed, back, prompt }: { google: boolean; sells: boolean; failed: boolean; back?: string; prompt: Today["prompt"] }) {
   const t = useStrings();
   const provider = useProvider();
   const { sample } = t.landing;
@@ -220,6 +217,19 @@ function Landing({ google, failed, back, prompt }: { google: boolean; failed: bo
               <li key={constraint} lang={lang}>{constraint}</li>
             ))}
           </ol>
+        </section>
+        <section className="faixa hoje" aria-labelledby="preco">
+          <h2 id="preco">{t.landing.priceHeading}</h2>
+          <dl className="papel precos">
+            <dt>{t.landing.freeName}</dt>
+            <dd>{t.landing.freeWhat}</dd>
+            {sells && (
+              <>
+                <dt>{t.buying.offer(PACK.credits, t.buying.price(PACK))}</dt>
+                <dd>{t.landing.packWhat}</dd>
+              </>
+            )}
+          </dl>
         </section>
       </main>
     </>
