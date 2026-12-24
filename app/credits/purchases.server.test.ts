@@ -6,6 +6,7 @@ import { joinUsers } from "~/auth/join.server";
 import { countryContext, envContext } from "~/context";
 import { action as webhook } from "~/routes/api.stripe";
 import { action, loader } from "~/routes/creditos";
+import { action as askRefund, loader as refundPage } from "~/routes/creditos.reembolso.$id";
 import { startPlatform } from "~/testing/platform";
 import { settleCredits } from "./credits.server";
 import { listPurchases, recordPurchase, requestRefund, retryRefunds } from "./purchases.server";
@@ -29,15 +30,19 @@ let calls: { path: string; params: Record<string, string> }[];
 let answer: (path: string) => Response;
 /** The refunds of any payment that Stripe already knows. */
 let sent: object[];
+/** How Stripe says a payment was tried, newest first. */
+let charges: object[];
 beforeEach(async () => {
   await db.batch(["credit_entry", "purchase", "user"].map((table) => db.prepare(`DELETE FROM ${table}`)));
   await addUser("ana");
   calls = [];
   answer = () => Response.json({ status: "succeeded", url: "https://checkout.stripe.com/c/pay/cs_test_1" });
   sent = [];
+  charges = [{ paid: true, payment_method_details: { type: "pix" } }];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const path = url.replace("https://api.stripe.com/v1", "");
     if (path.startsWith("/refunds?")) return Response.json({ data: sent });
+    if (path.startsWith("/charges?")) return Response.json({ data: charges });
     calls.push({ path, params: Object.fromEntries((init.body as URLSearchParams | undefined) ?? []) });
     return answer(path);
   });
@@ -97,6 +102,18 @@ const submit = (fields: Record<string, string>, country?: string) =>
     }),
     context: context(country),
   } as never).catch(status);
+
+/** Presses the button on the page that asks to confirm a refund, which showed this amount. */
+const confirmRefund = (id: number, amount: number, bindings = env) =>
+  askRefund({
+    request: new Request("https://x", {
+      method: "POST",
+      body: new URLSearchParams({ valor: String(amount) }),
+      headers: { Origin: new URL(env.BETTER_AUTH_URL).origin },
+    }),
+    context: context(undefined, bindings),
+    params: { id: String(id) },
+  } as never);
 
 /** An event as Stripe signs and sends it. */
 async function send(type: string, object: object, { secret = "whsec_x", at = Date.now() } = {}) {
@@ -269,12 +286,52 @@ test("buying opens Stripe's page and comes back to the text", async () => {
   expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: null, credits: 0 });
 });
 
+test("the page tells purchases apart by how they were paid, also when Stripe only answers later", async () => {
+  const methods = async () => {
+    const page = await loader({ request: new Request("https://x/creditos"), context: context("BR") } as never);
+    return page.purchases.map((p) => p.method);
+  };
+  await buy("pi_1");
+  charges = [];
+  expect(await methods()).toEqual([null]);
+  charges = [{ paid: false, payment_method_details: { type: "link" } }, { paid: true, payment_method_details: { type: "card" } }];
+  expect(await methods()).toEqual(["card"]);
+
+  await buy("pi_2");
+  charges = [{ paid: true, payment_method_details: { type: "pix" } }];
+  expect(await methods()).toEqual(["pix", "card"]);
+});
+
+test("a refund takes a confirmation of the amount shown, and then says it went through", async () => {
+  await buy("pi_1", new Date());
+  const [{ id }] = await purchases(new Date());
+  const open = (id: number) => refundPage({ request: new Request("https://x"), context: context(), params: { id: String(id) } } as never);
+  expect(await open(id)).toMatchObject({ purchase: { id, refundAmount: 1000 }, balance: 10, leaving: 10 });
+
+  // The seller turned Stripe off since: the credits stay.
+  await expect(confirmRefund(id, 1000, { ...env, STRIPE_SECRET_KEY: "" })).rejects.toMatchObject({ init: { status: 404 } });
+  expect(await balance()).toBe(10);
+
+  // Spent in another tab since.
+  await spend(4);
+  expect(await confirmRefund(id, 1000)).toEqual({ changed: true });
+  expect(await balance()).toBe(6);
+
+  const confirmed = (await confirmRefund(id, 600)) as Response;
+  expect(confirmed.headers.get("Location")).toBe(`/creditos?reembolso=${id}`);
+  const page = await loader({ request: new Request(`https://x/creditos?reembolso=${id}`), context: context("BR") } as never);
+  expect(page).toMatchObject({ refunded: { id, status: "refunded", refundAmount: 600 }, credits: 0 });
+
+  // Nothing left to ask for, or not theirs.
+  for (const gone of [id, 999]) await expect(open(gone)).rejects.toMatchObject({ status: 303 });
+});
+
 test("a refund leaves the buyer free to buy again; no sale abroad or before Stripe and the seller are set up", async () => {
   expect(await submit({ intent: "comprar", volta: "" }, "PT")).toBe(403);
 
   await buy("pi_1", new Date());
   const [{ id }] = await purchases(new Date());
-  expect(await submit({ intent: "reembolsar", compra: String(id) })).toEqual({ failed: null });
+  await confirmRefund(id, 1000);
   expect(await submit({ intent: "comprar", volta: "" }, "BR")).toBeInstanceOf(Response);
 
   const page = new Request("https://x/creditos");

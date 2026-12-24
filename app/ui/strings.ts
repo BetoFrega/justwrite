@@ -134,12 +134,15 @@ const PT = {
     paid: "Pagamento confirmado. Os créditos já estão no seu saldo.",
     waiting: "A Stripe ainda não confirmou o pagamento. Os créditos entram no saldo assim que ela confirmar.",
     back: "Voltar ao texto",
-    failed: {
-      checkout: "Não deu para abrir a página de pagamento. Nada foi cobrado. Tente de novo.",
-      refund: "Esta compra não pode mais ser reembolsada: o prazo terminou ou os créditos já foram usados.",
-    },
+    failed: "Não deu para abrir a página de pagamento. Nada foi cobrado. Tente de novo.",
     purchases: "Suas compras",
-    on: (day: Date) => ptLongDay.format(day),
+    on: (at: Date) => `${ptLongDay.format(at)}, ${ptTime.format(at)}`,
+    /** By Stripe's name for each: ours, and how the money goes back. */
+    methods: {
+      pix: { name: "Pix", back: "por Pix" },
+      card: { name: "cartão", back: "no cartão" },
+      link: { name: "Link", back: "pelo Link" },
+    } as Record<string, { name: string; back: string } | undefined>,
     status: {
       refund_requested: (price: string) => `Reembolso de ${price} pedido. O dinheiro volta em alguns dias, pelo mesmo meio do pagamento.`,
       refunded: (price: string) =>
@@ -147,10 +150,14 @@ const PT = {
       disputed: () => "Pagamento contestado no banco do cartão.",
     },
     askRefund: "Pedir reembolso",
-    refundWhat: (until: Date) =>
-      `Você pode pedir até ${ptLongDay.format(until)}. Você recebe o valor dos créditos que não usou, e eles saem do saldo.`,
+    refundUntil: (until: Date) => `até ${ptLongDay.format(until)}.`,
+    refundWhat: (price: string, how = "pelo mesmo meio do pagamento") => `Você recebe ${price} de volta, ${how}. É o valor dos créditos que não usou.`,
+    refundCredits: (credits: string, n: number, left: string) =>
+      `${n === 1 ? "Sai" : "Saem"} ${credits} do saldo, que fica com ${left}. Depois de confirmar, não dá para desfazer.`,
+    refundChanged: "Os seus créditos mudaram enquanto esta página estava aberta. Confira o novo valor e confirme de novo.",
+    confirmRefund: (price: string) => `Confirmar reembolso de ${price}`,
+    keepCredits: "Voltar sem pedir",
     allSpent: "Você já usou os créditos desta compra, então não há valor a devolver.",
-    refund: (price: string) => `Receber ${price} de volta`,
     beforeDeleting: "Os créditos comprados também somem. Se ainda estiver no prazo, peça o reembolso antes.",
   },
   /** Deleting one text. */
@@ -576,22 +583,27 @@ const EN: Strings = {
     paid: "Payment confirmed. Your credits are ready to use.",
     waiting: "Stripe hasn’t confirmed your payment yet. Your credits will show up as soon as it does.",
     back: "Back to your piece",
-    failed: {
-      checkout: "We couldn’t open the payment page. You haven’t been charged. Give it another try.",
-      refund: "This purchase can’t be refunded anymore: time ran out or you’ve used the credits.",
-    },
+    failed: "We couldn’t open the payment page. You haven’t been charged. Give it another try.",
     purchases: "Your purchases",
-    on: (day) => enLongDay.format(day),
+    on: (at) => `${enLongDay.format(at)}, ${enTime.format(at)} GMT-3`,
+    methods: {
+      pix: { name: "Pix", back: "by Pix" },
+      card: { name: "card", back: "on your card" },
+      link: { name: "Link", back: "through Link" },
+    },
     status: {
       refund_requested: (price) => `You asked for ${price} back. It goes back the way you paid, within a few days.`,
       refunded: (price) => `Refunded ${price} the way you paid. On a card, it can take a few days to show up.`,
       disputed: () => "Payment disputed with the card’s bank.",
     },
     askRefund: "Ask for a refund",
-    refundWhat: (until) =>
-      `You can ask until ${enLongDay.format(until)}. You get back what you paid for the credits you haven’t used, and they come off your balance.`,
+    refundUntil: (until) => `until ${enLongDay.format(until)}.`,
+    refundWhat: (price, how = "the way you paid") => `You get ${price} back, ${how}. That’s what you paid for the credits you haven’t used.`,
+    refundCredits: (credits, _n, left) => `This takes ${credits} off your balance, which leaves ${left}. Once you confirm, you can’t undo it.`,
+    refundChanged: "Your credits changed while this page was open. Check the new amount and confirm again.",
+    confirmRefund: (price) => `Confirm refund of ${price}`,
+    keepCredits: "Go back without asking",
     allSpent: "You’ve used the credits from this purchase, so there’s nothing to refund.",
-    refund: (price) => `Get ${price} back`,
     beforeDeleting: "Credits you bought go too. If you can still get a refund, ask for it first.",
   },
   erasing: {

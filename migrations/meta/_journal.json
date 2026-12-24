@@ -148,6 +148,13 @@
       "when": 1798124820874,
       "tag": "0020_purchases",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798132548742,
+      "tag": "0021_payment_method",
+      "breakpoints": true
     }
   ]
 }

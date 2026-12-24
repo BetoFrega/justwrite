@@ -46,8 +46,8 @@ export const Privacy = () => (
         and the themes you gave up.
       </li>
       <li>
-        <strong>What you buy:</strong> the date, amount, number of credits, Stripe’s payment number, and any refunds. Your
-        card or Pix details stay with Stripe.
+        <strong>What you buy:</strong> the date and time, amount, whether you used Pix or a card, number of credits, Stripe’s
+        payment number, and any refunds. Your card or Pix details stay with Stripe.
       </li>
       <li>
         <strong>Technical logs:</strong> the IP address, browser, page requested, and time of each visit. We use them to

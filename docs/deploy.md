@@ -146,7 +146,7 @@ Use a conta de produção da Stripe, já ativada, e não a área restrita de tes
 
 1. Em https://dashboard.stripe.com/settings/business-details, ponha `JUSTWRITE` como descrição no extrato. É o nome que aparece na fatura do cartão, e um nome desconhecido leva a contestações.
 2. Em https://dashboard.stripe.com/settings/payment_methods, ligue **Pix** e **Cartões**.
-3. Em https://dashboard.stripe.com/settings/emails, ligue os e-mails de pagamento e de reembolso aos clientes: são o comprovante da compra.
+3. Em https://dashboard.stripe.com/settings/emails, ligue **Successful payments** e **Refunds** e escolha português como **Default language**: a Stripe manda à pessoa o recibo da compra e o do reembolso, que sai sempre nesse idioma. Os recibos mostram o nome, o endereço e o e-mail de atendimento dos dados públicos da conta.
 4. Em https://dashboard.stripe.com/webhooks, crie um destino para **Your account**, formato **Snapshot**, com a URL `https://justwrite.frega.dev/api/stripe` e os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed` e `charge.dispute.created`. Copie o segredo que começa com `whsec_`.
 5. Em https://dashboard.stripe.com/apikeys, crie uma chave restrita com permissão de escrita só em **Checkout Sessions** e nos reembolsos (**Charges and Refunds**).
 6. Na raiz do repositório, grave os três segredos. Cada comando pede o valor e publica na hora. `SELLER` aparece na página de créditos depois de "Vendido por" e precisa ter nome, CPF ou CNPJ e endereço (Decreto 7.962/2013):
@@ -160,6 +160,8 @@ npx wrangler secret put SELLER
 **Confira:** compre um pacote em https://justwrite.frega.dev/creditos. O saldo sobe, a entrega do evento aparece com `200` na Stripe, e **Pedir reembolso** devolve o valor dos créditos não usados.
 
 **Reembolsos:** a Stripe só devolve com o saldo já disponível (Pix em 2 dias, cartão brasileiro em 30), e um Pix sem saldo falha. O site guarda o pedido e tenta de novo todo dia às 8h, com um evento `refund_failed` nos logs a cada falha. Deixe um saldo mínimo na Stripe, sem transferir tudo para o banco.
+
+Uma devolução parcial feita à mão no painel da Stripe entra na conta: ela é descontada do que o site devolver depois pela mesma compra.
 
 **Contestações:** uma compra contestada no cartão perde os créditos que restam. Se você ganhar a disputa, eles não voltam sozinhos.
 
@@ -236,3 +238,27 @@ As migrações rodam antes do código novo. Se o deploy falhar depois delas, o c
 **Confira:** em https://github.com/BetoFrega/justwrite/actions, a execução da `main` termina com `check` e `deploy` verdes.
 
 **Desfazer:** `npx wrangler rollback` volta o Worker para a versão anterior, mas não desfaz migrações (veja o passo 3). Para que o próximo merge não publique o problema de novo, reverta também o commit na `main`.
+
+## Cópia de teste
+
+https://teste-justwrite.frega.workers.dev é uma cópia do site para testar uma mudança antes do merge, com compras na área restrita de testes da Stripe. É um [Preview](https://developers.cloudflare.com/workers/previews/) do Worker `justwrite`, configurado no bloco `previews` do `wrangler.jsonc`: banco D1, Durable Object e segredos próprios, sem envio de e-mail. As críticas usam os mesmos modelos do site e custam o mesmo.
+
+**Publicar:** ponha a etiqueta `teste` no pull request. O `.github/workflows/teste.yml` migra o banco de teste e publica o código, e publica de novo a cada push enquanto a etiqueta estiver lá. Só cabe um pull request por vez: o último publicado fica no ar.
+
+**Acesso:** o Cloudflare Access pede login em tudo, menos em `/api/stripe`, que a Stripe precisa alcançar e que só aceita eventos assinados.
+
+**Segredos:** grave cada um com `npx wrangler preview secret put <NOME> --name teste`, sem repetir nenhum segredo do site:
+
+- `BETTER_AUTH_SECRET`: um valor só dela, como a saída de `openssl rand -base64 48`.
+- `GITHUB_CLIENT_ID` e `GITHUB_CLIENT_SECRET`: o mesmo OAuth app do site, com `https://teste-justwrite.frega.workers.dev/api/auth/callback/github` como segunda URL de retorno e um Client secret só da cópia.
+- `STRIPE_SECRET_KEY`: uma chave da área restrita de testes, que começa com `rk_test_` ou `sk_test_`.
+- `STRIPE_WEBHOOK_SECRET`: o segredo do destino de testes que aponta para `https://teste-justwrite.frega.workers.dev/api/stripe`.
+- `SELLER`: um vendedor inventado.
+
+**Pagar:** no Checkout de teste, use o cartão `4242 4242 4242 4242`, com validade futura e qualquer CVC. O `4000 0000 0000 0077` deixa o valor disponível na hora, para testar o reembolso. Mais em https://docs.stripe.com/testing.
+
+**Não roda na cópia:** os recibos por e-mail, que a Stripe só manda sozinha em pagamentos reais, e a rotina das 8h, porque a Cloudflare não aciona crons em Previews. Lembretes e novas tentativas de reembolso ficam de fora do teste.
+
+**Migrações:** o Wrangler lê o banco delas em `wrangler.preview-migrations.jsonc`, que precisa ter o mesmo id do bloco `previews`. Se um pull request abandonado deixar uma migração no banco, crie outro e troque o id nos dois arquivos.
+
+**Desfazer:** `npx wrangler preview delete --name teste` apaga a cópia e os segredos dela, sem tocar no site.
