@@ -159,7 +159,7 @@ npx wrangler secret put SELLER
 
 **Confira:** compre um pacote em https://justwrite.frega.dev/creditos. O saldo sobe, a entrega do evento aparece com `200` na Stripe, e **Pedir reembolso** devolve o valor dos créditos não usados.
 
-**Reembolsos:** a Stripe só devolve com o saldo já disponível (Pix em 2 dias, cartão brasileiro em 30), e um Pix sem saldo falha. O site guarda o pedido e tenta de novo todo dia às 8h, com um evento `refund_failed` nos logs a cada falha. Não devolva pelo painel da Stripe um pedido que o site ainda vai tentar, para não pagar duas vezes. Deixe um saldo mínimo na Stripe, sem transferir tudo para o banco.
+**Reembolsos:** a Stripe só devolve com o saldo já disponível (Pix em 2 dias, cartão brasileiro em 30), e um Pix sem saldo falha. O site guarda o pedido e tenta de novo todo dia às 8h, com um evento `refund_failed` nos logs a cada falha. Deixe um saldo mínimo na Stripe, sem transferir tudo para o banco.
 
 **Contestações:** uma compra contestada no cartão perde os créditos que restam. Se você ganhar a disputa, eles não voltam sozinhos.
 

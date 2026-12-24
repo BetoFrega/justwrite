@@ -40,13 +40,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   };
 }
 
-/** Whether the checkout that sent the buyer here is paid; null when none did. The webhook may not have arrived yet. */
+/** Whether the checkout that sent the buyer here is paid; null when none did, or its money went back. The webhook may not have arrived yet. */
 async function cameFromCheckout(env: Env, userId: string, session: string | null, now: Date): Promise<boolean | null> {
   if (!session || !/^cs_\w+$/.test(session)) return null;
   try {
     const checkout = await stripe<Checkout>(env, `/checkout/sessions/${session}`);
     if (checkout.metadata?.justwrite_user !== userId) return null;
-    return await recordPurchase(env, checkout, now);
+    const status = await recordPurchase(env, checkout, now);
+    return status === null ? false : status === "paid" || null;
   } catch (error) {
     console.error(JSON.stringify({ event: "checkout_check_failed", error: String(error) }));
     return false;

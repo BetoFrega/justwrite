@@ -111,10 +111,10 @@ async function send(type: string, object: object, { secret = "whsec_x", at = Dat
 }
 
 test("a paid checkout brings its credits once, however many times Stripe says so", async () => {
-  expect(await recordPurchase(env, { ...paid(), payment_status: "unpaid" }, PAID_AT)).toBe(false);
+  expect(await recordPurchase(env, { ...paid(), payment_status: "unpaid" }, PAID_AT)).toBeNull();
   expect(await balance()).toBe(0);
 
-  expect(await Promise.all([buy(), buy(), buy()])).toEqual([true, true, true]);
+  expect(await Promise.all([buy(), buy(), buy()])).toEqual(["paid", "paid", "paid"]);
   expect(await balance()).toBe(10);
   expect(await purchases()).toMatchObject([{ credits: 10, amount: 1000, currency: "brl", status: "paid", paidAt: PAID_AT }]);
 });
@@ -142,7 +142,7 @@ test("a refund returns the price of the credits left and takes them", async () =
   expect(await requestRefund(env, "ana", id, PAID_AT)).toBe(true);
   expect(await requestRefund(env, "ana", id, PAID_AT)).toBe(false);
 
-  expect(calls).toEqual([{ path: "/refunds", params: { payment_intent: "pi_1", amount: "600", "metadata[justwrite]": "1" } }]);
+  expect(calls).toEqual([{ path: "/refunds", params: { payment_intent: "pi_1", amount: "600" } }]);
   expect(await balance()).toBe(0);
   expect((await purchases())[0]).toMatchObject({ status: "refunded", refundAmount: 600 });
 });
@@ -183,7 +183,10 @@ test("a refund Stripe refuses or later fails stays owed, and is sent again", asy
   expect(await send("refund.failed", { payment_intent: "pi_1" })).toBe(200);
   expect((await purchases())[0].status).toBe("refund_requested");
 
-  sent = [{ status: "failed", metadata: { justwrite: "1" } }];
+  sent = [{ amount: 1000, status: "failed" }];
+  // Stripe delivers events in any order: this one is of the refund that failed.
+  expect(await send("charge.refunded", { payment_intent: "pi_1", refunded: true })).toBe(200);
+  expect((await purchases())[0].status).toBe("refund_requested");
   await retryRefunds(env);
   expect(calls).toHaveLength(3);
   expect((await purchases())[0].status).toBe("refunded");
@@ -193,9 +196,20 @@ test("a refund whose answer got lost is not sent twice", async () => {
   await buy();
   answer = () => Response.json(null, { status: 500 });
   await requestRefund(env, "ana", (await purchases())[0].id, PAID_AT);
-  sent = [{ status: "succeeded", metadata: { justwrite: "1" } }];
+  sent = [{ amount: 1000, status: "succeeded" }];
   await retryRefunds(env);
   expect(calls).toHaveLength(1);
+  expect((await purchases())[0].status).toBe("refunded");
+});
+
+test("an owed refund counts what was returned by hand in Stripe's dashboard", async () => {
+  await buy();
+  answer = () => Response.json({ error: { code: "balance_insufficient" } }, { status: 400 });
+  await requestRefund(env, "ana", (await purchases())[0].id, PAID_AT);
+  sent = [{ amount: 300, status: "succeeded" }];
+  answer = () => Response.json({ status: "succeeded" });
+  await retryRefunds(env);
+  expect(calls.map(({ params }) => params.amount)).toEqual(["1000", "700"]);
   expect((await purchases())[0].status).toBe("refunded");
 });
 
@@ -222,7 +236,7 @@ test("the purchase outlives the account, and a payment that arrives after it goe
   });
 
   await buy("pi_2");
-  expect(calls).toEqual([{ path: "/refunds", params: { payment_intent: "pi_2", amount: "1000", "metadata[justwrite]": "1" } }]);
+  expect(calls).toEqual([{ path: "/refunds", params: { payment_intent: "pi_2", amount: "1000" } }]);
 });
 
 test("an account with a purchase counts as used when joining two", async () => {
@@ -247,9 +261,12 @@ test("buying opens Stripe's page and comes back to the text", async () => {
   answer = () => Response.json(paid());
   const back = new Request("https://x/creditos?sessao=cs_test_1&volta=%2Ftextos%2F5%3Fversao%3D2");
   expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: true, credits: 10, back: "/textos/5?versao=2" });
+  // Reloaded after the money went back.
+  await send("charge.refunded", { payment_intent: "pi_1", refunded: true });
+  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: null, credits: 0 });
   // Someone else's checkout.
   answer = () => Response.json(paid("pi_9", "bia"));
-  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: null, credits: 10 });
+  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: null, credits: 0 });
 });
 
 test("a refund leaves the buyer free to buy again; no sale abroad or before Stripe and the seller are set up", async () => {

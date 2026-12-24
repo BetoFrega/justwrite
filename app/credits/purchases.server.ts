@@ -43,13 +43,13 @@ export async function startCheckout(env: Env, userId: string, language: Language
 }
 
 /**
- * Records a paid checkout and grants its credits, once however many times it is called. False while unpaid, or
- * when it is not a sale of ours. If the buyer's account is gone, the money goes back.
+ * Records a paid checkout and grants its credits, once however many times it is called. Returns where the purchase
+ * stands; null while unpaid, or when it is not a sale of ours. If the buyer's account is gone, the money goes back.
  */
-export async function recordPurchase(env: Env, checkout: Checkout, now: Date): Promise<boolean> {
+export async function recordPurchase(env: Env, checkout: Checkout, now: Date): Promise<Purchase["status"] | null> {
   const { payment_intent: payment, metadata } = checkout;
-  if (checkout.payment_status !== "paid" || !payment || !metadata?.justwrite_user) return false;
-  const [, , owed] = await env.DB.batch<{ id: number }>([
+  if (checkout.payment_status !== "paid" || !payment || !metadata?.justwrite_user) return null;
+  const [, , recorded] = await env.DB.batch<{ status: Purchase["status"]; user: string | null }>([
     env.DB.prepare(
       `INSERT INTO purchase (user_id, payment_intent, credits, amount, currency, status, paid_at, refund_requested_at, refund_amount)
        SELECT u.id, ?2, ?3, ?4, ?6, iif(u.id IS NULL, 'refund_requested', 'paid'), ?5, iif(u.id IS NULL, ?5, NULL),
@@ -63,10 +63,11 @@ export async function recordPurchase(env: Env, checkout: Checkout, now: Date): P
        WHERE payment_intent = ?1 AND user_id IS NOT NULL
        ON CONFLICT DO NOTHING`,
     ).bind(payment),
-    env.DB.prepare("SELECT id FROM purchase WHERE payment_intent = ?1 AND user_id IS NULL AND status = 'refund_requested'").bind(payment),
+    env.DB.prepare("SELECT status, user_id AS user FROM purchase WHERE payment_intent = ?1").bind(payment),
   ]);
-  if (owed.results.length > 0) await sendRefund(env, payment);
-  return true;
+  const { status, user } = recorded.results[0];
+  if (status === "refund_requested" && !user) await sendRefund(env, payment);
+  return status;
 }
 
 /** Takes back a purchase's credits, or as many as the buyer still has: those count as unspent whatever brought them. */
@@ -110,27 +111,28 @@ export async function requestRefund(env: Env, userId: string, purchaseId: number
 }
 
 interface Refund {
+  amount: number;
   status: string;
-  metadata: { justwrite?: string } | null;
 }
 const failed = ({ status }: Refund) => status === "failed" || status === "canceled";
 
 /**
  * Asks Stripe to send the money of an owed refund, taken from the balance already available there, which may not
- * cover it days after a sale. An earlier try whose answer got lost is found first, so nothing is sent twice.
+ * cover it days after a sale. What Stripe already returned counts, by an earlier try whose answer got lost or by hand
+ * in its dashboard, so nothing is sent twice.
  */
 async function sendRefund(env: Env, payment: string): Promise<void> {
   try {
     const { data } = await stripe<{ data: Refund[] }>(env, `/refunds?payment_intent=${payment}&limit=100`);
-    const tries = data.filter((refund) => refund.metadata?.justwrite);
-    if (tries.every(failed)) {
-      const amount = await env.DB.prepare("SELECT refund_amount FROM purchase WHERE payment_intent = ?1").bind(payment).first("refund_amount");
+    const returned = data.reduce((sum, refund) => sum + (failed(refund) ? 0 : refund.amount), 0);
+    const owed = (await env.DB.prepare("SELECT refund_amount FROM purchase WHERE payment_intent = ?1").bind(payment).first<number>("refund_amount"))!;
+    if (returned < owed) {
       const refund = await stripe<Refund>(
         env,
         "/refunds",
-        { payment_intent: payment, amount: String(amount), "metadata[justwrite]": "1" },
+        { payment_intent: payment, amount: String(owed - returned) },
         // Stripe repeats its answer to a key for a day or so, refusals included.
-        `${payment}-${tries.length}-${saoPauloDay(new Date())}`,
+        `${payment}-${data.length}-${saoPauloDay(new Date())}`,
       );
       if (failed(refund)) throw new Error(`Refund ${refund.status}`);
     }
@@ -150,7 +152,10 @@ export async function retryRefunds(env: Env): Promise<void> {
   for (const { payment } of results) await sendRefund(env, payment);
 }
 
-/** What Stripe tells about a payment after the sale. Payments that are not ours match no row. */
+/**
+ * What Stripe tells about a payment after the sale, in any order. Payments that are not ours match no row. A refund
+ * asked for here is settled by sendRefund alone: this news of it may be older than its failure.
+ */
 export async function settlePayment(d1: D1Database, payment: string, news: "refunded" | "refund_failed" | "disputed", now: Date) {
   if (news === "refund_failed") {
     await d1.prepare("UPDATE purchase SET status = 'refund_requested' WHERE payment_intent = ?1 AND status = 'refunded'").bind(payment).run();
@@ -162,9 +167,8 @@ export async function settlePayment(d1: D1Database, payment: string, news: "refu
       ? d1.prepare("UPDATE purchase SET status = 'disputed' WHERE payment_intent = ?1").bind(payment)
       : d1
           .prepare(
-            `UPDATE purchase SET status = 'refunded', refund_requested_at = coalesce(refund_requested_at, ?2),
-               refund_amount = coalesce(refund_amount, amount)
-             WHERE payment_intent = ?1`,
+            `UPDATE purchase SET status = 'refunded', refund_requested_at = ?2, refund_amount = amount
+             WHERE payment_intent = ?1 AND status = 'paid'`,
           )
           .bind(payment, now.getTime()),
   ]);
