@@ -66,7 +66,9 @@ export type ShownPrompt = {
   id: number;
   language: Language;
   theme: string;
+  /** Every constraint: those of `checks` first, in the same order. */
   constraints: string[];
+  checks: Check[];
   wordRange: { min: number; max: number };
   day?: Date;
 };
@@ -76,6 +78,7 @@ export const shownPrompt = (prompt: PromptContent & { id: number; language: Lang
   language: prompt.language,
   theme: prompt.theme,
   constraints: constraintTexts(prompt, prompt.language),
+  checks: prompt.checks,
   wordRange: wordRange(prompt),
   day,
 });

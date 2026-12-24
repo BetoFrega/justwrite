@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { Form } from "react-router";
 
+import { metSoFar } from "~/domain/checks";
 import type { Language } from "~/domain/language";
 import type { ShownPrompt } from "~/domain/prompt";
 import { countWords } from "~/domain/text";
@@ -62,20 +63,31 @@ export function PromptPlane(props: { prompt: ShownPrompt; compact?: boolean; chi
   );
 }
 
-/** Always shown beside the text on wide screens; folded under a summary on phones. */
-export function Constraints({ prompt }: { prompt: Pick<ShownPrompt, "constraints" | "language"> }) {
+/**
+ * Always shown beside the text on wide screens; folded under a summary on phones.
+ * draft: the text being written, to mark the constraints it already meets among those code checks.
+ */
+export function Constraints({ prompt, draft }: { prompt: ShownPrompt; draft?: Draft }) {
   const t = useStrings().editor;
   const lang = useLangOf(prompt.language);
+  const { constraints, checks } = prompt;
+  const met = draft ? metSoFar(draft, checks, prompt.language) : [];
+  const metCount = met.filter(Boolean).length;
   return (
     <details className="restricoes">
       <summary data-show={t.show} data-hide={t.hide}>
-        {t.constraintCount(prompt.constraints.length)}
+        {t.constraintCount(constraints.length)}
+        {metCount > 0 && t.metSoFar(metCount)}
       </summary>
       <ol className="regras" aria-label={t.constraints}>
-        {prompt.constraints.map((constraint) => (
-          <li key={constraint} lang={lang}>{constraint}</li>
+        {constraints.map((constraint, i) => (
+          <li key={constraint}>
+            <span lang={lang}>{constraint}</span>
+            {met[i] && <span className="ok" role="img" aria-label={t.met} />}
+          </li>
         ))}
       </ol>
+      {draft && <p className="nota">{t.siteChecks(checks.length, constraints.length - checks.length)}</p>}
     </details>
   );
 }
@@ -303,7 +315,7 @@ export function Editor(props: {
           <SavedNote desk={desk} />
         </div>
       </PromptPlane>
-      <WritingDesk desk={desk} prompt={prompt} next={props.next} aside={<Constraints prompt={prompt} />} />
+      <WritingDesk desk={desk} prompt={prompt} next={props.next} aside={<Constraints prompt={prompt} draft={desk.draft} />} />
     </>
   );
 }

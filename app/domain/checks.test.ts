@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { describeCheck, parseChecks, runChecks, type Check } from "./checks";
+import { describeCheck, metSoFar, parseChecks, runChecks, type Check } from "./checks";
 import { SAMPLE_BODY } from "./fixtures";
 
 const TITLE = "O casaco";
@@ -156,4 +156,18 @@ test("an English prompt states its checks and their results in English", () => {
     ["End on a question.", false, "the last sentence is not a question"],
     ["Title: 1 word at most.", true, "the title has 1 word"],
   ]);
+});
+
+test("a draft meets nothing while its field is blank, and each check as it is written", () => {
+  const checks: Check[] = [
+    { kind: "word_range", min: 1, max: 3 },
+    { kind: "forbidden_words", words: ["chuva"] },
+    { kind: "title_max_words", max: 2 },
+  ];
+  const met = (title: string, body: string) => metSoFar({ title, body }, checks, "pt-BR");
+
+  expect(met("", " \n")).toEqual([false, false, false]);
+  expect(met("Um dia", "")).toEqual([false, false, true]);
+  expect(met("", "Choveu ontem.")).toEqual([true, true, false]);
+  expect(met("Um dia só", "A chuva veio de novo.")).toEqual([false, false, false]);
 });

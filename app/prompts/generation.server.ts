@@ -30,7 +30,7 @@ const hasQueuedGenerated = async (d1: D1Database, language: Language) =>
   (await nextQueued(d1, language))?.source === "generated";
 
 /**
- * Call after a spend and on page loads. When no generated prompt is queued in the language, starts
+ * Call after getTodaysPrompt, which may have spent the last one. When no generated prompt is queued in the language, starts
  * a cycle in the background; the language's PromptGenerator Durable Object runs one at a time.
  */
 export function refillQueueInBackground(env: Env, ctx: Pick<ExecutionContext, "waitUntil">, language: Language) {

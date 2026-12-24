@@ -6,9 +6,9 @@ import type { Language } from "~/domain/language";
 import { parsePromptContent, type PromptContent } from "~/domain/prompt";
 
 type Base = PromptContent & { id: number; language: Language; source: "generated" | "reserve" };
-/** closesAt: unknown until the first submission. */
+/** closesAt: unknown until its day comes. */
 export type QueuedPrompt = Base & { status: "queued"; closesAt: null };
-/** Spent for `day`: accepts new texts from its first submission until `closesAt`. */
+/** Spent for `day`: accepts new texts until `closesAt`. firstSubmissionAt: when the day's first look spent it. */
 export type SpentPrompt = Base & {
   status: "spent";
   day: string;
@@ -16,8 +16,6 @@ export type SpentPrompt = Base & {
   closesAt: Date;
 };
 export type Prompt = QueuedPrompt | SpentPrompt;
-/** A mismatch means the submitter saw another prompt (it changed since, e.g. at midnight). */
-export type SpendResult = { spent: SpentPrompt } | { mismatch: Prompt };
 
 const OPEN_FOR_MS = 72 * 60 * 60 * 1000;
 
@@ -96,45 +94,28 @@ export const nextQueued = async (d1: D1Database, language: Language) =>
   firstValid(await queued(drizzle(d1), language));
 
 /**
- * Today's prompt in a language: the one spent today, else the next queued one. Showing it spends nothing.
- * With nothing queued, it queues the reserve prompt spent longest ago again.
+ * Today's prompt in a language: the one spent today or, on the day's first look, the next queued one, which
+ * this spends: every day has its own theme, whether or not anyone sends a text. With nothing queued, it first
+ * queues the reserve prompt spent longest ago again.
  */
-export async function getTodaysPrompt(d1: D1Database, language: Language, now: Date): Promise<Prompt> {
+export async function getTodaysPrompt(d1: D1Database, language: Language, now: Date): Promise<SpentPrompt> {
   const db = drizzle(d1);
   const day = saoPauloDay(now);
-  const todays = firstValid(await todaysCandidates(db, language, day));
-  if (todays) return todays;
-  await recycleReserve(db, language, now);
-  // The recycled copy, an identical one a concurrent call queued first, or what a concurrent
-  // first submission just spent it as.
-  return firstValid(await todaysCandidates(db, language, day))!;
-}
-
-/**
- * Call on every submission, with the prompt id the submitter saw. The first submission of the
- * day spends today's prompt; later and concurrent ones get the same prompt. The UPDATE is one
- * statement, so D1 applies it atomically, and the unique (language, spent_day) backs it up.
- */
-export async function spendTodaysPrompt(
-  d1: D1Database,
-  language: Language,
-  now: Date,
-  expectedPromptId: number,
-): Promise<SpendResult> {
-  const day = saoPauloDay(now);
-  let todays = await getTodaysPrompt(d1, language, now);
-  if (todays.status === "queued" && todays.id === expectedPromptId) {
-    await drizzle(d1).run(sql`
-      UPDATE prompt
-      SET status = 'spent', spent_day = ${day}, first_submission_at = ${now.getTime()},
-          closes_at = ${now.getTime() + OPEN_FOR_MS}
-      WHERE id = ${todays.id} AND status = 'queued'
-        AND NOT EXISTS (SELECT 1 FROM prompt WHERE language = ${language} AND spent_day = ${day})`);
-    todays = await getTodaysPrompt(d1, language, now);
+  const candidate = async () => firstValid(await todaysCandidates(db, language, day));
+  let todays = await candidate();
+  if (!todays) {
+    await recycleReserve(db, language, now);
+    todays = (await candidate())!;
   }
-  return todays.status === "spent" && todays.id === expectedPromptId
-    ? { spent: todays }
-    : { mismatch: todays };
+  if (todays.status === "spent") return todays;
+  // One statement, so concurrent looks spend a single prompt; the unique (language, spent_day) backs it up.
+  await db.run(sql`
+    UPDATE prompt
+    SET status = 'spent', spent_day = ${day}, first_submission_at = ${now.getTime()},
+        closes_at = ${now.getTime() + OPEN_FOR_MS}
+    WHERE id = ${todays.id} AND status = 'queued'
+      AND NOT EXISTS (SELECT 1 FROM prompt WHERE language = ${language} AND spent_day = ${day})`);
+  return (await candidate()) as SpentPrompt;
 }
 
 /** Any prompt by id, queued or spent; undefined when missing or invalid. */

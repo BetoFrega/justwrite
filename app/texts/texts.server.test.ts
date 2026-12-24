@@ -54,23 +54,23 @@ const versionNumbers = async () =>
   (await db.prepare("SELECT number FROM text_version ORDER BY number").all<{ number: number }>())
     .results.map((r) => r.number);
 
-test("a draft autosaves on today's prompt without a title and spends nothing", async () => {
+test("a draft autosaves on today's prompt without a title", async () => {
   const saved = await saveDraft(db, "ana", today, { title: " ", body: "Comecei\r\nassim" }, T0);
   const again = await saveDraft(db, "ana", today, { title: "", body: "Comecei de novo" }, at(1));
 
   expect(again).toEqual(saved);
   const text = await getText(db, "ana", { promptId: today }, at(1));
-  expect(text).toMatchObject({ title: "", body: "Comecei de novo", state: { status: "draft", closesAt: null }, versions: [] });
-  expect((await getTodaysPrompt(db, "pt-BR", at(1))).status).toBe("queued");
+  expect(text).toMatchObject({ title: "", body: "Comecei de novo", state: { status: "draft", closesAt: at(72) }, versions: [] });
 });
 
-test("a new draft on a queued prompt that isn't today's gets today's; one already started goes on", async () => {
+test("a text for a queued prompt that isn't today's gets today's instead; yesterday's draft goes on", async () => {
   expect(await saveDraft(db, "ana", today + 1, POEM, T0)).toMatchObject({ mismatch: { id: today } });
+  expect(await send("ana", T0, POEM, today + 1)).toMatchObject({ mismatch: { id: today } });
+  expect(await listMyTexts(db, "ana", T0)).toEqual([]);
+
   await saveDraft(db, "ana", today, POEM, T0);
-  await insertPrompt("Outro tema.", "generated");
-  await db.prepare("UPDATE prompt SET source = 'reserve' WHERE id = ?1").bind(today).run();
-  expect((await getTodaysPrompt(db, "pt-BR", T0)).id).not.toBe(today);
-  expect(await saveDraft(db, "ana", today, { ...POEM, body: "Mais." }, T0)).toMatchObject({ saved: {} });
+  expect((await getTodaysPrompt(db, "pt-BR", at(24))).id).toBe(today + 1);
+  expect(await saveDraft(db, "ana", today, { ...POEM, body: "Mais." }, at(24))).toMatchObject({ saved: {} });
 });
 
 test("a draft keeps invisible characters; the send refuses and marks them", async () => {
@@ -84,7 +84,7 @@ test("a draft keeps invisible characters; the send refuses and marks them", asyn
   });
 });
 
-test("the first send spends today's prompt, freezes version 1 and opens a 24h window", async () => {
+test("the first send freezes version 1 and opens a 24h window", async () => {
   await saveDraft(db, "ana", today, { title: "", body: "rascunho velho" }, T0);
   const first = await send("ana", at(1));
   const second = await send("ana", at(2), { title: "Chuva", body: "Choveu a noite toda, outra vez." });
@@ -92,7 +92,7 @@ test("the first send spends today's prompt, freezes version 1 and opens a 24h wi
   const text = (await getText(db, "ana", { promptId: today }, at(2)))!;
   expect(first).toEqual({ sent: { textId: text.id, number: 1 } });
   expect(second).toEqual({ sent: { textId: text.id, number: 2 } });
-  expect(text.prompt).toMatchObject({ id: today, status: "spent", firstSubmissionAt: at(1) });
+  expect(text.prompt).toMatchObject({ id: today, status: "spent", firstSubmissionAt: T0 });
   expect(text.state).toEqual({ status: "open", firstSentAt: at(1), locksAt: at(25) });
   expect(text.body).toBe("Choveu a noite toda, outra vez.");
   expect(text.versions[0]).toEqual({
@@ -110,19 +110,6 @@ test("a send requires a title", async () => {
     forbidden: [],
   });
   expect(await versionNumbers()).toEqual([]);
-});
-
-test("a send against a prompt that is no longer today's returns the new one and writes nothing", async () => {
-  await db.prepare("DELETE FROM prompt").run();
-  const reserve = await insertPrompt("Reserva.", "reserve");
-  const seen = (await getTodaysPrompt(db, "pt-BR", T0)).id;
-  const generated = await insertPrompt("Gerado depois.", "generated");
-
-  const result = await send("ana", T0, POEM, seen);
-
-  expect(seen).toBe(reserve);
-  expect(result).toMatchObject({ mismatch: { id: generated, status: "queued" } });
-  expect(await getText(db, "ana", { promptId: reserve }, T0)).toBeUndefined();
 });
 
 test("a double click freezes one version; two tabs sending different texts get distinct numbers", async () => {
@@ -149,7 +136,7 @@ test("the text locks 24h after the first send but stays readable", async () => {
   expect(text.versions.map((v) => v.body)).toEqual([POEM.body, "Quase no limite."]);
 });
 
-test("a prompt takes first sends for 72h after its first submission; sent texts keep their 24h", async () => {
+test("a prompt takes first sends for 72h after its day starts; sent texts keep their 24h", async () => {
   await send("bia", T0);
   await saveDraft(db, "ana", today, POEM, at(1));
 
@@ -195,7 +182,7 @@ test("users only ever see and change their own texts", async () => {
   ]);
 });
 
-test("a draft carries its theme's deadline, set by anyone's first send, and closes with it", async () => {
+test("a draft carries its theme's deadline and closes with it", async () => {
   await saveDraft(db, "ana", today, POEM, T0);
   const states = async (now: Date) => [
     (await getText(db, "ana", { promptId: today }, now))!.state,
@@ -203,11 +190,9 @@ test("a draft carries its theme's deadline, set by anyone's first send, and clos
   ];
   const twice = (state: object) => [state, state];
 
-  expect(await states(at(1))).toEqual(twice({ status: "draft", closesAt: null }));
-  await send("bia", at(1));
-  expect(await states(at(73, -1))).toEqual(twice({ status: "draft", closesAt: at(73) }));
-  expect(await states(at(73))).toEqual(twice({ status: "closed", closesAt: at(73) }));
-  expect(await saveDraft(db, "ana", today, { ...POEM, body: "Tarde." }, at(73))).toEqual({ error: "prompt_closed" });
+  expect(await states(at(72, -1))).toEqual(twice({ status: "draft", closesAt: at(72) }));
+  expect(await states(at(72))).toEqual(twice({ status: "closed", closesAt: at(72) }));
+  expect(await saveDraft(db, "ana", today, { ...POEM, body: "Tarde." }, at(72))).toEqual({ error: "prompt_closed" });
 });
 
 test("the text of another theme that still takes work is found until its deadline, the soonest first", async () => {

@@ -220,7 +220,7 @@ a {
 .regras li {
   counter-increment: r;
   display: grid;
-  grid-template-columns: 30px 1fr;
+  grid-template-columns: 30px 1fr auto;
   gap: 8px;
   padding: 10px 0;
   border-bottom: 1px solid var(--fio);
@@ -234,6 +234,20 @@ a {
   content: counter(r);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+.regras .ok {
+  align-self: center;
+  width: 16px;
+  height: 9px;
+  margin-right: 4px;
+  border: solid var(--azul);
+  border-width: 0 0 3px 3px;
+  transform: translateY(-3px) rotate(-45deg);
+}
+.restricoes .nota {
+  padding-top: 12px;
+  font-size: 15px;
+  color: var(--cinza);
 }
 [role="alert"] {
   color: var(--azul);
@@ -1391,7 +1405,7 @@ q {
   .regras li {
     font-size: 15.5px;
     padding: 8px 0;
-    grid-template-columns: 24px 1fr;
+    grid-template-columns: 24px 1fr auto;
   }
   .convite h1,
   .pagina h1 {
@@ -1486,7 +1500,8 @@ q {
   .restricoes[open] summary::after {
     content: attr(data-hide) / "";
   }
-  .restricoes .regras {
+  .restricoes .regras,
+  .restricoes .nota {
     padding-bottom: 12px;
   }
   .escrita {

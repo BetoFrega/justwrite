@@ -54,13 +54,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = await getUser(request, env);
   const language = requestLanguage(request, user);
-  refillQueueInBackground(env, context.get(executionContext), language);
   const { searchParams } = new URL(request.url);
   const failed = searchParams.has("erro");
   const back = backPath(searchParams.get("volta"));
   if (user && back) throw redirect(back);
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
+  refillQueueInBackground(env, context.get(executionContext), language);
   const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
   if (!user) return { user: null, google: hasGoogle(env), failed, back, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
   const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, signIns, mail] = await Promise.all([

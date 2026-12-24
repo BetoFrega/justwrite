@@ -91,8 +91,8 @@ export const verification = sqliteTable(
 
 const language = () => text("language", { enum: LANGUAGES }).notNull().default(DEFAULT_LANGUAGE);
 
-// The daily prompt queues, one per language. A prompt is queued until the first submission of a day spends
-// it: then it is that day's prompt and accepts texts until closes_at (72h later).
+// The daily prompt queues, one per language. A prompt is queued until the first look at a day's theme
+// spends it: then it is that day's prompt and accepts texts until closes_at (72h later).
 export const prompt = sqliteTable(
   "prompt",
   {
@@ -106,6 +106,7 @@ export const prompt = sqliteTable(
     status: text("status", { enum: ["queued", "spent"] }).notNull(),
     // The America/Sao_Paulo day (YYYY-MM-DD) it was spent for.
     spentDay: text("spent_day"),
+    // When it was spent. Until 2026-12 a day's first submission did that, hence the name.
     firstSubmissionAt: integer("first_submission_at", { mode: "timestamp_ms" }),
     closesAt: integer("closes_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
