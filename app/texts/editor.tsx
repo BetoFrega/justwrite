@@ -53,7 +53,7 @@ export function PromptPlane(props: { prompt: ShownPrompt; compact?: boolean; chi
         {prompt.day && (
           <p className="data">
             <b>{t.day(prompt.day)}</b>
-            <span>{t.landing.todaysTheme}</span>
+            {prompt.todays && <span>{t.landing.todaysTheme}</span>}
           </p>
         )}
       </div>

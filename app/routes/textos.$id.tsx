@@ -36,7 +36,12 @@ import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/textos.$id";
 
-export const meta = ({ matches }: Route.MetaArgs) => [{ title: stringsOf(matches).title.text }];
+export const meta = ({ matches, loaderData }: Route.MetaArgs) => {
+  const t = stringsOf(matches);
+  if (!loaderData) return [{ title: t.title.text }];
+  const { state, versions, title } = loaderData;
+  return [{ title: `${(state.status === "locked" ? versions.at(-1)!.title : title) || t.untitled} · justwrite` }];
+};
 
 export async function loader({ request, context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);

@@ -26,6 +26,7 @@ const PROMPT = {
   checks: [{ kind: "word_range" as const, min: 100, max: 200 }],
   wordRange: { min: 100, max: 200 },
   day: new Date("2026-12-19T15:00:00Z"),
+  todays: true,
   closesAt: new Date("2026-12-22T11:00:00Z"),
 };
 const signedOut = (failed = false, google = false, back?: string) =>

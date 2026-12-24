@@ -6,6 +6,7 @@ import { shownPrompt } from "~/domain/prompt";
 import { MAX_REASON } from "~/domain/limits";
 import { countCodePoints, normalizeText } from "~/domain/text";
 import { reviewModel, reviewReported } from "~/moderation/review.server";
+import { saoPauloDay } from "~/prompts/queue.server";
 import { Constraints, PromptPlane } from "~/texts/editor";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { getPublicText, getTheme, reportText } from "~/texts/public.server";
@@ -15,7 +16,7 @@ import { stringsOf } from "~/ui/strings";
 import { useLangOf, useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/temas.$id.$texto";
 
-export const meta = ({ matches }: Route.MetaArgs) => [{ title: stringsOf(matches).title.read }];
+export const meta = ({ matches, loaderData }: Route.MetaArgs) => [{ title: loaderData ? `${loaderData.text.title} · justwrite` : stringsOf(matches).title.read }];
 
 export async function loader({ request, context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
@@ -29,7 +30,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   if (!text) throw data("Texto não encontrado.", { status: 404 });
   return {
     text,
-    prompt: shownPrompt(prompt, prompt.firstSubmissionAt),
+    prompt: { ...shownPrompt(prompt, prompt.firstSubmissionAt), todays: prompt.day === saoPauloDay(new Date()) },
   };
 }
 
