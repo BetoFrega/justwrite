@@ -71,7 +71,6 @@ a {
   white-space: nowrap;
 }
 
-/* header: the "w", the center of the 3x3 logo, inside the plane */
 .topo {
   display: flex;
   align-items: center;
@@ -79,19 +78,9 @@ a {
   padding: 14px var(--margem);
   border-bottom: 2px solid var(--tinta);
 }
-.marca {
-  display: inline-flex;
-  align-items: center;
-  font: 760 20px/1 var(--ui);
-  font-stretch: 125%;
-  letter-spacing: -0.01em;
-  text-decoration: none;
-  color: var(--tinta);
-}
-.marca span {
-  background: var(--amarelo);
-  padding: 6px 5px;
-  margin: 0 2px;
+.marca img {
+  width: auto;
+  height: 68px;
 }
 .topo nav {
   display: flex;
@@ -1315,8 +1304,8 @@ q {
     gap: 10px 12px;
     padding-block: 12px;
   }
-  .marca {
-    font-size: 18px;
+  .marca img {
+    height: 52px;
   }
   /* Its own row: beside the buttons, the longer language would not fit. */
   .topo nav {
