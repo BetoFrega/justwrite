@@ -47,15 +47,15 @@ test("signed out, home shows today's prompt, what the practice is and the GitHub
   const html = signedOut();
 
   expect(html).toContain('aria-label="justwrite"');
-  expect(html).toContain("<h1>Escreva um texto curto por dia.</h1>");
+  expect(html).toContain("<h1>Escreva todo dia e saiba o que melhorar.</h1>");
   expect(html).toContain('<p class="tema">Um guarda-chuva esquecido.</p>');
   expect(html).toContain("<b>sáb, 19 dez</b>");
-  expect(html).toContain('Restrições de hoje</h2><ol class="regras papel"><li>Entre 100 e 200 palavras.</li></ol>');
+  expect(html).toContain('<ol class="regras papel"><li>Entre 100 e 200 palavras.</li></ol>');
   expect(html).toContain('<button type="button" class="btn">Entrar com GitHub</button>');
   expect(html).not.toContain("Google");
   expect(html).toContain("Seu texto é privado até você decidir publicar.");
   expect(html).toContain('concorda com os <a href="/termos" data-discover="true">Termos de uso</a>');
-  expect(html).toContain("<mark>como quem guarda um segredo que ainda não entendeu</mark>");
+  expect(html).toContain("<mark>os olhos eram os mesmos, profundos como o mar</mark>");
   expect(html).not.toContain("Sair");
   expect(html).not.toContain("Não deu para entrar");
 });

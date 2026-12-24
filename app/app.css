@@ -270,20 +270,71 @@ a {
   font-size: 15px;
   color: var(--cinza);
 }
+.exemplo {
+  font-size: 17px;
+  line-height: 1.5;
+}
+.exemplo h3 {
+  padding: 40px var(--margem) 14px;
+  font-size: 15px;
+  font-weight: 650;
+}
 .exemplo blockquote {
   padding: 0 var(--margem) 40px;
   max-width: 34em;
   font: 400 21px/1.6 var(--texto);
+  white-space: pre-line;
 }
 .exemplo mark {
   background: var(--amarelo-suave);
 }
-.exemplo .fala {
-  margin-bottom: 18px;
+.exemplo .plano {
+  justify-content: start;
+  gap: 14px;
+  padding: 40px var(--margem) 40px 40px;
 }
-.exemplo .papel {
+.exemplo .plano p {
+  max-width: 34em;
+}
+.exemplo .fala {
+  margin: 0;
+}
+.exemplo + .exemplo > :not(.borda) {
+  border-top: 1px solid var(--fio);
+}
+.exemplo + .exemplo > .plano {
+  border-top-color: var(--sobre-amarelo);
+}
+.pontos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px 94px;
+  padding: 0 var(--margem) 44px;
   font-size: 17px;
   line-height: 1.5;
+}
+.pontos div {
+  padding-top: 14px;
+  border-top: 2px solid var(--tinta);
+}
+.pontos dt {
+  margin-bottom: 4px;
+  font-size: 19px;
+  font-weight: 650;
+}
+.pontos dd {
+  max-width: 34em;
+}
+.comece .convite {
+  padding: 0 var(--margem) 40px;
+}
+.hoje.comece h2 {
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+.comece .tema {
+  font-size: clamp(28px, 2.6vw, 38px);
+  line-height: 1.1;
 }
 
 /* today's page: an earlier text that still takes work */
@@ -1451,9 +1502,29 @@ q {
   .hoje ol {
     grid-column: auto;
   }
+  .exemplo h3 {
+    padding-block: 24px 8px;
+  }
   .exemplo blockquote {
-    padding-block: 12px 28px;
+    padding-bottom: 24px;
     font-size: 19px;
+  }
+  .exemplo .plano {
+    padding: 20px var(--margem) 24px;
+  }
+  .exemplo h2 {
+    padding-bottom: 24px;
+  }
+  .pontos {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding-block: 20px 28px;
+  }
+  .comece .convite {
+    padding-bottom: 8px;
+  }
+  .comece .tema {
+    font-size: 25px;
   }
   .data {
     font-size: 14px;

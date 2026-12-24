@@ -157,8 +157,24 @@ type Today = Route.ComponentProps["loaderData"]["today"];
 function Landing({ google, sells, failed, back, prompt }: { google: boolean; sells: boolean; failed: boolean; back?: string; prompt: Today["prompt"] }) {
   const t = useStrings();
   const provider = useProvider();
-  const { sample } = t.landing;
   const lang = useLangOf(prompt.language);
+  const signIn = (
+    <>
+      <div className="acoes">
+        {google && (
+          <button type="button" className="btn" disabled={provider.busy} onClick={() => provider.go("sign-in/social", "google", back)}>
+            {t.landing.signIn("Google")}
+          </button>
+        )}
+        <button type="button" className={google ? "btn vazado" : "btn"} disabled={provider.busy} onClick={() => provider.go("sign-in/social", "github", back)}>
+          {t.landing.signIn("GitHub")}
+        </button>
+      </div>
+      <p className="privado">
+        {t.landing.agree} <Link to="/termos">{t.legal.Terms}</Link>.
+      </p>
+    </>
+  );
   return (
     <>
       <SiteHeader />
@@ -178,46 +194,40 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             <p>{t.landing.pitch}</p>
             {back && <p role="status">{t.landing.signInFirst}</p>}
             {(failed || provider.failed) && !provider.busy && <p role="alert">{t.landing.loginFailed}</p>}
-            <div className="acoes">
-              {google && (
-                <button type="button" className="btn" disabled={provider.busy} onClick={() => provider.go("sign-in/social", "google", back)}>
-                  {t.landing.signIn("Google")}
-                </button>
-              )}
-              <button type="button" className={google ? "btn vazado" : "btn"} disabled={provider.busy} onClick={() => provider.go("sign-in/social", "github", back)}>
-                {t.landing.signIn("GitHub")}
-              </button>
-            </div>
+            {signIn}
             {google && <p className="privado">{t.landing.sameWay}</p>}
             <p className="privado">{t.landing.private}</p>
-            <p className="privado">
-              {t.landing.agree} <Link to="/termos">{t.legal.Terms}</Link>.
-            </p>
           </div>
         </div>
-        <section className="faixa hoje exemplo" aria-labelledby="exemplo">
-          <div>
-            <h2 id="exemplo">{t.landing.sampleHeading}</h2>
-            <blockquote>
-              {sample.before}
-              <mark>{sample.quote}</mark>
-              {sample.after}
-            </blockquote>
+        <Points id="ganhos" heading={t.landing.gainsHeading} points={t.landing.gains} />
+        <section className="hoje" aria-labelledby="niveis">
+          <div className="faixa exemplo">
+            <h2 id="niveis">{t.landing.levelsHeading}</h2>
+            <div className="borda" aria-hidden="true" />
+            <div className="plano">
+              <p>{t.landing.levels}</p>
+              <p className="data">{t.landing.samplesNote}</p>
+            </div>
           </div>
-          <div className="borda" aria-hidden="true" />
-          <div className="papel">
-            <p className="fala">{sample.roast}</p>
-            <p>{sample.suggestion}</p>
-          </div>
+          {t.landing.samples.map((sample) => (
+            <div key={sample.level} className="faixa exemplo">
+              <div>
+                <h3>{sample.level}</h3>
+                <blockquote>
+                  {sample.before}
+                  <mark>{sample.quote}</mark>
+                  {sample.after}
+                </blockquote>
+              </div>
+              <div className="borda" aria-hidden="true" />
+              <div className="plano">
+                <p className="fala">{sample.roast}</p>
+                <p>{sample.suggestion}</p>
+              </div>
+            </div>
+          ))}
         </section>
-        <section className="faixa hoje" aria-labelledby="restricoes">
-          <h2 id="restricoes">{t.landing.todaysConstraints}</h2>
-          <ol className="regras papel">
-            {prompt.constraints.map((constraint) => (
-              <li key={constraint} lang={lang}>{constraint}</li>
-            ))}
-          </ol>
-        </section>
+        <Points id="cuidado" heading={t.landing.careHeading} points={t.landing.care} />
         <section className="faixa hoje" aria-labelledby="preco">
           <h2 id="preco">{t.landing.priceHeading}</h2>
           <dl className="papel precos">
@@ -231,8 +241,36 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             )}
           </dl>
         </section>
+        <section className="faixa hoje comece" aria-labelledby="comece">
+          <div className="convite">
+            <h2 id="comece">{t.landing.startHeading}</h2>
+            <p className="tema" lang={lang}>{prompt.theme}</p>
+            {signIn}
+          </div>
+          <ol className="regras papel">
+            {prompt.constraints.map((constraint) => (
+              <li key={constraint} lang={lang}>{constraint}</li>
+            ))}
+          </ol>
+        </section>
       </main>
     </>
+  );
+}
+
+function Points({ id, heading, points }: { id: string; heading: string; points: { name: string; what: string }[] }) {
+  return (
+    <section className="hoje" aria-labelledby={id}>
+      <h2 id={id}>{heading}</h2>
+      <dl className="pontos">
+        {points.map(({ name, what }) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{what}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
