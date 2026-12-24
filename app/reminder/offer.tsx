@@ -31,8 +31,14 @@ export function useReminder({ address, provider }: MailSettings, onAnswer?: () =
 /** The answer takes the place of the button that had the focus, and is read aloud. */
 const focus = (element: HTMLElement | null) => element?.focus();
 
-/** The daily reminder, where people write, until they say yes or no. A paused one was answered before, `news` included. */
-export function ReminderOffer({ mail, news }: { mail: MailSettings; news?: boolean }) {
+/** Tells of the change in the policy, for `mail.news`. */
+export function AddressNews({ mail }: { mail: MailSettings }) {
+  const t = useStrings();
+  return <Link to="/privacidade">{mail.address ? t.reminder.addressKept : t.reminder.addressToBeKept}</Link>;
+}
+
+/** The daily reminder, where people write, until they say yes or no. */
+export function ReminderOffer({ mail }: { mail: MailSettings }) {
   const t = useStrings();
   const { answer, send } = useReminder(mail);
   const busy = answer === "sending";
@@ -56,7 +62,7 @@ export function ReminderOffer({ mail, news }: { mail: MailSettings; news?: boole
     <div className="pendente oferta">
       <p>
         <strong>{mail.paused ? t.reminder.offerPaused : t.reminder.offer}</strong> {mail.address ? t.reminder.offerTo(mail.address) : t.reminder.offerConfirm(PROVIDER_NAMES[mail.provider])}{" "}
-        {news && !mail.paused && <Link to="/privacidade">{mail.address ? t.reminder.addressKept : t.reminder.addressToBeKept}</Link>}
+        {mail.news && <AddressNews mail={mail} />}
       </p>
       <div>
         <button type="button" className="btn" disabled={busy} onClick={() => send(true)}>

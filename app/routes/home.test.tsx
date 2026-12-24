@@ -17,7 +17,7 @@ function render(loaderData: LoaderData, actionData?: ActionData) {
   const hydrationData = { loaderData: { home: loaderData }, actionData: actionData && { home: actionData } };
   return renderToStaticMarkup(<Stub hydrationData={hydrationData} />);
 }
-const ANSWERED = { address: "ana@x.com", provider: "github" as const, reminder: false, answered: true, paused: false };
+const ANSWERED = { address: "ana@x.com", provider: "github" as const, reminder: false, answered: true, paused: false, news: false };
 const PROMPT = {
   id: 7,
   language: "pt-BR" as const,
@@ -40,7 +40,7 @@ const TODAY = {
 /** What home knows of the last version sent, by default with no roast yet. */
 const LATEST = { number: 1, title: "Chuva", changed: false, reading: false, score: undefined };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: TODAY }, actionData);
+  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: TODAY }, actionData);
 
 test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
@@ -93,7 +93,7 @@ test("the editor marks the constraints the draft already meets, and says which o
     constraints: ["Entre 2 e 9 palavras.", "Palavras proibidas: \"ontem\".", "Sem diálogo."],
     checks: [{ kind: "word_range" as const, min: 2, max: 9 }, { kind: "forbidden_words" as const, words: ["ontem"] }],
   };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: { ...TODAY, prompt } });
+  const html = render({ user: { id: "ana", name: "Ana", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, prompt } });
 
   expect(html).toContain('3 restrições, 1 já cumprida</summary>');
   expect(html).toContain('<li><span>Entre 2 e 9 palavras.</span><span class="ok" role="img" aria-label="Já cumprida"></span></li>');
@@ -125,7 +125,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   ]);
   const page = (language: "en" | "pt-BR", state: TextState) => {
     const today = { ...TODAY, prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
-    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today };
+    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today };
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
   };
   const locksAt = new Date("2026-12-22T15:00:00Z");
@@ -144,7 +144,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
 test("a text already sent shows no editor: it leads to its latest version, by that version's title", () => {
   const page = (state: TextState) => {
     const text = { ...TODAY.text, title: "Mexido depois", state, latest: { ...LATEST, number: 2 } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: { ...TODAY, text } });
+    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, text } });
   };
   const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
   const open = page({ status: "open", ...times });
@@ -162,7 +162,7 @@ test("a text already sent has one next step, by what its last version still lack
   const page = (latest: Partial<NonNullable<NonNullable<Today["text"]>["latest"]>>) => {
     const state = { status: "open" as const, firstSentAt: PROMPT.day, locksAt: PROMPT.day };
     const text = { ...TODAY.text, state, latest: { ...LATEST, ...latest } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: { ...TODAY, text } }).match(/<div class="seguir">.*?<\/div>/s)![0];
+    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, text } }).match(/<div class="seguir">.*?<\/div>/s)![0];
   };
   const score = { met: 1, total: 2 };
 
@@ -179,7 +179,7 @@ test("before the first send, home says until when, what follows and what a roast
       user: { id: "ana", name: "Ana", toReview: 0, ...balance },
       unfinished: null,
       mail: ANSWERED,
-      emailNotice: false,
+     
       otherSignIn: null,
       today: { ...TODAY, prompt: { ...PROMPT, closesAt }, ...today },
     });
@@ -228,7 +228,7 @@ test("a text for an earlier theme that still takes work leads the page, until it
     render({
       user: { id: "ana", name: "Ana", credits: 1, freeLeft, toReview: 0 },
       mail: ANSWERED,
-      emailNotice: false,
+     
       otherSignIn: null,
       unfinished: { id: 2, title: "Bilhete", language: "pt-BR", sent: true, until: new Date("2026-12-20T12:12:00Z"), ...unfinished },
       today: TODAY,
@@ -246,7 +246,7 @@ test("a text for an earlier theme that still takes work leads the page, until it
 
 test("a new account learns it may be a second one, with the way to join them", () => {
   const page = (otherSignIn: SignedIn["otherSignIn"]) =>
-    render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn, today: TODAY });
+    render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, otherSignIn, today: TODAY });
 
   expect(page("github")).toContain('Já escrevia aqui pelo GitHub?</p><a href="/conta" data-discover="true">Juntar as contas</a>');
   expect(page(null)).not.toContain("Esta conta é nova");
@@ -258,7 +258,7 @@ test("others' texts are offered only after the writer sent theirs", () => {
       user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 },
       unfinished: null,
       mail: ANSWERED,
-      emailNotice: false,
+     
       otherSignIn: null,
       today: { ...TODAY, publicCount: 2, text: { ...TODAY.text, latest } },
     });
@@ -269,7 +269,7 @@ test("others' texts are offered only after the writer sent theirs", () => {
 
 test("who gave today's theme up gets no editor, and a way to what others wrote", () => {
   const today = { ...TODAY, text: undefined, publicCount: 2, waived: true };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today });
+  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today });
 
   expect(html).toContain("Você não escreve mais para este tema.");
   expect(html).toContain('href="/temas/7" data-discover="true">Ler os 2 textos públicos deste tema</a>');
@@ -278,12 +278,11 @@ test("who gave today's theme up gets no editor, and a way to what others wrote",
 });
 
 test("the reminder is offered until answered, and says where it goes or who confirms the address", () => {
-  const home = (mail: Partial<SignedIn["mail"]>, emailNotice = false) =>
+  const home = (mail: Partial<SignedIn["mail"]>) =>
     render({
       user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 },
       unfinished: null,
       mail: { ...ANSWERED, ...mail },
-      emailNotice,
       otherSignIn: null,
       today: TODAY,
     });
@@ -291,9 +290,7 @@ test("the reminder is offered until answered, and says where it goes or who conf
   expect(home({ answered: false, address: null })).toContain("o GitHub confirma o seu endereço");
   expect(home({})).not.toContain("Quer receber");
   expect(home({ answered: false, paused: true })).toContain("está pausado");
-  // The offer also tells older accounts that the site keeps the address. Answering it settles both, even if the reminder pauses later.
-  expect(home({ answered: false }, true)).toContain('<a href="/privacidade" data-discover="true">O site passou a guardar o seu e-mail.</a>');
-  expect(home({ answered: false, address: null }, true)).toContain("No próximo login, o site passa a guardar o seu e-mail.</a>");
-  expect(home({}, true)).not.toContain('class="pendente');
-  expect(home({ answered: false, paused: true }, true)).not.toContain('href="/privacidade"');
+  expect(home({ answered: false })).not.toContain('href="/privacidade"');
+  expect(home({ answered: false, news: true })).toContain('<a href="/privacidade" data-discover="true">O site passou a guardar o seu e-mail.</a>');
+  expect(home({ answered: false, news: true, address: null })).toContain("No próximo login, o site passa a guardar o seu e-mail.</a>");
 });
