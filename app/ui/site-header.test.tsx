@@ -40,7 +40,7 @@ test("signed out, pages other than the entrance lead to it", () => {
   expect(header(null)).not.toContain("<nav");
 });
 
-test("the balance loads again after a form or when a page refreshes, never at the editor's risk", () => {
+test("the balance loads again after a form, on another page or when a page refreshes, never at the editor's risk", () => {
   const url = (search: string) => new URL(`https://x/textos/1${search}`);
   const loads = (args: object, onLine = true) => {
     vi.stubGlobal("navigator", { onLine });
@@ -50,6 +50,7 @@ test("the balance loads again after a form or when a page refreshes, never at th
 
   expect(loads({ formMethod: "POST" })).toBe(true);
   expect(loads({})).toBe(true);
+  expect(loads({ nextUrl: new URL("https://x/") })).toBe(true);
   expect(loads({ nextUrl: url("?versao=2") })).toBe(false);
   expect(loads({}, false)).toBe(false);
   expect(loads({ formMethod: "POST", actionResult: { outcome: { error: "roast_unknown" } } })).toBe(false);

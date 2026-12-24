@@ -30,12 +30,19 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const user = await requireUser(request, env);
   const { searchParams } = new URL(request.url);
   const now = new Date();
-  const paid = await cameFromCheckout(env, user.id, searchParams.get("sessao"), now);
+  const bought = await cameFromCheckout(env, user.id, searchParams.get("sessao"), now);
+  if (typeof bought === "number") {
+    // The header's balance is read alongside this loader: another request finds the credits already there.
+    searchParams.delete("sessao");
+    searchParams.set("compra", String(bought));
+    throw redirect(`/creditos?${searchParams}`);
+  }
   const credits = await settleCredits(env.DB, user.id, now);
   await learnMethods(env, user.id);
   const purchases = await listPurchases(env.DB, user.id, credits, now);
   return {
-    paid,
+    /** Whether the credits just bought have arrived; null when nothing was, or its money went back. */
+    paid: bought === "waiting" ? false : purchases.some((p) => p.id === Number(searchParams.get("compra")) && p.status === "paid") || null,
     /** The one whose refund the buyer has just confirmed. */
     refunded: purchases.find((p) => p.id === Number(searchParams.get("reembolso")) && p.status !== "paid"),
     back: backToText(searchParams.get("volta")),
@@ -48,17 +55,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   };
 }
 
-/** Whether the checkout that sent the buyer here is paid; null when none did, or its money went back. The webhook may not have arrived yet. */
-async function cameFromCheckout(env: Env, userId: string, session: string | null, now: Date): Promise<boolean | null> {
+/** The purchase of the checkout that sent the buyer here, recorded in case the webhook has not arrived; null when none did, or its money went back. */
+async function cameFromCheckout(env: Env, userId: string, session: string | null, now: Date): Promise<number | "waiting" | null> {
   if (!session || !/^cs_\w+$/.test(session)) return null;
   try {
     const checkout = await stripe<Checkout>(env, `/checkout/sessions/${session}`);
     if (checkout.metadata?.justwrite_user !== userId) return null;
-    const status = await recordPurchase(env, checkout, now);
-    return status === null ? false : status === "paid" || null;
+    const purchase = await recordPurchase(env, checkout, now);
+    if (!purchase) return "waiting";
+    return purchase.status === "paid" ? purchase.id : null;
   } catch (error) {
     console.error(JSON.stringify({ event: "checkout_check_failed", error: String(error) }));
-    return false;
+    return "waiting";
   }
 }
 

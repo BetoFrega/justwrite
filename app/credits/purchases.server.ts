@@ -43,13 +43,13 @@ export async function startCheckout(env: Env, userId: string, language: Language
 }
 
 /**
- * Records a paid checkout and grants its credits, once however many times it is called. Returns where the purchase
- * stands; null while unpaid, or when it is not a sale of ours. If the buyer's account is gone, the money goes back.
+ * Records a paid checkout and grants its credits, once however many times it is called. Returns the purchase
+ * and where it stands; null while unpaid, or when it is not a sale of ours. If the buyer's account is gone, the money goes back.
  */
-export async function recordPurchase(env: Env, checkout: Checkout, now: Date): Promise<Purchase["status"] | null> {
+export async function recordPurchase(env: Env, checkout: Checkout, now: Date): Promise<Pick<Purchase, "id" | "status"> | null> {
   const { payment_intent: payment, metadata } = checkout;
   if (checkout.payment_status !== "paid" || !payment || !metadata?.justwrite_user) return null;
-  const [, , recorded] = await env.DB.batch<{ status: Purchase["status"]; user: string | null }>([
+  const [, , recorded] = await env.DB.batch<{ id: number; status: Purchase["status"]; user: string | null }>([
     env.DB.prepare(
       `INSERT INTO purchase (user_id, payment_intent, credits, amount, currency, status, paid_at, refund_requested_at, refund_amount)
        SELECT u.id, ?2, ?3, ?4, ?6, iif(u.id IS NULL, 'refund_requested', 'paid'), ?5, iif(u.id IS NULL, ?5, NULL),
@@ -63,11 +63,11 @@ export async function recordPurchase(env: Env, checkout: Checkout, now: Date): P
        WHERE payment_intent = ?1 AND user_id IS NOT NULL
        ON CONFLICT DO NOTHING`,
     ).bind(payment),
-    env.DB.prepare("SELECT status, user_id AS user FROM purchase WHERE payment_intent = ?1").bind(payment),
+    env.DB.prepare("SELECT id, status, user_id AS user FROM purchase WHERE payment_intent = ?1").bind(payment),
   ]);
-  const { status, user } = recorded.results[0];
+  const { id, status, user } = recorded.results[0];
   if (status === "refund_requested" && !user) await sendRefund(env, payment);
-  return status;
+  return { id, status };
 }
 
 /** Takes back a purchase's credits, or as many as the buyer still has: those count as unspent whatever brought them. */

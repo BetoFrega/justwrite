@@ -55,14 +55,14 @@ async function whoIs(env: Env, userId: string) {
   return { credits, freeLeft, sells: sellsCredits(env), owner, toReview: owner ? await countPending(env.DB) : 0 };
 }
 /**
- * Changing the language, signing in and signing out all reload the page. Beyond that, the header changes
- * after a form, which may spend a roast, and when a page asks for its own data again, which may find one
- * refunded. Never after a refusal or offline: a failed load would take the editor away.
+ * The header's balance follows the pages' own: it loads again after a form, on another page and when a page
+ * refreshes. Not between the versions of a text, which would wait for it. Never after a refusal or
+ * offline: a failed load would take the editor away.
  */
 export const shouldRevalidate = (args: ShouldRevalidateFunctionArgs) => {
   const { formMethod, currentUrl, nextUrl, actionResult, defaultShouldRevalidate } = args;
   if (!defaultShouldRevalidate || keepsPage(args) || actionResult?.result?.error || !navigator.onLine) return false;
-  return (formMethod ?? "GET") !== "GET" || currentUrl.href === nextUrl.href;
+  return (formMethod ?? "GET") !== "GET" || currentUrl.pathname !== nextUrl.pathname || currentUrl.search === nextUrl.search;
 };
 
 export function Layout({ children }: { children: React.ReactNode }) {
