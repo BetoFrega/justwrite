@@ -31,7 +31,7 @@ export function useReminder({ address, provider }: MailSettings, onAnswer?: () =
 /** The answer takes the place of the button that had the focus, and is read aloud. */
 const focus = (element: HTMLElement | null) => element?.focus();
 
-/** The daily reminder, where people write, until they say yes or no. */
+/** The daily reminder, where people write, until they say yes or no. A paused one was answered before, `news` included. */
 export function ReminderOffer({ mail, news }: { mail: MailSettings; news?: boolean }) {
   const t = useStrings();
   const { answer, send } = useReminder(mail);
@@ -56,7 +56,7 @@ export function ReminderOffer({ mail, news }: { mail: MailSettings; news?: boole
     <div className="pendente oferta">
       <p>
         <strong>{mail.paused ? t.reminder.offerPaused : t.reminder.offer}</strong> {mail.address ? t.reminder.offerTo(mail.address) : t.reminder.offerConfirm(PROVIDER_NAMES[mail.provider])}{" "}
-        {news && <Link to="/privacidade">{mail.address ? t.reminder.addressKept : t.reminder.whatChanged}</Link>}
+        {news && !mail.paused && <Link to="/privacidade">{mail.address ? t.reminder.addressKept : t.reminder.addressToBeKept}</Link>}
       </p>
       <div>
         <button type="button" className="btn" disabled={busy} onClick={() => send(true)}>

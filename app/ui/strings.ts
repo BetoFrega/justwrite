@@ -143,7 +143,7 @@ const PT = {
     addressWhy: "É o e-mail confirmado do último login que você usou. Só você vê.",
     noAddress: (provider: string) => `O site ainda não tem o seu e-mail. Ao ligar o tema do dia, o ${provider} confirma o endereço.`,
     addressKept: "O site passou a guardar o seu e-mail.",
-    whatChanged: "Ver o que mudou",
+    addressToBeKept: "No próximo login, o site passa a guardar o seu e-mail.",
     /** On today's page and on a sent text, until answered. */
     offer: "Quer receber o tema do dia por e-mail?",
     offerPaused: "O tema do dia por e-mail está pausado, porque você ficou um tempo sem entrar. Quer voltar a receber?",
@@ -544,7 +544,7 @@ const EN: Strings = {
     addressWhy: "The confirmed email from the sign-in you used last. Only you can see it.",
     noAddress: (provider) => `We don’t have your email yet. Turn on the theme of the day and ${provider} will confirm it.`,
     addressKept: "We now keep your email address.",
-    whatChanged: "See what changed",
+    addressToBeKept: "From your next sign-in, we’ll keep your email address.",
     offer: "Want the theme of the day by email?",
     offerPaused: "Your daily theme email is paused because you hadn’t been here in a while. Want it back?",
     offerTo: (address) => `It goes to ${address} at 8 a.m. in Brasília (UTC−3), unless you’ve already written.`,

@@ -33,7 +33,7 @@ const SITE = "https://justwrite.frega.dev";
 
 const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000;
 
-/** Who signed up before the site kept email addresses is told so on the home, until the second date. */
+/** Who signed up before the site kept email addresses is told so in the reminder offer, until they answer it or the second date. */
 const EMAIL_KEPT = { signedUpBefore: Date.parse("2026-12-26T00:00:00-03:00"), tellUntil: Date.parse("2027-01-26T00:00:00-03:00") };
 
 export function meta({ matches }: Route.MetaArgs) {
@@ -144,12 +144,6 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
       </SiteHeader>
       <main>
         <ReminderOffer mail={mail} news={emailNotice} />
-        {emailNotice && mail.answered && (
-          <div className="pendente">
-            <p>{t.reminder.addressKept}</p>
-            <Link to="/privacidade">{t.reminder.whatChanged}</Link>
-          </div>
-        )}
         {otherSignIn && (
           <div className="pendente">
             <p>{t.connect.isNew(PROVIDER_NAMES[otherSignIn])}</p>

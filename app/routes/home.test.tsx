@@ -291,7 +291,9 @@ test("the reminder is offered until answered, and says where it goes or who conf
   expect(home({ answered: false, address: null })).toContain("o GitHub confirma o seu endereço");
   expect(home({})).not.toContain("Quer receber");
   expect(home({ answered: false, paused: true })).toContain("está pausado");
-  // One strip says both things to who has not answered; everyone gets the way to the policy.
-  for (const answered of [true, false]) expect(home({ answered }, true)).toContain('href="/privacidade"');
-  expect(home({ answered: false }, true).match(/class="pendente/g)).toHaveLength(1);
+  // The offer also tells older accounts that the site keeps the address. Answering it settles both, even if the reminder pauses later.
+  expect(home({ answered: false }, true)).toContain('<a href="/privacidade" data-discover="true">O site passou a guardar o seu e-mail.</a>');
+  expect(home({ answered: false, address: null }, true)).toContain("No próximo login, o site passa a guardar o seu e-mail.</a>");
+  expect(home({}, true)).not.toContain('class="pendente');
+  expect(home({ answered: false, paused: true }, true)).not.toContain('href="/privacidade"');
 });
