@@ -257,12 +257,30 @@ test("a version without a roast has one button, for that version, that says what
   expect(ask({ freeLeft: 0, credits: 0 })).toBe(
     "<p>Você já usou a crítica grátis de hoje. Amanhã tem outra. Você não tem créditos para mais uma crítica.</p>",
   );
-  expect(ask({ freeLeft: 0, credits: 0, sells: true })).toMatch(/href="\/creditos\?volta=%2Ftextos%2F5%3Fversao%3D1".*>Comprar créditos<\/a>/);
   expect(ask({ state: LOCKED })).toBe("<p>O prazo para pedir a crítica deste texto terminou.</p>");
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")] })).toContain("A versão 2 é a mais nova.");
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")], reading: 2 })).toBe(
     "<p>O professor está lendo a versão 2. Dá para pedir outra crítica depois.</p>",
   );
+});
+
+test("who has no roast left is offered the pack, and told when the next free one comes (JW-119 v1) (JW-121 v1)", () => {
+  const out = { freeLeft: 0, credits: 0, sells: true };
+  const offer = page("?versao=1", out);
+  expect(offer).toMatch(/Com mais 10 críticas, por R\$\s10,00,/);
+  expect(offer).toMatch(/href="\/creditos\?volta=%2Ftextos%2F5%3Fversao%3D1"[^>]*>Comprar créditos<\/a>/);
+  expect(offer).toContain("outra crítica grátis à meia-noite");
+
+  const noOffer = [
+    { ...out, freeLeft: 1 },
+    { ...out, credits: 1 },
+    { ...out, sells: false },
+    // Buying would not get this text another roast.
+    { ...out, paidLeft: 0 },
+    { ...out, state: LOCKED },
+    { ...out, versions: [sent(1, "a".repeat(6001))] },
+  ];
+  for (const changes of noOffer) expect(page("?versao=1", changes)).not.toContain("Comprar créditos");
 });
 
 test("while a version is read, the wait stands where its roast will be", () => {

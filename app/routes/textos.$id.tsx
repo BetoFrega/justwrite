@@ -12,10 +12,11 @@ import {
 } from "react-router";
 
 import { getUser, requireUser } from "~/auth/auth.server";
-import { envContext } from "~/context";
+import { countryContext, envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { PACK } from "~/credits/pack";
 import { sellsCredits } from "~/credits/purchases.server";
-import { MAX_REASON } from "~/domain/limits";
+import { MAX_REASON, PAID_MAX_BODY } from "~/domain/limits";
 import type { CheckResult } from "~/domain/checks";
 import { type ShownPrompt, shownPrompt } from "~/domain/prompt";
 import { countCodePoints, normalizeText } from "~/domain/text";
@@ -59,7 +60,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     publicVersion: await publicVersion(env.DB, text.id),
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
-    sells: sellsCredits(env),
+    // As on the credits page, only Brazil can buy.
+    sells: sellsCredits(env) && (context.get(countryContext) ?? "BR") === "BR",
     mail: await mailSettings(env.DB, user.id, now),
     publicCount: await countPublic(env.DB, prompt.id),
     prompt: shownPrompt(prompt),
@@ -204,6 +206,21 @@ function useAddress(): URLSearchParams {
   return new URLSearchParams(next?.pathname === pathname && !formData ? next.search : search);
 }
 
+/** Out of roasts: what more credits would bring, their price, and when the next free roast comes. */
+function Offer({ shop }: { shop: string }) {
+  const { buying: t } = useStrings();
+  return (
+    <div className="pedir oferta">
+      <h3>{t.outOf}</h3>
+      <p>{t.pitch(PACK.credits, t.price(PACK))}</p>
+      <Link to={shop} className="btn">
+        {t.link}
+      </Link>
+      <p>{t.orWait}</p>
+    </div>
+  );
+}
+
 /** The way to a version's roast: one button for that version, what it costs, and why not when it can't be asked for. */
 function AskForRoast(props: {
   version: number;
@@ -214,7 +231,7 @@ function AskForRoast(props: {
   paidLeft: number;
   balance: number;
   again: boolean;
-  /** Where to buy credits, when they are for sale. */
+  /** Where to buy credits, when they are for sale and would pay for this version. */
   shop?: string;
 }) {
   const { version, latest, reading, freeLeft, paidLeft, balance } = props;
@@ -222,17 +239,10 @@ function AskForRoast(props: {
   if (!props.open) return props.again ? null : <p>{t.versions.askingClosed}</p>;
   if (reading !== undefined) return <p>{t.versions.readingOther(reading)}</p>;
   if (freeLeft === 0 && (paidLeft === 0 || balance < 1)) {
+    if (paidLeft > 0 && props.shop) return <Offer shop={props.shop} />;
     return (
       <p>
         {t.errors.no_free_left} {t.errors[paidLeft === 0 ? "no_paid_left" : "no_credits"]}
-        {paidLeft > 0 && props.shop && (
-          <>
-            {" "}
-            <Link to={props.shop} className="lk">
-              {t.buying.link}
-            </Link>
-          </>
-        )}
       </p>
     );
   }
@@ -559,7 +569,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       paidLeft={loaderData.paidLeft}
       balance={balance}
       again={!!roast}
-      shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
+      shop={loaderData.sells && countCodePoints(version.body) <= PAID_MAX_BODY ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
     />
   );
   const phoneTabs = (roastName: string) => (
