@@ -238,6 +238,7 @@ test("buying opens Stripe's page and comes back to the text", async () => {
   expect(calls[0].params).toMatchObject({
     "line_items[0][price_data][currency]": "brl",
     "line_items[0][price_data][unit_amount]": "1000",
+    "adaptive_pricing[enabled]": "false",
     "metadata[justwrite_user]": "ana",
     "metadata[justwrite_credits]": "10",
     success_url: `${env.BETTER_AUTH_URL}/creditos?sessao={CHECKOUT_SESSION_ID}&volta=%2Ftextos%2F5%3Fversao%3D2`,

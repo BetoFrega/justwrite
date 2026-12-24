@@ -31,6 +31,8 @@ export async function startCheckout(env: Env, userId: string, language: Language
     "line_items[0][price_data][unit_amount]": String(PACK.amount),
     "line_items[0][price_data][product_data][name]": name,
     "payment_intent_data[description]": name,
+    // Otherwise Stripe may charge in the buyer's currency, and our refunds are in this one.
+    "adaptive_pricing[enabled]": "false",
     "metadata[justwrite_user]": userId,
     "metadata[justwrite_credits]": String(PACK.credits),
     // Stripe fills in the id.
