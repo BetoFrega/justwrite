@@ -34,7 +34,7 @@ export async function exportData(d1: D1Database, userId: string) {
        FROM credit_entry WHERE user_id = ?1 ORDER BY id`,
     ),
     all(
-      `SELECT id, credits, amount AS amountInCents, currency, status, payment_intent AS stripePayment, ${date("paid_at")} AS paidAt,
+      `SELECT id, credits, amount AS amountInCents, currency, status, refund_amount AS refundInCents, payment_intent AS stripePayment, ${date("paid_at")} AS paidAt,
          ${date("refund_requested_at")} AS refundRequestedAt
        FROM purchase WHERE user_id = ?1 ORDER BY id`,
     ),

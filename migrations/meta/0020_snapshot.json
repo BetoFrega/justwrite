@@ -679,6 +679,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "refund_amount": {
+          "name": "refund_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "refund_requested_at": {
           "name": "refund_requested_at",
           "type": "integer",

@@ -7,6 +7,7 @@ CREATE TABLE `purchase` (
 	`currency` text NOT NULL,
 	`status` text NOT NULL,
 	`paid_at` integer NOT NULL,
+	`refund_amount` integer,
 	`refund_requested_at` integer,
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null
 );

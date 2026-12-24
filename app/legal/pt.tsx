@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { PAUSE_DAYS, REFUND_DAYS } from "~/credits/pack";
+import { REFUND_DAYS } from "~/credits/pack";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
@@ -239,9 +239,10 @@ export const Terms = () => (
     <ul>
       <li>
         Você pode desistir da compra em até {REFUND_DAYS} dias depois do pagamento, sem dar motivo, na página de créditos.
-        Recebe de volta tudo o que pagou, mesmo que já tenha usado parte dos créditos, e os que sobraram saem do saldo.
+        Se não usou nenhum crédito, recebe de volta tudo o que pagou. Se usou parte, recebe o valor dos que sobraram, que
+        saem do saldo.
       </li>
-      <li>Depois de um reembolso, você só pode comprar de novo em {PAUSE_DAYS} dias.</li>
+      <li>Créditos já usados não são reembolsados, porque cada um pagou uma crítica que você recebeu.</li>
       <li>
         Créditos comprados não vencem, não passam de uma conta para outra e, depois do prazo de desistência, não são
         trocados por dinheiro. Uma mudança de preço só vale para compras novas.

@@ -28,14 +28,15 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { searchParams } = new URL(request.url);
   const now = new Date();
   const paid = await cameFromCheckout(env, user.id, searchParams.get("sessao"), now);
+  const credits = await settleCredits(env.DB, user.id, now);
   return {
     paid,
     back: backToText(searchParams.get("volta")),
-    credits: await settleCredits(env.DB, user.id, now),
+    credits,
     seller: env.SELLER!,
     // Selling abroad brings that country's taxes from the first sale.
     inBrazil: (context.get(countryContext) ?? "BR") === "BR",
-    ...(await listPurchases(env.DB, user.id, now)),
+    purchases: await listPurchases(env.DB, user.id, credits, now),
   };
 }
 
@@ -65,8 +66,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
   requireFields(fields, ["intent", "volta"]);
   if (fields.intent !== "comprar") throw data("Pedido inválido.", { status: 400 });
-  const { pausedUntil } = await listPurchases(env.DB, user.id, now);
-  if (pausedUntil || (context.get(countryContext) ?? "BR") !== "BR") throw data("Compra indisponível.", { status: 403 });
+  if ((context.get(countryContext) ?? "BR") !== "BR") throw data("Compra indisponível.", { status: 403 });
   let checkout: string;
   try {
     checkout = await startCheckout(env, user.id, requestLanguage(request, user), backToText(fields.volta));
@@ -78,7 +78,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function Credits({ loaderData, actionData }: Route.ComponentProps) {
-  const { paid, back, credits, seller, inBrazil, purchases, pausedUntil } = loaderData;
+  const { paid, back, credits, seller, inBrazil, purchases } = loaderData;
   const strings = useStrings();
   const t = strings.buying;
   const price = t.price(PACK);
@@ -105,9 +105,7 @@ export default function Credits({ loaderData, actionData }: Route.ComponentProps
         <section>
           <h2>{t.buy}</h2>
           <div>
-            {pausedUntil ? (
-              <p>{t.paused(pausedUntil)}</p>
-            ) : !inBrazil ? (
+            {!inBrazil ? (
               <p>{t.onlyBrazil}</p>
             ) : (
               <>
@@ -146,7 +144,8 @@ export default function Credits({ loaderData, actionData }: Route.ComponentProps
 
 function PurchaseItem({ purchase }: { purchase: Purchase }) {
   const { credits, buying: t } = useStrings();
-  const { id, status, refundUntil } = purchase;
+  const { id, status, refundUntil, refundAmount } = purchase;
+  const refund = t.price({ ...purchase, amount: refundAmount });
   return (
     <li>
       <div>
@@ -154,15 +153,16 @@ function PurchaseItem({ purchase }: { purchase: Purchase }) {
           {credits(purchase.credits)}, {t.price(purchase)}
         </b>
         <p>{t.on(purchase.paidAt)}</p>
-        {status !== "paid" && <p>{t.status[status]}</p>}
-        {refundUntil && (
+        {status !== "paid" && <p>{t.status[status](refund)}</p>}
+        {refundUntil && refundAmount === 0 && <p>{t.allSpent}</p>}
+        {refundUntil && refundAmount > 0 && (
           <details>
             <summary className="lk">{t.askRefund}</summary>
             <p>{t.refundWhat(refundUntil)}</p>
             <Form method="post" className="ajuste">
               <input type="hidden" name="compra" value={id} />
               <button type="submit" name="intent" value="reembolsar" className="btn vazado">
-                {t.refund(t.price(purchase))}
+                {t.refund(refund)}
               </button>
             </Form>
           </details>

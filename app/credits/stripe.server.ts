@@ -4,25 +4,16 @@ const TIMEOUT_MS = 10_000;
 /** How old a signed event may be, as in Stripe's own libraries. */
 const TOLERANCE_S = 5 * 60;
 
-export class StripeError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string | undefined,
-  ) {
-    super(`Stripe HTTP ${status}${code ? ` ${code}` : ""}`);
-  }
-}
-
-/** Calls the Stripe API: a POST when there are parameters, a GET otherwise. */
-export async function stripe<T>(env: Env, path: string, params?: Record<string, string>): Promise<T> {
+/** Calls the Stripe API: a POST when there are parameters, a GET otherwise. Two calls with one `once` key act as one. */
+export async function stripe<T>(env: Env, path: string, params?: Record<string, string>, once?: string): Promise<T> {
   const response = await fetch(`${API}${path}`, {
     method: params ? "POST" : "GET",
-    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Stripe-Version": VERSION },
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Stripe-Version": VERSION, ...(once && { "Idempotency-Key": once }) },
     body: params && new URLSearchParams(params),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const body = (await response.json().catch(() => null)) as (T & { error?: { code?: string } }) | null;
-  if (!response.ok || !body) throw new StripeError(response.status, body?.error?.code);
+  if (!response.ok || !body) throw new Error(`Stripe HTTP ${response.status} ${body?.error?.code ?? ""}`);
   return body;
 }
 

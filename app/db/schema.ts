@@ -324,7 +324,8 @@ export const purchase = sqliteTable(
     currency: text("currency").notNull(),
     status: text("status", { enum: ["paid", "refund_requested", "refunded", "disputed"] }).notNull(),
     paidAt: integer("paid_at", { mode: "timestamp_ms" }).notNull(),
-    // When the buyer asked for the money back, here or by disputing the charge with the card's bank.
+    // What goes back to the buyer: the price of the credits they had not spent. Null while nothing does.
+    refundAmount: integer("refund_amount"),
     refundRequestedAt: integer("refund_requested_at", { mode: "timestamp_ms" }),
   },
   (t) => [index("purchase_user_idx").on(t.userId)],

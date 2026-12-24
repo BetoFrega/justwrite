@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { PAUSE_DAYS, REFUND_DAYS } from "~/credits/pack";
+import { REFUND_DAYS } from "~/credits/pack";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
@@ -240,10 +240,11 @@ export const Terms = () => (
     </p>
     <ul>
       <li>
-        You can change your mind up to {REFUND_DAYS} days after you pay, for any reason, on the credits page. You get back
-        everything you paid, even if you’ve used some of the credits, and the ones you have left come off your balance.
+        You can change your mind up to {REFUND_DAYS} days after you pay, for any reason, on the credits page. If you
+        haven’t used any credits, you get back everything you paid. If you’ve used some, you get back what you paid for
+        the ones left, and they come off your balance.
       </li>
-      <li>After a refund, you have to wait {PAUSE_DAYS} days to buy again.</li>
+      <li>Used credits aren’t refunded, because each one paid for a roast you received.</li>
       <li>
         Credits you buy don’t expire, can’t be moved between accounts, and can’t be exchanged for money once the refund
         period ends. A price change applies only to new purchases.
