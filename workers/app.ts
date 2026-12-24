@@ -1,6 +1,7 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 
-import { envContext, executionContext, nonceContext } from "~/context";
+import { countryContext, envContext, executionContext, nonceContext } from "~/context";
+import { retryRefunds } from "~/credits/purchases.server";
 import { LANGUAGES } from "~/domain/language";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { sendReminders } from "~/reminder/reminder.server";
@@ -18,12 +19,15 @@ export default {
     const context = new RouterContextProvider();
     context.set(envContext, env);
     context.set(executionContext, ctx);
+    // In dev the country is made up.
+    if (!import.meta.env.DEV) context.set(countryContext, (request.cf?.country as string | undefined) ?? null);
     const nonce = newNonce();
     context.set(nonceContext, nonce);
     return withSecurityHeaders(await requestHandler(request, context), nonce, { dev: import.meta.env.DEV });
   },
-  /** The daily reminder: the cron in wrangler.jsonc. It spends the day's themes when nobody has come yet. */
+  /** Refunds still owed and the daily reminder: the cron in wrangler.jsonc. It spends the day's themes when nobody has come yet. */
   async scheduled(_event, env, ctx) {
+    ctx.waitUntil(retryRefunds(env));
     await sendReminders(env, new Date());
     for (const language of LANGUAGES) refillQueueInBackground(env, ctx, language);
   },

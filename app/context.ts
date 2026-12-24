@@ -6,3 +6,5 @@ export const envContext = createContext<Env>();
 export const executionContext = createContext<ExecutionContext>();
 /** This request's CSP nonce, set in workers/app.ts and sent in its Content-Security-Policy. */
 export const nonceContext = createContext<string>();
+/** The country the request came from, by its IP; null where Cloudflare does not say. */
+export const countryContext = createContext<string | null>(null);

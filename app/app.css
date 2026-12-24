@@ -408,6 +408,11 @@ a {
 .conta section a {
   text-decoration: underline;
 }
+.conta section .vendedor {
+  margin-top: 20px;
+  font-size: 15px;
+  color: var(--cinza);
+}
 .logins {
   margin-top: 12px;
 }
@@ -424,6 +429,10 @@ a {
 }
 .logins li + li {
   border-top: 1px solid var(--fio);
+}
+.logins details,
+.conta section .logins details p {
+  margin-top: 10px;
 }
 .ajuste {
   display: grid;

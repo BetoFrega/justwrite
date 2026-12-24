@@ -12,11 +12,13 @@ export default [
   route("conta", "routes/conta.tsx"),
   route("conta/lembrete", "routes/conta.lembrete.ts"),
   route("conta/dados", "routes/conta.dados.ts"),
+  route("creditos", "routes/creditos.tsx"),
   route("lembrete", "routes/lembrete.tsx"),
   route("privacidade", "routes/privacidade.tsx"),
   route("termos", "routes/termos.tsx"),
   route("rascunho", "routes/rascunho.ts"),
   route("idioma", "routes/idioma.ts"),
   route("api/auth/*", "routes/api.auth.ts"),
+  route("api/stripe", "routes/api.stripe.ts"),
   route("*", "routes/$.tsx"),
 ] satisfies RouteConfig;

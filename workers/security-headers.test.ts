@@ -11,7 +11,7 @@ test("every response gets the CSP with its nonce and the other security headers,
   expect(Object.fromEntries(response.headers)).toEqual({
     "content-security-policy":
       "default-src 'self'; script-src 'self' 'nonce-abc123'; style-src 'self'; style-src-attr 'unsafe-inline'; " +
-      "img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self' https://github.com; " +
+      "img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self' https://github.com https://checkout.stripe.com; " +
       "frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
     "content-type": "text/plain",
     "referrer-policy": "strict-origin-when-cross-origin",

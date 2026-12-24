@@ -1,0 +1,174 @@
+import type { Language } from "~/domain/language";
+import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
+import { STRINGS } from "~/ui/strings";
+import { PACK, PAUSE_DAYS, REFUND_DAYS } from "./pack";
+import { stripe, StripeError } from "./stripe.server";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Credits are for sale only with Stripe set up and the seller identified. */
+export const sellsCredits = (env: Env): boolean => !!(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.SELLER);
+
+/** The parts of a Checkout Session that matter here. Another product on the same Stripe account has no such metadata. */
+export interface Checkout {
+  payment_status: string;
+  payment_intent: string | null;
+  amount_total: number | null;
+  currency: string | null;
+  metadata: { justwrite_user?: string; justwrite_credits?: string } | null;
+}
+
+/** Opens a Stripe page to pay for one pack and returns its address. `back`: the page of ours the buyer came from. */
+export async function startCheckout(env: Env, userId: string, language: Language, back?: string): Promise<string> {
+  const name = STRINGS[language].buying.product(PACK.credits);
+  const page = `${env.BETTER_AUTH_URL}/creditos`;
+  const volta = back ? `volta=${encodeURIComponent(back)}` : "";
+  const { url } = await stripe<{ url: string }>(env, "/checkout/sessions", {
+    mode: "payment",
+    locale: language,
+    "line_items[0][quantity]": "1",
+    "line_items[0][price_data][currency]": PACK.currency,
+    "line_items[0][price_data][unit_amount]": String(PACK.amount),
+    "line_items[0][price_data][product_data][name]": name,
+    "payment_intent_data[description]": name,
+    "metadata[justwrite_user]": userId,
+    "metadata[justwrite_credits]": String(PACK.credits),
+    // Stripe fills in the id.
+    success_url: `${page}?sessao={CHECKOUT_SESSION_ID}${volta && `&${volta}`}`,
+    cancel_url: `${page}${volta && `?${volta}`}`,
+  });
+  return url;
+}
+
+/**
+ * Records a paid checkout and grants its credits, once however many times it is called. False while unpaid, or
+ * when it is not a sale of ours. If the buyer's account is gone, the money goes back.
+ */
+export async function recordPurchase(env: Env, checkout: Checkout, now: Date): Promise<boolean> {
+  const { payment_intent: payment, metadata } = checkout;
+  if (checkout.payment_status !== "paid" || !payment || !metadata?.justwrite_user) return false;
+  const [, , owed] = await env.DB.batch<{ id: number }>([
+    env.DB.prepare(
+      `INSERT INTO purchase (user_id, payment_intent, credits, amount, currency, status, paid_at, refund_requested_at)
+       SELECT u.id, ?2, ?3, ?4, ?6, iif(u.id IS NULL, 'refund_requested', 'paid'), ?5, iif(u.id IS NULL, ?5, NULL)
+       FROM (SELECT 1) LEFT JOIN user u ON u.id = ?1
+       WHERE true ON CONFLICT DO NOTHING`,
+    ).bind(metadata.justwrite_user, payment, Number(metadata.justwrite_credits), checkout.amount_total, now.getTime(), checkout.currency),
+    env.DB.prepare(
+      `INSERT INTO credit_entry (user_id, delta, reason, purchase_id, created_at)
+       SELECT user_id, credits, 'purchase', id, paid_at FROM purchase
+       WHERE payment_intent = ?1 AND user_id IS NOT NULL
+       ON CONFLICT DO NOTHING`,
+    ).bind(payment),
+    env.DB.prepare("SELECT id FROM purchase WHERE payment_intent = ?1 AND user_id IS NULL AND status = 'refund_requested'").bind(payment),
+  ]);
+  if (owed.results.length > 0) await sendRefund(env, payment);
+  return true;
+}
+
+/** Takes back what the buyer still has of a purchase's credits. The balance never goes below zero. */
+const reverseCredits = (d1: D1Database, payment: string, now: Date) =>
+  d1
+    .prepare(
+      `INSERT INTO credit_entry (user_id, delta, reason, purchase_id, created_at)
+       SELECT p.user_id, -min(p.credits, b.balance), 'reversal', p.id, ?2
+       FROM purchase p JOIN (SELECT user_id, sum(delta) AS balance FROM credit_entry GROUP BY user_id) b ON b.user_id = p.user_id
+       WHERE p.payment_intent = ?1 AND p.status = 'paid' AND b.balance > 0
+       ON CONFLICT DO NOTHING`,
+    )
+    .bind(payment, now.getTime());
+
+/** Payments from this instant on can still be refunded. */
+const refundableSince = (now: Date) => saoPauloMidnight(saoPauloDay(new Date(now.getTime() - REFUND_DAYS * DAY_MS)));
+
+/**
+ * The buyer wants their money back: all of it, whatever they spent. False when the purchase is not theirs or its
+ * time is up. A refund Stripe does not accept now stays owed, and retryRefunds sends it.
+ */
+export async function requestRefund(env: Env, userId: string, purchaseId: number, now: Date): Promise<boolean> {
+  const payment = await env.DB.prepare(
+    "SELECT payment_intent FROM purchase WHERE id = ?1 AND user_id = ?2 AND status = 'paid' AND paid_at >= ?3",
+  )
+    .bind(purchaseId, userId, refundableSince(now))
+    .first<string>("payment_intent");
+  if (!payment) return false;
+  await env.DB.batch([
+    reverseCredits(env.DB, payment, now),
+    env.DB.prepare(
+      "UPDATE purchase SET status = 'refund_requested', refund_requested_at = ?2 WHERE payment_intent = ?1 AND status = 'paid'",
+    ).bind(payment, now.getTime()),
+  ]);
+  await sendRefund(env, payment);
+  return true;
+}
+
+/**
+ * Asks Stripe to send the money of an owed refund. Stripe takes it from the balance already available, which may
+ * not cover it days after a sale, and refuses to return more than was paid, so asking again is safe.
+ */
+async function sendRefund(env: Env, payment: string): Promise<void> {
+  let failure: string | undefined;
+  try {
+    const { status } = await stripe<{ status: string }>(env, "/refunds", { payment_intent: payment });
+    if (status === "failed" || status === "canceled") failure = status;
+  } catch (error) {
+    if (!(error instanceof StripeError && error.code === "charge_already_refunded")) failure = String(error);
+  }
+  if (failure) return console.error(JSON.stringify({ event: "refund_failed", payment, error: failure }));
+  await env.DB.prepare("UPDATE purchase SET status = 'refunded' WHERE payment_intent = ?1 AND status = 'refund_requested'")
+    .bind(payment)
+    .run();
+}
+
+/** Sends the refunds still owed. */
+export async function retryRefunds(env: Env): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT payment_intent AS payment FROM purchase WHERE status = 'refund_requested'").all<{
+    payment: string;
+  }>();
+  for (const { payment } of results) await sendRefund(env, payment);
+}
+
+/** What Stripe tells about a payment after the sale. Payments that are not ours match no row. */
+export async function settlePayment(d1: D1Database, payment: string, news: "refunded" | "refund_failed" | "disputed", now: Date) {
+  if (news === "refund_failed") {
+    await d1.prepare("UPDATE purchase SET status = 'refund_requested' WHERE payment_intent = ?1 AND status = 'refunded'").bind(payment).run();
+    return;
+  }
+  await d1.batch([
+    reverseCredits(d1, payment, now),
+    d1
+      .prepare("UPDATE purchase SET status = ?2, refund_requested_at = coalesce(refund_requested_at, ?3) WHERE payment_intent = ?1")
+      .bind(payment, news, now.getTime()),
+  ]);
+}
+
+export interface Purchase {
+  id: number;
+  credits: number;
+  amount: number;
+  currency: string;
+  status: "paid" | "refund_requested" | "refunded" | "disputed";
+  paidAt: Date;
+  /** Last day to ask for the money back; null when that is no longer possible. */
+  refundUntil: Date | null;
+}
+
+/** A user's purchases, newest first, and the day they can buy again if a refund paused it. */
+export async function listPurchases(d1: D1Database, userId: string, now: Date): Promise<{ purchases: Purchase[]; pausedUntil: Date | null }> {
+  const { results } = await d1
+    .prepare(
+      `SELECT id, credits, amount, currency, status, paid_at AS paidAt, refund_requested_at AS refundRequestedAt
+       FROM purchase WHERE user_id = ?1 ORDER BY id DESC`,
+    )
+    .bind(userId)
+    .all<Omit<Purchase, "paidAt" | "refundUntil"> & { paidAt: number; refundRequestedAt: number | null }>();
+  const pause = Math.max(...results.map((p) => p.refundRequestedAt ?? 0)) + PAUSE_DAYS * DAY_MS;
+  return {
+    purchases: results.map(({ refundRequestedAt: _, paidAt, ...p }) => ({
+      ...p,
+      paidAt: new Date(paidAt),
+      refundUntil: p.status === "paid" && paidAt >= refundableSince(now) ? new Date(paidAt + REFUND_DAYS * DAY_MS) : null,
+    })),
+    pausedUntil: pause > now.getTime() ? new Date(pause) : null,
+  };
+}

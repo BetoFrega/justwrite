@@ -1,0 +1,239 @@
+import { RouterContextProvider } from "react-router";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+
+import { deleteAccount } from "~/auth/delete-account.server";
+import { joinUsers } from "~/auth/join.server";
+import { countryContext, envContext } from "~/context";
+import { action as webhook } from "~/routes/api.stripe";
+import { action, loader } from "~/routes/creditos";
+import { startPlatform } from "~/testing/platform";
+import { settleCredits } from "./credits.server";
+import { listPurchases, recordPurchase, requestRefund, retryRefunds } from "./purchases.server";
+
+vi.mock("~/auth/auth.server", () => ({ requireUser: async () => ({ id: "ana", name: "Ana" }) }));
+
+let proxy: Awaited<ReturnType<typeof startPlatform>>;
+let env: Env;
+let db: D1Database;
+beforeAll(async () => {
+  proxy = await startPlatform();
+  env = { ...proxy.env, STRIPE_SECRET_KEY: "rk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", SELLER: "Fulano, CPF 000" };
+  db = env.DB;
+});
+afterAll(() => proxy?.dispose());
+
+const DAY = 24 * 60 * 60 * 1000;
+const PAID_AT = new Date("2026-12-10T15:00:00-03:00");
+
+/** What the fake Stripe received, and how it answers. */
+let calls: { path: string; params: Record<string, string> }[];
+let answer: (path: string) => Response;
+beforeEach(async () => {
+  await db.batch(["credit_entry", "purchase", "user"].map((table) => db.prepare(`DELETE FROM ${table}`)));
+  await addUser("ana");
+  calls = [];
+  answer = () => Response.json({ status: "succeeded", url: "https://checkout.stripe.com/c/pay/cs_test_1" });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    const path = url.replace("https://api.stripe.com/v1", "");
+    calls.push({ path, params: Object.fromEntries((init.body as URLSearchParams | undefined) ?? []) });
+    return answer(path);
+  });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const addUser = (id: string) =>
+  db
+    .prepare("INSERT INTO user (id, name, email, email_verified, github_login, created_at, updated_at) VALUES (?1, ?1, ?1 || '@x.invalid', 0, ?1, 0, 0)")
+    .bind(id)
+    .run();
+const paid = (payment = "pi_1", user = "ana") => ({
+  payment_status: "paid",
+  payment_intent: payment,
+  amount_total: 1000,
+  currency: "brl",
+  metadata: { justwrite_user: user, justwrite_credits: "10" },
+});
+const buy = (payment?: string, at = PAID_AT) => recordPurchase(env, paid(payment), at);
+/** Spends credits as paid roasts would. */
+const spend = async (credits: number) => {
+  for (let i = 0; i < credits; i++) {
+    await db
+      .prepare("INSERT INTO credit_entry (user_id, delta, reason, roast_id, created_at) VALUES ('ana', -1, 'roast', ?1, 0)")
+      .bind(await addRoast())
+      .run();
+  }
+};
+async function addRoast() {
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO text (id, user_id, prompt_id, title, body, updated_at) VALUES (1, 'ana', (SELECT min(id) FROM prompt), 'T', 'B', 0)"),
+    db.prepare("INSERT OR IGNORE INTO text_version (id, text_id, number, title, body, checks, created_at) VALUES (1, 1, 1, 'T', 'B', '[]', 0)"),
+  ]);
+  const { meta } = await db.prepare("INSERT INTO roast (text_version_id, model, tier, status, created_at) VALUES (1, 'x', 'paid', 'refused', 0)").run();
+  return meta.last_row_id;
+}
+const balance = (now = PAID_AT) => settleCredits(db, "ana", now);
+const purchases = async (now = PAID_AT) => (await listPurchases(db, "ana", now)).purchases;
+
+function context(country?: string, bindings = env) {
+  const provider = new RouterContextProvider();
+  provider.set(envContext, bindings);
+  if (country) provider.set(countryContext, country);
+  return provider;
+}
+const status = (thrown: { init?: ResponseInit; status?: number }) => thrown.init?.status ?? thrown.status;
+const submit = (fields: Record<string, string>, country?: string) =>
+  action({
+    request: new Request("https://x/creditos", {
+      method: "POST",
+      body: new URLSearchParams(fields),
+      headers: { Origin: new URL(env.BETTER_AUTH_URL).origin },
+    }),
+    context: context(country),
+  } as never).catch(status);
+
+/** An event as Stripe signs and sends it. */
+async function send(type: string, object: object, { secret = "whsec_x", at = Date.now() } = {}) {
+  const body = JSON.stringify({ type, data: { object } });
+  const t = Math.floor(at / 1000);
+  const text = (s: string) => new TextEncoder().encode(s);
+  const key = await crypto.subtle.importKey("raw", text(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = Buffer.from(await crypto.subtle.sign("HMAC", key, text(`${t}.${body}`))).toString("hex");
+  const headers = { "Stripe-Signature": `t=${t},v1=${"0".repeat(64)},v1=${mac},v0=ff,payload=ab` };
+  const response = await webhook({ request: new Request("https://x/api/stripe", { method: "POST", body, headers }), context: context() } as never);
+  return response.status;
+}
+
+test("a paid checkout brings its credits once, however many times Stripe says so", async () => {
+  expect(await recordPurchase(env, { ...paid(), payment_status: "unpaid" }, PAID_AT)).toBe(false);
+  expect(await balance()).toBe(0);
+
+  expect(await Promise.all([buy(), buy(), buy()])).toEqual([true, true, true]);
+  expect(await balance()).toBe(10);
+  expect(await purchases()).toMatchObject([{ credits: 10, amount: 1000, currency: "brl", status: "paid", paidAt: PAID_AT }]);
+});
+
+test("the webhook takes only events Stripe signed just now, and leaves other products' sales alone", async () => {
+  expect(await send("checkout.session.completed", paid(), { secret: "whsec_other" })).toBe(400);
+  expect(await send("checkout.session.completed", paid(), { at: Date.now() - 6 * 60 * 1000 })).toBe(400);
+  expect(await send("checkout.session.completed", { ...paid(), metadata: {} })).toBe(200);
+  expect(await balance()).toBe(0);
+
+  // A Pix paid after its checkout completed.
+  expect(await send("checkout.session.completed", { ...paid(), payment_status: "unpaid" })).toBe(200);
+  expect(await balance()).toBe(0);
+  expect(await send("checkout.session.async_payment_succeeded", paid())).toBe(200);
+  expect(await balance()).toBe(10);
+});
+
+test("a refund returns all the money and takes only the credits left", async () => {
+  await buy();
+  await spend(4);
+  const [{ id }] = await purchases();
+
+  expect(await requestRefund(env, "bia", id, PAID_AT)).toBe(false);
+  expect(await requestRefund(env, "ana", id, PAID_AT)).toBe(true);
+  expect(await requestRefund(env, "ana", id, PAID_AT)).toBe(false);
+
+  expect(calls).toEqual([{ path: "/refunds", params: { payment_intent: "pi_1" } }]);
+  expect(await balance()).toBe(0);
+  expect((await purchases())[0].status).toBe("refunded");
+});
+
+test("the refund is open until the end of the 7th day in São Paulo", async () => {
+  await buy();
+  const [{ id, refundUntil }] = await purchases();
+  expect(refundUntil).toEqual(new Date("2026-12-17T15:00:00-03:00"));
+
+  expect(await requestRefund(env, "ana", id, new Date("2026-12-18T00:00:00-03:00"))).toBe(false);
+  expect(await requestRefund(env, "ana", id, new Date("2026-12-17T23:59:00-03:00"))).toBe(true);
+});
+
+test("a refund Stripe refuses or later fails stays owed, and is sent again", async () => {
+  await buy();
+  answer = () => Response.json({ error: { code: "balance_insufficient" } }, { status: 400 });
+  await requestRefund(env, "ana", (await purchases())[0].id, PAID_AT);
+  expect((await purchases())[0].status).toBe("refund_requested");
+  expect(await balance()).toBe(0);
+
+  answer = () => Response.json({ status: "pending" });
+  await retryRefunds(env);
+  expect((await purchases())[0].status).toBe("refunded");
+  expect(await send("refund.failed", { payment_intent: "pi_1" })).toBe(200);
+  expect((await purchases())[0].status).toBe("refund_requested");
+
+  // Returned in the meantime by hand, in Stripe's dashboard.
+  answer = () => Response.json({ error: { code: "charge_already_refunded" } }, { status: 400 });
+  await retryRefunds(env);
+  expect((await purchases())[0].status).toBe("refunded");
+});
+
+test("a refund made in the dashboard or a dispute takes the credits too; a partial refund does not", async () => {
+  await buy("pi_1");
+  await buy("pi_2");
+  await send("charge.refunded", { payment_intent: "pi_1", refunded: false });
+  expect(await balance()).toBe(20);
+  await send("charge.refunded", { payment_intent: "pi_1", refunded: true });
+  expect(await balance()).toBe(10);
+  await send("charge.dispute.created", { payment_intent: "pi_2" });
+  expect(await balance()).toBe(0);
+  expect((await purchases()).map((p) => p.status)).toEqual(["disputed", "refunded"]);
+});
+
+test("the purchase outlives the account, and a payment that arrives after it goes back", async () => {
+  await buy();
+  await deleteAccount(db, "ana", PAID_AT);
+  expect(await db.prepare("SELECT user_id, payment_intent, credits, amount FROM purchase").first()).toEqual({
+    user_id: null,
+    payment_intent: "pi_1",
+    credits: 10,
+    amount: 1000,
+  });
+
+  await buy("pi_2");
+  expect(calls).toEqual([{ path: "/refunds", params: { payment_intent: "pi_2" } }]);
+});
+
+test("an account with a purchase counts as used when joining two", async () => {
+  await addUser("bia");
+  await buy();
+  expect(await joinUsers(db, "ana", "bia")).toBe(false);
+});
+
+test("buying opens Stripe's page and comes back to the text", async () => {
+  const response = (await submit({ intent: "comprar", volta: "/textos/5?versao=2" }, "BR")) as Response;
+
+  expect(response.headers.get("Location")).toBe("https://checkout.stripe.com/c/pay/cs_test_1");
+  expect(calls[0].params).toMatchObject({
+    "line_items[0][price_data][currency]": "brl",
+    "line_items[0][price_data][unit_amount]": "1000",
+    "metadata[justwrite_user]": "ana",
+    "metadata[justwrite_credits]": "10",
+    success_url: `${env.BETTER_AUTH_URL}/creditos?sessao={CHECKOUT_SESSION_ID}&volta=%2Ftextos%2F5%3Fversao%3D2`,
+  });
+
+  answer = () => Response.json(paid());
+  const back = new Request("https://x/creditos?sessao=cs_test_1&volta=%2Ftextos%2F5%3Fversao%3D2");
+  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: true, credits: 10, back: "/textos/5?versao=2" });
+  // Someone else's checkout.
+  answer = () => Response.json(paid("pi_9", "bia"));
+  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: null, credits: 10 });
+});
+
+test("no sale abroad, soon after a refund, or before Stripe and the seller are set up", async () => {
+  expect(await submit({ intent: "comprar", volta: "" }, "PT")).toBe(403);
+
+  await buy("pi_1", new Date());
+  const [{ id }] = await purchases(new Date());
+  expect(await submit({ intent: "reembolsar", compra: String(id) })).toEqual({ failed: null });
+  expect(await submit({ intent: "comprar", volta: "" }, "BR")).toBe(403);
+  const { pausedUntil } = await listPurchases(db, "ana", new Date(Date.now() + 31 * DAY));
+  expect(pausedUntil).toBeNull();
+
+  const page = new Request("https://x/creditos");
+  const unidentified = { ...env, SELLER: "" };
+  expect(await loader({ request: page, context: context("BR", unidentified) } as never).catch(status)).toBe(404);
+});

@@ -28,7 +28,7 @@ export function requireSameOrigin(request: Request, env: Env) {
 }
 
 /** Reads at most MAX_FORM_BYTES before any parsing; Content-Length is not trusted. */
-async function readBounded(request: Request): Promise<Uint8Array<ArrayBuffer>> {
+export async function readBounded(request: Request): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = refuse(413, "Pedido grande demais.");
   const chunks: Uint8Array[] = [];
   let size = 0;

@@ -14,6 +14,7 @@ import {
 import { getUser, requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { sellsCredits } from "~/credits/purchases.server";
 import { MAX_REASON } from "~/domain/limits";
 import type { CheckResult } from "~/domain/checks";
 import { type ShownPrompt, shownPrompt } from "~/domain/prompt";
@@ -53,6 +54,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     publicVersion: await publicVersion(env.DB, text.id),
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
+    sells: sellsCredits(env),
     mail: await mailSettings(env.DB, user.id, now),
     prompt: shownPrompt(prompt),
   };
@@ -206,6 +208,8 @@ function AskForRoast(props: {
   paidLeft: number;
   balance: number;
   again: boolean;
+  /** Where to buy credits, when they are for sale. */
+  shop?: string;
 }) {
   const { version, latest, reading, freeLeft, paidLeft, balance } = props;
   const t = useStrings();
@@ -215,6 +219,14 @@ function AskForRoast(props: {
     return (
       <p>
         {t.errors.no_free_left} {t.errors[paidLeft === 0 ? "no_paid_left" : "no_credits"]}
+        {paidLeft > 0 && props.shop && (
+          <>
+            {" "}
+            <Link to={props.shop} className="lk">
+              {t.buying.link}
+            </Link>
+          </>
+        )}
       </p>
     );
   }
@@ -541,6 +553,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       paidLeft={loaderData.paidLeft}
       balance={balance}
       again={!!roast}
+      shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
     />
   );
   const phoneTabs = (roastName: string) => (
@@ -657,7 +670,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   return (
     <>
       <SiteHeader nav>
-        <span>{t.credits(balance)}</span>
+        {loaderData.sells ? <Link to="/creditos">{t.credits(balance)}</Link> : <span>{t.credits(balance)}</span>}
       </SiteHeader>
       <main>
         {latest && <ReminderOffer mail={loaderData.mail} />}

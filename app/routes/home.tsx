@@ -6,6 +6,7 @@ import { signInsOf } from "~/auth/connect.server";
 import { isOwner } from "~/auth/owner.server";
 import { envContext, executionContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
+import { sellsCredits } from "~/credits/purchases.server";
 import { shownPrompt } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
@@ -72,7 +73,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     mailSettings(env.DB, user.id, now),
   ]);
   return {
-    user: { id: user.id, name: user.name, credits, freeLeft, toReview },
+    user: { id: user.id, name: user.name, credits, freeLeft, toReview, sells: sellsCredits(env) },
     unfinished,
     mail,
     // Until the first text, a new account may be the second one of someone who signed in the other way.
@@ -134,7 +135,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
     <>
       <SiteHeader nav>
         <span className="nome">{user.name}</span>
-        <span>{t.credits(user.credits)}</span>
+        {user.sells ? <Link to="/creditos">{t.credits(user.credits)}</Link> : <span>{t.credits(user.credits)}</span>}
         {user.toReview > 0 && <Link to="/denuncias">{t.reports.toReview(user.toReview)}</Link>}
         <SignOut />
       </SiteHeader>

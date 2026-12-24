@@ -2,7 +2,7 @@ import { type ActionFunctionArgs, data } from "react-router";
 
 import { envContext, executionContext } from "~/context";
 import { ACCOUNT_KEY, settleCredits } from "~/credits/credits.server";
-import { MAX_REASON, PAID_MAX_BODY } from "~/domain/limits";
+import { MAX_REASON, PAID_MAX_BODY, PAID_ROASTS_PER_TEXT } from "~/domain/limits";
 import { countCodePoints } from "~/domain/text";
 import { type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
@@ -26,8 +26,6 @@ export const FREE_ROASTS_PER_DAY = 1;
 export const FREE_ATTEMPTS_PER_DAY = 3;
 /** Free attempts per São Paulo day, across all users: a kill switch on what the owner pays. */
 export const FREE_ROASTS_GLOBAL_PER_DAY = 300;
-/** Paid attempts per text, refunded ones included: bounds what a stolen session can spend. */
-export const PAID_ROASTS_PER_TEXT = 5;
 /** Paid roasts per São Paulo day, across all users: a kill switch on what the owner pays. */
 export const PAID_ROASTS_PER_DAY = 100;
 /**

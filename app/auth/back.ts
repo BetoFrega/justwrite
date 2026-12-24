@@ -1,5 +1,5 @@
 /** Pages that need an account and can be opened by a link. Nothing else is a place to go back to after signing in. */
-const PAGE = /^\/(?:textos|temas|conta|denuncias)(?:\/\w+)*(?:\?[\w=&-]*)?$/;
+const PAGE = /^\/(?:textos|temas|conta|creditos|denuncias)(?:\/\w+)*(?:\?[\w=&-]*)?$/;
 
 export const backPath = (path: unknown): string | undefined =>
   typeof path === "string" && PAGE.test(path) ? path : undefined;

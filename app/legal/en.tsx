@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { PAUSE_DAYS, REFUND_DAYS } from "~/credits/pack";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
@@ -41,8 +42,12 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>How you use your account:</strong> your language, your answer to the daily reminder, how many
-        reminders you got since your last visit, credits earned and spent, the pieces you published,
+        reminders you got since your last visit, credits earned, bought, and spent, the pieces you published,
         and the themes you gave up.
+      </li>
+      <li>
+        <strong>What you buy:</strong> the date, amount, number of credits, Stripe’s payment number, and any refunds. Your
+        card or Pix details stay with Stripe.
       </li>
       <li>
         <strong>Technical logs:</strong> the IP address, browser, page requested, and time of each visit. We use them to
@@ -84,6 +89,11 @@ export const Privacy = () => (
       <li>
         <strong>Anthropic</strong> receives the title, text, and theme when you ask for a roast. It also receives a
         public piece that someone reported, for a first review. Your account details aren’t included.
+      </li>
+      <li>
+        <strong>Stripe</strong> handles credit purchases. It receives what you fill in on the payment page, the amount,
+        and your justwrite account number, under <a href="https://stripe.com/privacy">its own privacy policy</a>. It
+        doesn’t receive your writing.
       </li>
       <li>
         <strong>GitHub and Google</strong> learn that you signed in to justwrite. They don’t receive your writing.
@@ -129,6 +139,8 @@ export const Privacy = () => (
       or the roast wrote, to count limits and credits. When you <Link to="/conta">delete your account</Link>, we keep
       the GitHub or Google account number, the deletion date, the month the welcome credits were granted, and how many
       free roasts were requested that day. That way nobody gets the same credits twice.
+      We also keep your purchases, no longer linked to the deleted account, because sellers must by law keep a record of
+      their sales.
     </p>
 
     <h2>Your rights</h2>
@@ -148,7 +160,7 @@ export const Privacy = () => (
       where you live.
     </p>
     <p>
-      Under Brazilian law (LGPD), we process your account, writing, and roasts to provide the service you asked for.
+      Under Brazilian law (LGPD), we process your account, writing, roasts, and purchases to provide the service you asked for.
       Technical logs, report reviews, and credit controls rely on our legitimate interest in keeping the site safe.
     </p>
 
@@ -160,6 +172,7 @@ export const Privacy = () => (
     <p>
       In December 2026, we started keeping your email address and offering the daily reminder. Before that, we kept
       only a code computed from the address. Yours is stored the next time you sign in or when you turn the reminder on.
+      That same month, we started selling credits and keeping a record of purchases.
     </p>
   </>
 );
@@ -215,10 +228,29 @@ export const Terms = () => (
 
     <h2>Free roasts and credits</h2>
     <p>
-      You get one free roast a day, as long as the site hasn’t reached its daily limit. Each extra roast takes 1 credit.
-      For now, credits are a welcome gift, with a monthly limit across the site: they aren’t for sale, have no cash
-      value, and can’t be moved between accounts. These numbers may change.
+      You get one free roast a day, as long as the site hasn’t reached its daily limit. Each extra roast takes 1 credit,
+      and you get it back if the roast fails. New accounts may get welcome credits, with a monthly limit across the site.
     </p>
+
+    <h2>Buying credits</h2>
+    <p>
+      The <Link to="/creditos">credits page</Link> shows the price, the number of credits, and who is selling them before
+      you pay through Stripe. For now, we sell only in Brazil. Credits reach your balance when Stripe confirms the
+      payment.
+    </p>
+    <ul>
+      <li>
+        You can change your mind up to {REFUND_DAYS} days after you pay, for any reason, on the credits page. You get back
+        everything you paid, even if you’ve used some of the credits, and the ones you have left come off your balance.
+      </li>
+      <li>After a refund, you have to wait {PAUSE_DAYS} days to buy again.</li>
+      <li>
+        Credits you buy don’t expire, can’t be moved between accounts, and can’t be exchanged for money once the refund
+        period ends. A price change applies only to new purchases.
+      </li>
+      <li>Deleting your account deletes your credits. If you want a refund, ask for it first.</li>
+      <li>If the site shuts down, you get back the value of the credits you bought and didn’t use.</li>
+    </ul>
 
     <h2>Theme deadlines</h2>
     <p>
@@ -228,7 +260,7 @@ export const Terms = () => (
 
     <h2>The site can break or change</h2>
     <p>
-      justwrite is a small, free project, offered as is. It can go down or lose data, so keep a copy of anything that
+      justwrite is a small project, and free use is offered as is. The site can go down or lose data, so keep a copy of anything that
       matters to you. If the site is going to shut down, we’ll say so beforehand so you can copy your writing.
     </p>
 

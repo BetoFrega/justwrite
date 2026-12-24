@@ -1,4 +1,4 @@
-import { data, Form, redirect, useRevalidator } from "react-router";
+import { data, Form, Link, redirect, useRevalidator } from "react-router";
 
 import { getUser, requireUser } from "~/auth/auth.server";
 import { signInUrl } from "~/auth/back";
@@ -6,6 +6,8 @@ import { signInsOf } from "~/auth/connect.server";
 import { deleteAccount } from "~/auth/delete-account.server";
 import { cleanName, MAX_NAME_CODE_POINTS } from "~/auth/github-profile";
 import { envContext } from "~/context";
+import { settleCredits } from "~/credits/credits.server";
+import { sellsCredits } from "~/credits/purchases.server";
 import { AddressNews, useReminder } from "~/reminder/offer";
 import { mailSettings, type MailSettings } from "~/reminder/reminder.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
@@ -29,6 +31,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     name: user?.name ?? null,
     signIns: user ? await signInsOf(env, user.id) : [],
     mail: user ? await mailSettings(env.DB, user.id, new Date()) : null,
+    // Shown only while credits are for sale.
+    credits: user && sellsCredits(env) ? await settleCredits(env.DB, user.id, new Date()) : null,
     notice: connectNotice(searchParams),
   };
 }
@@ -59,8 +63,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   return { saved: true };
 }
 
-export default function Account({ loaderData: { name, signIns, mail, notice }, actionData }: Route.ComponentProps) {
-  const { account: t, connect, reminder } = useStrings();
+export default function Account({ loaderData: { name, signIns, mail, credits, notice }, actionData }: Route.ComponentProps) {
+  const { account: t, connect, reminder, buying, credits: count } = useStrings();
   const provider = useProvider();
   if (name === null || !mail) {
     return (
@@ -152,6 +156,19 @@ export default function Account({ loaderData: { name, signIns, mail, notice }, a
             </ul>
           </div>
         </section>
+        {credits !== null && (
+          <section>
+            <h2>{buying.heading}</h2>
+            <div>
+              <p>
+                <b>{count(credits)}</b>
+              </p>
+              <p>
+                <Link to="/creditos">{buying.manage}</Link>
+              </p>
+            </div>
+          </section>
+        )}
         <section>
           <h2>{t.data}</h2>
           <div>
@@ -165,6 +182,7 @@ export default function Account({ loaderData: { name, signIns, mail, notice }, a
           <h2>{t.deleting}</h2>
           <div>
             <p>{t.what}</p>
+            {credits !== null && <p>{buying.beforeDeleting}</p>}
             <p>{t.stays}</p>
             <ConfirmDelete button={t.delete} />
           </div>

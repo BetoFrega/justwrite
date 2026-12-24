@@ -138,6 +138,30 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 
 **Desfazer:** `npx wrangler secret delete GOOGLE_CLIENT_ID` esconde o botão. Quem já entrou com Google fica sem acesso à própria conta até o segredo voltar, quando a sessão acabar.
 
+## Venda de créditos com a Stripe (opcional)
+
+Sem os três segredos abaixo, o site não mostra nada sobre compra. O pacote (quantidade e preço) fica em `app/credits/pack.ts`. Os termos e a privacidade já falam da venda, então grave os segredos antes do merge que a publica: a versão anterior do site os ignora.
+
+1. Em https://dashboard.stripe.com/settings/payment_methods, ligue **Pix** e **Cartões**.
+2. Em https://dashboard.stripe.com/settings/emails, ligue os e-mails de pagamento e de reembolso aos clientes: são o comprovante da compra.
+3. Em https://dashboard.stripe.com/webhooks, crie um destino para **Your account**, formato **Snapshot**, com a URL `https://justwrite.frega.dev/api/stripe` e os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed` e `charge.dispute.created`. Copie o segredo que começa com `whsec_`.
+4. Em https://dashboard.stripe.com/apikeys, crie uma chave restrita com permissão de escrita só em **Checkout Sessions** e nos reembolsos (**Charges and Refunds**).
+5. Na raiz do repositório, grave os três segredos. Cada comando pede o valor e publica na hora. `SELLER` aparece na página de créditos depois de "Vendido por" e precisa ter nome, CPF ou CNPJ e endereço (Decreto 7.962/2013):
+
+```bash
+npx wrangler secret put STRIPE_SECRET_KEY
+npx wrangler secret put STRIPE_WEBHOOK_SECRET
+npx wrangler secret put SELLER
+```
+
+**Confira:** compre um pacote em https://justwrite.frega.dev/creditos. O saldo sobe, a entrega do evento aparece com `200` na Stripe, e **Pedir reembolso** devolve o dinheiro.
+
+**Reembolsos:** a Stripe só devolve com o saldo já disponível (Pix em 2 dias, cartão brasileiro em 30), e um Pix sem saldo falha. O site guarda o pedido e tenta de novo todo dia às 8h, com um evento `refund_failed` nos logs a cada falha. Deixe um saldo mínimo na Stripe, sem transferir tudo para o banco.
+
+**Contestações:** uma compra contestada no cartão perde os créditos que restam. Se você ganhar a disputa, eles não voltam sozinhos.
+
+**Desfazer:** `npx wrangler secret delete STRIPE_SECRET_KEY` esconde a compra, e o site para de receber confirmações e de reembolsar. Quem já pagou continua com os créditos.
+
 ## Envio de e-mail
 
 O lembrete diário sai de `lembrete@justwrite.frega.dev` pelo Cloudflare Email Sending (Workers Paid). Sem estes passos, cada envio falha com um evento `reminder_failed` nos logs.

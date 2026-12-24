@@ -274,7 +274,8 @@ export const roast = sqliteTable(
 // The credit ledger: append-only, a user's balance is the sum of their entries. A bonus carries
 // the GitHub account id (unique: once per GitHub account) and
 // the São Paulo month it counts against; a roast debit and its refund carry the paid roast id
-// (unique per reason: one debit and at most one refund per roast). No cascade from user or roast:
+// (unique per reason: one debit and at most one refund per roast); a purchase, and the reversal of the
+// credits still unspent when its money goes back, carry the purchase id. No cascade from user or roast:
 // deleteAccount removes the entries first, and deleting a text with paid roasts fails.
 export const creditEntry = sqliteTable(
   "credit_entry",
@@ -284,25 +285,49 @@ export const creditEntry = sqliteTable(
       .notNull()
       .references(() => user.id),
     delta: integer("delta").notNull(),
-    reason: text("reason", { enum: ["bonus", "roast", "refund"] }).notNull(),
+    reason: text("reason", { enum: ["bonus", "roast", "refund", "purchase", "reversal"] }).notNull(),
     // The GitHub account id, or "google:" and the Google one.
     githubAccountId: text("github_account_id").unique(),
     bonusMonth: text("bonus_month"),
     roastId: integer("roast_id").references(() => roast.id),
+    purchaseId: integer("purchase_id").references(() => purchase.id),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [
     index("credit_entry_user_idx").on(t.userId),
     index("credit_entry_bonus_month_idx").on(t.bonusMonth),
     uniqueIndex("credit_entry_roast_reason_unique").on(t.roastId, t.reason),
+    uniqueIndex("credit_entry_purchase_reason_unique").on(t.purchaseId, t.reason),
     check(
       "credit_entry_shape",
       sql`(${t.reason} = 'bonus' AND ${t.delta} > 0 AND ${t.githubAccountId} IS NOT NULL
-            AND ${t.bonusMonth} IS NOT NULL AND ${t.roastId} IS NULL)
+            AND ${t.bonusMonth} IS NOT NULL AND ${t.roastId} IS NULL AND ${t.purchaseId} IS NULL)
         OR (${t.reason} IN ('roast', 'refund') AND ${t.delta} = (CASE ${t.reason} WHEN 'roast' THEN -1 ELSE 1 END)
-            AND ${t.roastId} IS NOT NULL AND ${t.githubAccountId} IS NULL AND ${t.bonusMonth} IS NULL)`,
+            AND ${t.roastId} IS NOT NULL AND ${t.githubAccountId} IS NULL AND ${t.bonusMonth} IS NULL AND ${t.purchaseId} IS NULL)
+        OR ((${t.reason} = 'purchase' AND ${t.delta} > 0 OR ${t.reason} = 'reversal' AND ${t.delta} < 0)
+            AND ${t.purchaseId} IS NOT NULL AND ${t.githubAccountId} IS NULL AND ${t.bonusMonth} IS NULL AND ${t.roastId} IS NULL)`,
     ),
   ],
+);
+
+// A payment Stripe confirmed. It outlives the account (user_id turns null), because sales must stay on record.
+// refund_requested: the money is owed and goes back as soon as Stripe accepts the refund.
+export const purchase = sqliteTable(
+  "purchase",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    paymentIntent: text("payment_intent").notNull().unique(),
+    credits: integer("credits").notNull(),
+    // In the smallest unit of the currency, whose code is in lower case, as Stripe writes it.
+    amount: integer("amount").notNull(),
+    currency: text("currency").notNull(),
+    status: text("status", { enum: ["paid", "refund_requested", "refunded", "disputed"] }).notNull(),
+    paidAt: integer("paid_at", { mode: "timestamp_ms" }).notNull(),
+    // When the buyer asked for the money back, here or by disputing the charge with the card's bank.
+    refundRequestedAt: integer("refund_requested_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("purchase_user_idx").on(t.userId)],
 );
 
 // What is left of a deleted account, one row per login it had: signing up again with that login brings no

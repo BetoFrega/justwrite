@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { PAUSE_DAYS, REFUND_DAYS } from "~/credits/pack";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
@@ -39,8 +40,12 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>O uso da conta:</strong> idioma escolhido, a sua resposta ao lembrete diário, quantos
-        lembretes você recebeu desde a última vez que entrou, créditos ganhos e gastos, textos publicados e temas de que
+        lembretes você recebeu desde a última vez que entrou, créditos ganhos, comprados e gastos, textos publicados e temas de que
         você abriu mão.
+      </li>
+      <li>
+        <strong>As suas compras:</strong> a data, o valor, a quantidade de créditos, o número do pagamento na Stripe e os
+        reembolsos. Os dados do cartão ou do Pix ficam só com a Stripe.
       </li>
       <li>
         <strong>Registros técnicos:</strong> endereço IP, navegador, página pedida e horário de cada acesso. Eles
@@ -81,6 +86,11 @@ export const Privacy = () => (
       <li>
         <strong>Anthropic:</strong> recebe o título, o texto e o tema quando você pede uma crítica. Também recebe um
         texto público que foi denunciado, para a primeira revisão. Os dados da sua conta não vão junto.
+      </li>
+      <li>
+        <strong>Stripe:</strong> processa a compra de créditos. Recebe o que você preenche na página de pagamento, o valor
+        e o número da sua conta no justwrite, e segue{" "}
+        <a href="https://stripe.com/br/privacy">a política de privacidade dela</a>. Os seus textos não vão junto.
       </li>
       <li>
         <strong>GitHub e Google:</strong> ficam sabendo que você entrou no justwrite, mas não recebem os seus textos.
@@ -126,7 +136,8 @@ export const Privacy = () => (
       De um texto enviado e excluído, ficam só o tema e as datas dos envios e das críticas, sem nada do que foi escrito, para
       contar limites e créditos. Da <Link to="/conta">conta excluída</Link>, ficam o número da conta do GitHub ou do
       Google, a data da exclusão, o mês em que os créditos de boas-vindas saíram e quantas críticas grátis foram pedidas
-      naquele dia. Assim ninguém ganha duas vezes os mesmos créditos.
+      naquele dia. Assim ninguém ganha duas vezes os mesmos créditos. As compras também ficam, sem ligação com a conta
+      excluída, porque a lei obriga quem vende a guardar o registro das vendas.
     </p>
 
     <h2>Os seus direitos</h2>
@@ -144,7 +155,7 @@ export const Privacy = () => (
       reclamar à <a href="https://www.gov.br/anpd/pt-br">Autoridade Nacional de Proteção de Dados</a>.
     </p>
     <p>
-      Pela lei brasileira (LGPD), o site trata a conta, os textos e as críticas para prestar o serviço que você pediu.
+      Pela lei brasileira (LGPD), o site trata a conta, os textos, as críticas e as compras para prestar o serviço que você pediu.
       Os registros técnicos, a revisão de denúncias e o controle dos créditos se apoiam no legítimo interesse de manter
       o site seguro.
     </p>
@@ -157,6 +168,7 @@ export const Privacy = () => (
     <p>
       Em dezembro de 2026, o site passou a guardar o seu endereço de e-mail e a oferecer o lembrete diário. Antes,
       guardava só um código calculado a partir dele. O endereço entra no próximo login ou quando você liga o lembrete.
+      No mesmo mês, começou a vender créditos e a guardar o registro das compras.
     </p>
   </>
 );
@@ -214,9 +226,29 @@ export const Terms = () => (
     <h2>Críticas grátis e créditos</h2>
     <p>
       Você tem direito a uma crítica grátis por dia, enquanto houver vaga no limite diário do site. Cada crítica a mais
-      custa 1 crédito. Hoje os créditos são um presente de boas-vindas, limitado por mês: não estão à venda, não valem
-      dinheiro e não passam de uma conta para outra. As quantidades podem mudar.
+      custa 1 crédito, e o crédito volta se a crítica falhar. Contas novas podem ganhar créditos de boas-vindas, limitados
+      por mês.
     </p>
+
+    <h2>Compra de créditos</h2>
+    <p>
+      O preço, a quantidade e os dados de quem vende aparecem <Link to="/creditos">na página de créditos</Link> antes do
+      pagamento, que é feito na Stripe. Por enquanto, a venda é só no Brasil. Os créditos entram no saldo quando a Stripe
+      confirma o pagamento.
+    </p>
+    <ul>
+      <li>
+        Você pode desistir da compra em até {REFUND_DAYS} dias depois do pagamento, sem dar motivo, na página de créditos.
+        Recebe de volta tudo o que pagou, mesmo que já tenha usado parte dos créditos, e os que sobraram saem do saldo.
+      </li>
+      <li>Depois de um reembolso, você só pode comprar de novo em {PAUSE_DAYS} dias.</li>
+      <li>
+        Créditos comprados não vencem, não passam de uma conta para outra e, depois do prazo de desistência, não são
+        trocados por dinheiro. Uma mudança de preço só vale para compras novas.
+      </li>
+      <li>Excluir a conta apaga os créditos. Se quiser o reembolso, peça antes.</li>
+      <li>Se o site encerrar, você recebe de volta o valor dos créditos comprados que não usou.</li>
+    </ul>
 
     <h2>Prazos dos temas</h2>
     <p>
@@ -226,7 +258,7 @@ export const Terms = () => (
 
     <h2>O site pode falhar ou mudar</h2>
     <p>
-      O justwrite é um projeto pequeno e gratuito, oferecido como está. Ele pode sair do ar ou perder dados, então
+      O justwrite é um projeto pequeno, e o uso grátis é oferecido como está. O site pode sair do ar ou perder dados, então
       guarde uma cópia do que for importante para você. Se o site for encerrar, o aviso sai antes, para você copiar os
       seus textos.
     </p>
