@@ -278,6 +278,11 @@ const PT = {
   editor: {
     constraints: "Restrições",
     constraintCount: (n: number) => (n === 1 ? "1 restrição" : `${n} restrições`),
+    metSoFar: (n: number) => (n === 1 ? ", 1 já cumprida" : `, ${n} já cumpridas`),
+    met: "Já cumprida",
+    /** Constraints code checks while the text is written, and the ones only a roast can judge. */
+    siteChecks: (checked: number, rest: number) =>
+      `${checked === 1 ? "A primeira é marcada" : `As ${checked} primeiras são marcadas`} enquanto você escreve.${rest > 0 ? ` ${rest === 1 ? "A última depende" : `As outras ${rest} dependem`} da crítica.` : ""}`,
     show: "ver",
     hide: "ocultar",
     words: (n: number) => (n === 1 ? "1 palavra" : `${n} palavras`),
@@ -668,6 +673,10 @@ const EN: Strings = {
   editor: {
     constraints: "Constraints",
     constraintCount: (n) => (n === 1 ? "1 constraint" : `${n} constraints`),
+    metSoFar: (n) => `, ${n} met so far`,
+    met: "Met so far",
+    siteChecks: (checked, rest) =>
+      `The first ${checked === 1 ? "one gets" : `${checked} get`} ticked off as you write.${rest > 0 ? ` The roast judges the other ${rest === 1 ? "one" : rest}.` : ""}`,
     show: "show",
     hide: "hide",
     words: (n) => (n === 1 ? "1 word" : `${n} words`),

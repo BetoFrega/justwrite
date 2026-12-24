@@ -189,6 +189,12 @@ export function runChecks(title: string, body: string, checks: Check[], language
   });
 }
 
+/** Which checks a draft already meets. A blank field meets none, though it has no forbidden word either. */
+export const metSoFar = (draft: { title: string; body: string }, checks: Check[], language: Language): boolean[] =>
+  runChecks(draft.title, draft.body, checks, language).map(
+    ({ kind, passed }) => passed && (kind === "title_max_words" ? draft.title : draft.body).trim() !== "",
+  );
+
 const MAX_CHECKS = 10;
 /** The letters prompt text may use: ASCII and Latin-1, which covers pt-BR and English. */
 export const LATIN_LETTERS = "A-Za-zÀ-ÖØ-öø-ÿ";

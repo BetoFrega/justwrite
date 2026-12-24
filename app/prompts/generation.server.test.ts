@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { startPlatform } from "~/testing/platform";
 import type { TextModel } from "~/ai/model";
 import { cycleRunner, refillQueueInBackground, runGenerationCycle } from "./generation.server";
-import { getTodaysPrompt, spendTodaysPrompt } from "./queue.server";
+import { getTodaysPrompt } from "./queue.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -15,6 +15,9 @@ beforeAll(async () => {
 afterAll(() => proxy?.dispose());
 beforeEach(async () => {
   await db.prepare("DELETE FROM prompt WHERE source = 'generated'").run();
+  await db
+    .prepare("UPDATE prompt SET status = 'queued', spent_day = NULL, first_submission_at = NULL, closes_at = NULL")
+    .run();
   await db.prepare("DELETE FROM generation_round").run();
 });
 
@@ -57,7 +60,7 @@ test("a round enqueues what the judge approves, with capped tokens", async () =>
   await runGenerationCycle(db, model, "pt-BR", NOW);
 
   expect(await generatedThemes()).toEqual(["A", "C"]);
-  expect(await getTodaysPrompt(db, "pt-BR", NOW)).toMatchObject({ theme: "A", source: "generated", status: "queued" });
+  expect(await getTodaysPrompt(db, "pt-BR", NOW)).toMatchObject({ theme: "A", source: "generated", day: "2026-12-21" });
   expect(requests.map(({ purpose, maxTokens }) => [purpose, maxTokens])).toEqual([
     ["generate", 12000],
     ["judge", 8000],
@@ -191,7 +194,7 @@ test("spending the last generated prompt starts a background cycle", async () =>
 
   await refill();
   expect(started).toEqual([]);
-  await spendTodaysPrompt(db, "pt-BR", NOW, (await getTodaysPrompt(db, "pt-BR", NOW)).id);
+  await getTodaysPrompt(db, "pt-BR", NOW);
   await refill();
   expect(started).toEqual(["pt-BR"]);
 });

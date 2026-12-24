@@ -643,10 +643,10 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
                     { to: here(DRAFT, { apoio: "restricoes", ver: "critica" }), name: t.editor.constraints, current: rules },
                   ]}
                 />
-                {rules ? <Constraints prompt={prompt} /> : roastPanel}
+                {rules ? <Constraints prompt={prompt} draft={desk.draft} /> : roastPanel}
               </section>
             ) : (
-              <Constraints prompt={prompt} />
+              <Constraints prompt={prompt} draft={desk.draft} />
             )
           }
         />

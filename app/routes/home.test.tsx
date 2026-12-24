@@ -23,9 +23,10 @@ const PROMPT = {
   language: "pt-BR" as const,
   theme: "Um guarda-chuva esquecido.",
   constraints: ["Entre 100 e 200 palavras."],
+  checks: [{ kind: "word_range" as const, min: 100, max: 200 }],
   wordRange: { min: 100, max: 200 },
   day: new Date("2026-12-19T15:00:00Z"),
-  closesAt: null,
+  closesAt: new Date("2026-12-22T11:00:00Z"),
 };
 const signedOut = (failed = false, google = false, back?: string) =>
   render({ user: null, google, failed, back, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
@@ -76,7 +77,7 @@ test("signed in, home shows today's prompt and the editor with the saved draft",
   expect(html).not.toContain("Entrar com GitHub");
   expect(html).toContain('href="/textos" data-discover="true">meus textos</a>');
   expect(html).toContain('<h1 class="tema">Um guarda-chuva esquecido.</h1>');
-  expect(html).toContain('<ol class="regras" aria-label="Restrições"><li>Entre 100 e 200 palavras.</li></ol>');
+  expect(html).toContain('<ol class="regras" aria-label="Restrições"><li><span>Entre 100 e 200 palavras.</span></li></ol>');
   expect(html).toContain("<p>Rascunho, ainda não enviado</p>");
   expect(html).not.toContain('href="/textos/3');
   expect(html).toContain('<input type="hidden" name="promptId" value="7"/>');
@@ -84,6 +85,20 @@ test("signed in, home shows today's prompt and the editor with the saved draft",
   expect(html).toContain(">Choveu ontem.</textarea>");
   expect(html).toContain('<button type="submit" form="rascunho" value="enviar" class="btn" name="intent">Enviar versão</button>');
   expect(html).toContain('<p class="sr-only">2 palavras, abaixo da faixa de 100 a 200.</p>');
+});
+
+test("the editor marks the constraints the draft already meets, and says which ones wait for the roast", () => {
+  const prompt = {
+    ...PROMPT,
+    constraints: ["Entre 2 e 9 palavras.", "Palavras proibidas: \"ontem\".", "Sem diálogo."],
+    checks: [{ kind: "word_range" as const, min: 2, max: 9 }, { kind: "forbidden_words" as const, words: ["ontem"] }],
+  };
+  const html = render({ user: { id: "ana", name: "Ana", credits: 3, freeLeft: 1, toReview: 0 }, unfinished: null, mail: ANSWERED, emailNotice: false, otherSignIn: null, today: { ...TODAY, prompt } });
+
+  expect(html).toContain('3 restrições, 1 já cumprida</summary>');
+  expect(html).toContain('<li><span>Entre 2 e 9 palavras.</span><span class="ok" role="img" aria-label="Já cumprida"></span></li>');
+  expect(html).toContain("ontem&quot;.</span></li><li><span>Sem diálogo.</span></li>");
+  expect(html).toContain("As 2 primeiras são marcadas enquanto você escreve. A última depende da crítica.");
 });
 
 test("when today's prompt changed, home says so and keeps what the user typed", () => {

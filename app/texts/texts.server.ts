@@ -8,11 +8,11 @@ import { MAX_BODY_CODE_POINTS, MAX_TITLE_CODE_POINTS, MAX_VERSIONS } from "~/dom
 import type { ErrorCode } from "~/ui/strings";
 import { hasWaived, type Moderation, type PublishedAs, visible } from "./public.server";
 import type { Language } from "~/domain/language";
-import { getPrompt, getTodaysPrompt, type Prompt, spendTodaysPrompt } from "~/prompts/queue.server";
+import { getPrompt, getTodaysPrompt, type Prompt } from "~/prompts/queue.server";
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
 
-/** draft: never sent; closesAt is null while nobody has sent a text for its prompt. closed: a draft whose prompt stopped taking texts. waived: a draft whose writer gave the prompt up. open: sent, accepts versions until locksAt. locked: read-only. */
+/** draft: never sent; closesAt is null while its prompt is queued. closed: a draft whose prompt stopped taking texts. waived: a draft whose writer gave the prompt up. open: sent, accepts versions until locksAt. locked: read-only. */
 export type TextState =
   | { status: "draft"; closesAt: Date | null }
   | { status: "closed"; closesAt: Date }
@@ -97,9 +97,8 @@ const findRow = (d1: D1Database, userId: string, promptId: number) =>
     .get();
 
 /**
- * A prompt takes new texts while it is today's, or for 72h after its first submission; a text
- * already sent keeps its prompt. A queued prompt is open only if it is still today's: callers
- * check that (saveDraft directly, sendVersion by spending it).
+ * A prompt takes new texts for 72h from when its day spent it; a text already sent keeps its prompt.
+ * A queued prompt is open only if it is today's, so far unspent: callers check that.
  */
 async function openPrompt(d1: D1Database, promptId: number, sent: boolean, now: Date) {
   const found = await getPrompt(d1, promptId);
@@ -144,8 +143,7 @@ export async function saveDraft(
 }
 
 /**
- * Freezes the title and body as the next version. The first one is the submission: on today's
- * queued prompt it spends the prompt, and it starts the text's 24h window. Sending the same
+ * Freezes the title and body as the next version. The first one starts the text's 24h window. Sending the same
  * title and body as the latest version (a double click) returns that version.
  */
 export async function sendVersion(
@@ -162,9 +160,9 @@ export async function sendVersion(
   let target = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
   if (!target) return { error: "prompt_closed" };
   if (target.status === "queued") {
-    const spend = await spendTodaysPrompt(d1, target.language, now, promptId);
-    if ("mismatch" in spend) return spend;
-    target = spend.spent;
+    const todays = await getTodaysPrompt(d1, target.language, now);
+    if (todays.id !== promptId) return { mismatch: todays };
+    target = todays;
   }
   const checks = JSON.stringify(runChecks(title, body, target.checks, target.language));
   const ms = now.getTime();

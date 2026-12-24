@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { parsePromptContent } from "~/domain/prompt";
 import { startPlatform } from "~/testing/platform";
-import { getTodaysPrompt, listOpenPrompts, spendTodaysPrompt } from "./queue.server";
+import { getTodaysPrompt, listOpenPrompts } from "./queue.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -39,15 +39,7 @@ const spentCount = async () =>
   (await db.prepare("SELECT count(*) AS n FROM prompt WHERE status = 'spent'").first<{ n: number }>())!
     .n;
 const HOUR = 60 * 60 * 1000;
-/** Submits as a user who loaded the page at `shownAt` (default: at `now`). */
-async function submit(now: Date, shownAt = now) {
-  return spendTodaysPrompt(db, "pt-BR", now, (await getTodaysPrompt(db, "pt-BR", shownAt)).id);
-}
-async function spend(now: Date) {
-  const result = await submit(now);
-  if (!("spent" in result)) throw new Error("unexpected mismatch");
-  return result.spent;
-}
+const spend = (now: Date) => getTodaysPrompt(db, "pt-BR", now);
 
 test("every seeded reserve prompt passes the same validation as generated ones", () => {
   const inLanguage = (language: string) => reserveRows.filter((row) => row.language === language);
@@ -62,32 +54,22 @@ test("every seeded reserve prompt passes the same validation as generated ones",
   }
 });
 
-test("showing today's prompt spends nothing, so an idle day carries it over", async () => {
-  const monday = await getTodaysPrompt(db, "pt-BR", new Date("2026-12-21T12:00:00Z"));
-  const wednesday = await getTodaysPrompt(db, "pt-BR", new Date("2026-12-23T12:00:00Z"));
-
-  expect(monday).toMatchObject({ theme: "primeiro", status: "queued", source: "generated" });
-  expect(wednesday.id).toBe(monday.id);
-  expect(await spentCount()).toBe(0);
-});
-
-test("the first submission spends the prompt for the whole São Paulo day", async () => {
+test("each day has its own theme, for the whole São Paulo day, even when nobody sends a text", async () => {
   const first = new Date("2026-12-21T12:00:00Z");
-  const spent = await spend(first);
-  const later = await spend(new Date("2026-12-22T02:59:59Z"));
+  const monday = await spend(first);
 
-  expect(spent).toMatchObject({
+  expect(monday).toMatchObject({
     theme: "primeiro",
     status: "spent",
     day: "2026-12-21",
     firstSubmissionAt: first,
     closesAt: new Date("2026-12-24T12:00:00Z"),
   });
-  expect(later).toEqual(spent);
-  expect(await getTodaysPrompt(db, "pt-BR", first)).toEqual(spent);
+  expect(await spend(new Date("2026-12-22T02:59:59Z"))).toEqual(monday);
+  expect(await spend(new Date("2026-12-22T12:00:00Z"))).toMatchObject({ theme: "segundo", day: "2026-12-22" });
 });
 
-test("concurrent first submissions spend a single prompt", async () => {
+test("concurrent first looks spend a single prompt", async () => {
   const now = new Date("2026-12-21T12:00:00Z");
   const [a, b] = await Promise.all([spend(now), spend(now)]);
 
@@ -104,26 +86,14 @@ test("the day turns at 03:00 UTC, while UTC already shows the next date at 00:00
   expect([midnight.day, midnight.theme]).toEqual(["2026-12-22", "segundo"]);
 });
 
-test("a submission against a prompt that is no longer today's spends nothing", async () => {
+test("a prompt generated during the day waits for the next one", async () => {
   await db.prepare("DELETE FROM prompt WHERE source = 'generated'").run();
-  const now = new Date("2026-12-21T12:00:00Z");
-  const shown = await getTodaysPrompt(db, "pt-BR", now);
+  const shown = await spend(new Date("2026-12-21T12:00:00Z"));
   await insert("gerado em segundo plano", "generated");
 
-  const result = await spendTodaysPrompt(db, "pt-BR", now, shown.id);
-
   expect(shown.theme).toBe("reserva");
-  expect(result).toMatchObject({ mismatch: { theme: "gerado em segundo plano", status: "queued" } });
-  expect(await spentCount()).toBe(0);
-});
-
-test("a page loaded before midnight cannot spend the next day's prompt", async () => {
-  const beforeMidnight = new Date("2026-12-22T02:55:00Z");
-  await spend(new Date("2026-12-21T12:00:00Z"));
-  const result = await submit(new Date("2026-12-22T03:01:00Z"), beforeMidnight);
-
-  expect(result).toMatchObject({ mismatch: { theme: "segundo", status: "queued" } });
-  expect(await spentCount()).toBe(1);
+  expect((await spend(new Date("2026-12-21T13:00:00Z"))).id).toBe(shown.id);
+  expect((await spend(new Date("2026-12-22T13:00:00Z"))).theme).toBe("gerado em segundo plano");
 });
 
 test("once the reserve bank runs out, the theme spent longest ago is queued again", async () => {
@@ -152,7 +122,7 @@ test("an invalid queued row is logged and skipped, so the queue moves on", async
   log.mockRestore();
 });
 
-test("open prompts are the ones within 72h of their first submission, newest first", async () => {
+test("open prompts are the ones within 72h of being spent, newest first", async () => {
   const start = new Date("2026-12-21T12:00:00Z").getTime();
   await spend(new Date(start));
   await spend(new Date(start + 24 * HOUR));
@@ -170,13 +140,12 @@ test("each language spends and recycles its own queue, even on the same day", as
   const day22 = new Date("2026-12-22T12:00:00Z");
   const english = await getTodaysPrompt(db, "en", day21);
 
-  await spendTodaysPrompt(db, "en", day21, english.id);
   const portuguese = await spend(day21);
   const recycled = await getTodaysPrompt(db, "en", day22);
 
   expect(english).toMatchObject({ theme: "english reserve", language: "en" });
   expect(portuguese).toMatchObject({ theme: "primeiro", language: "pt-BR", day: "2026-12-21" });
   expect(await getTodaysPrompt(db, "en", day21)).toMatchObject({ id: english.id, status: "spent" });
-  expect(recycled).toMatchObject({ theme: "english reserve", language: "en", status: "queued" });
+  expect(recycled).toMatchObject({ theme: "english reserve", language: "en", day: "2026-12-22" });
   log.mockRestore();
 });

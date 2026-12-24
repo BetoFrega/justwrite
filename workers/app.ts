@@ -1,6 +1,8 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 
 import { envContext, executionContext, nonceContext } from "~/context";
+import { LANGUAGES } from "~/domain/language";
+import { refillQueueInBackground } from "~/prompts/generation.server";
 import { sendReminders } from "~/reminder/reminder.server";
 import { newNonce, withSecurityHeaders } from "./security-headers";
 
@@ -20,8 +22,9 @@ export default {
     context.set(nonceContext, nonce);
     return withSecurityHeaders(await requestHandler(request, context), nonce, { dev: import.meta.env.DEV });
   },
-  /** The daily reminder: the cron in wrangler.jsonc. */
-  scheduled(_event, env, ctx) {
-    ctx.waitUntil(sendReminders(env, new Date()));
+  /** The daily reminder: the cron in wrangler.jsonc. It spends the day's themes when nobody has come yet. */
+  async scheduled(_event, env, ctx) {
+    await sendReminders(env, new Date());
+    for (const language of LANGUAGES) refillQueueInBackground(env, ctx, language);
   },
 } satisfies ExportedHandler<Env>;

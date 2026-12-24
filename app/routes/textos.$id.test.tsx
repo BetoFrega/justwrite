@@ -130,6 +130,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
       language: "pt-BR",
       theme: "Um guarda-chuva.",
       constraints: ["Entre 1 e 9 palavras.", "Sem diálogo."],
+      checks: [{ kind: "word_range" as const, min: 1, max: 9 }],
       wordRange: { min: 1, max: 9 },
     },
     versions: [sent(1, "Choveu.")],
@@ -295,7 +296,7 @@ test("a text never sent is only its editor", () => {
 
   expect(html).not.toContain('class="trilha"');
   expect(html).toContain(">Enviar versão</button>");
-  expect(html).toContain("<li>Sem diálogo.</li>");
+  expect(html).toContain("<li><span>Sem diálogo.</span></li>");
   expect(html).toContain("Cada crítica a mais custa 1 crédito, e você tem 2.");
 });
 
