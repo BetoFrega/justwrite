@@ -30,12 +30,25 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test -- --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/test-results/vitest.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        # Only the rulark job reads the report, so a failed upload must not stop the deploy.
+        continue-on-error: true
+        with:
+          name: test-results
+          overwrite: true
+          path: ${{ runner.temp }}/test-results/
+          if-no-files-found: ignore
       - run: npm run build
 
   deploy:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Records the deployment on GitHub, where the rulark job reads it.
+    environment:
+      name: production
+      url: https://justwrite.frega.dev
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -62,3 +75,35 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # Sends Rulark which Rules of the product are merged, deployed and tested. Rulark trusts this
+  # job's token, so the job installs no package and runs no test.
+  rulark:
+    needs: [check, deploy]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read
+      id-token: write
+      pull-requests: read
+    steps:
+      # The whole history, to find the merged pull requests in the deployed commit.
+      - name: Checkout
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch origin "$GITHUB_SHA" main
+          git checkout --detach FETCH_HEAD
+      # Without the report, no test counts as passed.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: test-results
+          path: ${{ runner.temp }}/test-results
+      - uses: BetoFrega/rulark/send-status@main
+        with:
+          rulark-url: https://rulark.frega.workers.dev
+          product: JW
+          test-reports: ${{ runner.temp }}/test-results/vitest.json
