@@ -20,6 +20,7 @@ const theme = (todays: boolean): LoaderData => ({
   },
   count: 0,
   reading: null,
+  mineId: undefined,
   hasDraft: false,
   writeAt: undefined,
 });
@@ -36,4 +37,8 @@ test("only today's theme is labelled as today's; an earlier one shows its day", 
 
 test("the page is titled with its theme, so tabs and history tell themes apart", () => {
   expect(meta({ matches: [], loaderData: theme(false) } as unknown as Route.MetaArgs)).toEqual([{ title: "Um guarda-chuva esquecido. · justwrite" }]);
+});
+
+test("a theme the reader wrote for leads back to their text", () => {
+  expect(render({ ...theme(false), mineId: 5 })).toContain('href="/textos/5"');
 });

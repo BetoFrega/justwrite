@@ -93,7 +93,7 @@ export default function Reports({ loaderData: { texts, now } }: Route.ComponentP
   const t = useStrings();
   return (
     <>
-      <SiteHeader nav />
+      <SiteHeader />
       <main className="pagina">
         <h1>{t.reports.heading}</h1>
         {texts.length === 0 && <p className="vazio">{t.reports.none}</p>}

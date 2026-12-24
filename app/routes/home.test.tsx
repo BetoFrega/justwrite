@@ -29,8 +29,8 @@ const PROMPT = {
   todays: true,
   closesAt: new Date("2026-12-22T11:00:00Z"),
 };
-const signedOut = (failed = false, google = false, back?: string) =>
-  render({ user: null, google, failed, back, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
+const signedOut = (failed = false, google = false, back?: string, sells = false) =>
+  render({ user: null, google, sells, failed, back, today: { prompt: PROMPT, text: null, publicCount: 0, waived: false } });
 
 const TODAY = {
   prompt: PROMPT,
@@ -41,7 +41,7 @@ const TODAY = {
 /** What home knows of the last version sent, by default with no roast yet. */
 const LATEST = { number: 1, title: "Chuva", changed: false, reading: false, score: undefined };
 const signedIn = (actionData?: ActionData) =>
-  render({ user: { id: "ana", name: "Ana <b>", credits: 3, freeLeft: 1, toReview: 0, sells: false }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: TODAY }, actionData);
+  render({ user: { id: "ana", credits: 3, freeLeft: 1 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: TODAY }, actionData);
 
 test("signed out, home shows today's prompt, what the practice is and the GitHub sign-in button", () => {
   const html = signedOut();
@@ -66,6 +66,14 @@ test("with Google configured, it is offered first", () => {
   expect(html).toContain('class="btn">Entrar com Google</button><button type="button" class="btn vazado">Entrar com GitHub</button>');
 });
 
+test("signed out, home says what is free and, while credits are for sale, what they cost", () => {
+  const selling = signedOut(false, false, undefined, true);
+
+  expect(selling).toContain("Um tema e uma crítica por dia.");
+  expect(selling).toMatch(/<dt>10 créditos por R\$\s10,00<\/dt>/);
+  expect(signedOut()).not.toContain("10 créditos");
+});
+
 test("after a failed sign-in, home shows a message to try again", () => {
   expect(signedOut(true)).toContain("Não deu para entrar. Tente de novo.");
 });
@@ -73,10 +81,7 @@ test("after a failed sign-in, home shows a message to try again", () => {
 test("signed in, home shows today's prompt and the editor with the saved draft", () => {
   const html = signedIn();
 
-  expect(html).toContain('<span class="nome">Ana &lt;b&gt;</span><span>3 créditos</span>');
-  expect(html).toContain("Sair");
   expect(html).not.toContain("Entrar com GitHub");
-  expect(html).toContain('href="/textos" data-discover="true">meus textos</a>');
   expect(html).toContain('<h1 class="tema">Um guarda-chuva esquecido.</h1>');
   expect(html).toContain('<ol class="regras" aria-label="Restrições"><li><span>Entre 100 e 200 palavras.</span></li></ol>');
   expect(html).toContain("<p>Rascunho, ainda não enviado</p>");
@@ -94,7 +99,7 @@ test("the editor marks the constraints the draft already meets, and says which o
     constraints: ["Entre 2 e 9 palavras.", "Palavras proibidas: \"ontem\".", "Sem diálogo."],
     checks: [{ kind: "word_range" as const, min: 2, max: 9 }, { kind: "forbidden_words" as const, words: ["ontem"] }],
   };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 3, freeLeft: 1, toReview: 0, sells: false }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, prompt } });
+  const html = render({ user: { id: "ana", credits: 3, freeLeft: 1 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, prompt } });
 
   expect(html).toContain('3 restrições, 1 já cumprida</summary>');
   expect(html).toContain('<li><span>Entre 2 e 9 palavras.</span><span class="ok" role="img" aria-label="Já cumprida"></span></li>');
@@ -126,7 +131,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   ]);
   const page = (language: "en" | "pt-BR", state: TextState) => {
     const today = { ...TODAY, prompt: { ...PROMPT, language }, text: { ...TODAY.text, state } };
-    const home: LoaderData = { user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0, sells: false }, unfinished: null, mail: ANSWERED, otherSignIn: null, today };
+    const home: LoaderData = { user: { id: "ana", credits: 1, freeLeft: 1 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today };
     return renderToStaticMarkup(<Stub hydrationData={{ loaderData: { root: { language: "en" }, home } }} />);
   };
   const locksAt = new Date("2026-12-22T15:00:00Z");
@@ -136,7 +141,6 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
   expect(portuguese).toContain('<h1 class="tema" lang="pt-BR">');
   expect(portuguese).toContain("<b>Sat, Dec 19</b>");
   expect(portuguese).toContain("Locked since Dec 22, 12:00 PM GMT-3");
-  expect(portuguese).toContain("<span>1 credit</span>");
   expect(english).toContain('<h1 class="tema">');
   expect(english).toContain('<p class="sr-only">2 words, below the 100 to 200 range.</p>');
   expect(english).toContain('name="intent">Submit version</button>');
@@ -145,7 +149,7 @@ test("with the page in English, a Portuguese prompt is marked as such and dates 
 test("a text already sent shows no editor: it leads to its latest version, by that version's title", () => {
   const page = (state: TextState) => {
     const text = { ...TODAY.text, title: "Mexido depois", state, latest: { ...LATEST, number: 2 } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0, sells: false }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, text } });
+    return render({ user: { id: "ana", credits: 1, freeLeft: 1 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, text } });
   };
   const times = { firstSentAt: PROMPT.day, locksAt: PROMPT.day };
   const open = page({ status: "open", ...times });
@@ -163,7 +167,7 @@ test("a text already sent has one next step, by what its last version still lack
   const page = (latest: Partial<NonNullable<NonNullable<Today["text"]>["latest"]>>) => {
     const state = { status: "open" as const, firstSentAt: PROMPT.day, locksAt: PROMPT.day };
     const text = { ...TODAY.text, state, latest: { ...LATEST, ...latest } };
-    return render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0, sells: false }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, text } }).match(/<div class="seguir">.*?<\/div>/s)![0];
+    return render({ user: { id: "ana", credits: 1, freeLeft: 1 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today: { ...TODAY, text } }).match(/<div class="seguir">.*?<\/div>/s)![0];
   };
   const score = { met: 1, total: 2 };
 
@@ -177,7 +181,7 @@ test("before the first send, home says until when, what follows and what a roast
   const closesAt = new Date("2026-12-22T15:00:00Z");
   const page = (today: Partial<Today>, balance = { credits: 3, freeLeft: 1 }) =>
     render({
-      user: { id: "ana", name: "Ana", toReview: 0, sells: false, ...balance },
+      user: { id: "ana", ...balance },
       unfinished: null,
       mail: ANSWERED,
      
@@ -227,7 +231,7 @@ test("signed out during a send, the editor keeps the text and offers to sign in 
 test("a text for an earlier theme that still takes work leads the page, until its deadline", () => {
   const page = (unfinished: Partial<NonNullable<Unfinished>>, freeLeft = 1) =>
     render({
-      user: { id: "ana", name: "Ana", credits: 1, freeLeft, toReview: 0, sells: false },
+      user: { id: "ana", credits: 1, freeLeft },
       mail: ANSWERED,
      
       otherSignIn: null,
@@ -247,7 +251,7 @@ test("a text for an earlier theme that still takes work leads the page, until it
 
 test("a new account learns it may be a second one, with the way to join them", () => {
   const page = (otherSignIn: SignedIn["otherSignIn"]) =>
-    render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0, sells: false }, unfinished: null, mail: ANSWERED, otherSignIn, today: TODAY });
+    render({ user: { id: "ana", credits: 1, freeLeft: 1 }, unfinished: null, mail: ANSWERED, otherSignIn, today: TODAY });
 
   expect(page("github")).toContain('Já escrevia aqui pelo GitHub?</p><a href="/conta" data-discover="true">Juntar as contas</a>');
   expect(page(null)).not.toContain("Esta conta é nova");
@@ -256,7 +260,7 @@ test("a new account learns it may be a second one, with the way to join them", (
 test("others' texts are offered only after the writer sent theirs", () => {
   const page = (latest?: typeof LATEST) =>
     render({
-      user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0, sells: false },
+      user: { id: "ana", credits: 1, freeLeft: 1 },
       unfinished: null,
       mail: ANSWERED,
      
@@ -270,7 +274,7 @@ test("others' texts are offered only after the writer sent theirs", () => {
 
 test("who gave today's theme up gets no editor, and a way to what others wrote", () => {
   const today = { ...TODAY, text: undefined, publicCount: 2, waived: true };
-  const html = render({ user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0, sells: false }, unfinished: null, mail: ANSWERED, otherSignIn: null, today });
+  const html = render({ user: { id: "ana", credits: 1, freeLeft: 1 }, unfinished: null, mail: ANSWERED, otherSignIn: null, today });
 
   expect(html).toContain("Você não escreve mais para este tema.");
   expect(html).toContain('href="/temas/7" data-discover="true">Ler os 2 textos públicos deste tema</a>');
@@ -281,7 +285,7 @@ test("who gave today's theme up gets no editor, and a way to what others wrote",
 test("the reminder is offered until answered, and says where it goes or who confirms the address", () => {
   const home = (mail: Partial<SignedIn["mail"]>) =>
     render({
-      user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0, sells: false },
+      user: { id: "ana", credits: 1, freeLeft: 1 },
       unfinished: null,
       mail: { ...ANSWERED, ...mail },
       otherSignIn: null,

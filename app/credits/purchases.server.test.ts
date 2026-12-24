@@ -131,7 +131,7 @@ test("a paid checkout brings its credits once, however many times Stripe says so
   expect(await recordPurchase(env, { ...paid(), payment_status: "unpaid" }, PAID_AT)).toBeNull();
   expect(await balance()).toBe(0);
 
-  expect(await Promise.all([buy(), buy(), buy()])).toEqual(["paid", "paid", "paid"]);
+  expect(await Promise.all([buy(), buy(), buy()])).toEqual(Array(3).fill({ id: 1, status: "paid" }));
   expect(await balance()).toBe(10);
   expect(await purchases()).toMatchObject([{ credits: 10, amount: 1000, currency: "brl", status: "paid", paidAt: PAID_AT }]);
 });
@@ -277,13 +277,23 @@ test("buying opens Stripe's page and comes back to the text", async () => {
 
   answer = () => Response.json(paid());
   const back = new Request("https://x/creditos?sessao=cs_test_1&volta=%2Ftextos%2F5%3Fversao%3D2");
-  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: true, credits: 10, back: "/textos/5?versao=2" });
+  const open = (request: Request) => loader({ request, context: context("BR") } as never);
+  // Recorded first, then shown by another request, so the header's balance counts it too.
+  const recorded: Response = await open(back).then(() => expect.fail("no redirect"), (response) => response);
+  const bought = new Request(new URL(recorded.headers.get("Location")!, "https://x"));
+  expect(bought.url).not.toContain("sessao");
+  expect(await balance()).toBe(10);
+  expect(await open(bought)).toMatchObject({ paid: true, credits: 10, back: "/textos/5?versao=2" });
   // Reloaded after the money went back.
   await send("charge.refunded", { payment_intent: "pi_1", refunded: true });
-  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: null, credits: 0 });
+  expect(await open(back)).toMatchObject({ paid: null, credits: 0 });
+  expect(await open(bought)).toMatchObject({ paid: null, credits: 0 });
   // Someone else's checkout.
   answer = () => Response.json(paid("pi_9", "bia"));
-  expect(await loader({ request: back, context: context("BR") } as never)).toMatchObject({ paid: null, credits: 0 });
+  expect(await open(back)).toMatchObject({ paid: null, credits: 0 });
+  // Not paid yet, as a Pix may be.
+  answer = () => Response.json({ ...paid("pi_2"), payment_status: "unpaid" });
+  expect(await open(back)).toMatchObject({ paid: false, credits: 0 });
 });
 
 test("the page tells purchases apart by how they were paid, also when Stripe only answers later", async () => {

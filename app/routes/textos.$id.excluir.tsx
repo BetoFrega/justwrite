@@ -37,7 +37,7 @@ export default function EraseText({ loaderData: text }: Route.ComponentProps) {
   const t = useStrings();
   return (
     <>
-      <SiteHeader nav />
+      <SiteHeader />
       <main className="pagina legal">
         <h1>{t.erasing.link}</h1>
         <p>

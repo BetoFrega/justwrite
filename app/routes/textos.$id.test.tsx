@@ -138,6 +138,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     paidLeft: 5,
     credits: 2,
     sells: false,
+    publicCount: 0,
     mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true, paused: false, news: false },
     roasts: [],
     ...changes,
@@ -362,4 +363,10 @@ test("the draft of a theme the writer gave up can be read, not edited", () => {
   expect(html).toContain("Choveu.</p>");
   expect(html).toContain("você abriu mão deste tema");
   expect(html).not.toContain("<textarea");
+});
+
+test("a sent text leads to the public texts of its theme, when there are any", () => {
+  expect(page("", { publicCount: 2 })).toContain('href="/temas/1"');
+  expect(page("")).not.toContain('href="/temas/1"');
+  expect(page("", { publicCount: 2, versions: [], state: { status: "draft" } as LoaderData["state"] })).not.toContain('href="/temas/1"');
 });

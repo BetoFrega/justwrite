@@ -34,7 +34,7 @@ const PT = {
   /** Page. */
   title: { text: "Texto · justwrite", texts: "Meus textos · justwrite", read: "Textos públicos · justwrite", reports: "Denúncias · justwrite" },
   description: "Treino diário de escrita criativa.",
-  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", account: "conta", signOut: "Sair" },
+  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", account: "conta", reports: "denúncias", signIn: "Entrar", free: (n: number) => `${n} grátis`, signOut: "Sair" },
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
   /** "hoje, 10:53", "ontem, 21:41", "amanhã, 9:12" or "19 dez, 15:43". */
@@ -76,10 +76,16 @@ const PT = {
       suggestion: "A comparação com o segredo entrega a interpretação de bandeja. Pare no gesto cuidadoso e deixe o leitor entender o resto.",
     },
     todaysConstraints: "Restrições de hoje",
+    priceHeading: "Quanto custa",
+    freeName: "Grátis",
+    freeWhat: "Um tema e uma crítica por dia. Escrever, guardar e ler os outros não custa nada.",
+    packWhat: "Para pedir mais de uma crítica no mesmo dia. Cada crítica a mais usa um crédito, e eles não vencem.",
   },
   texts: {
     heading: "Meus textos",
     empty: "Você ainda não escreveu nenhum texto.",
+    open: "Em aberto",
+    done: "Encerrados",
     versions: (n: number) => (n === 1 ? "1 versão" : `${n} versões`),
     roasts: (n: number) => (n === 0 ? "sem crítica" : n === 1 ? "1 crítica" : `${n} críticas`),
     writeToday: "Escrever para o tema de hoje",
@@ -99,6 +105,8 @@ const PT = {
   },
   account: {
     heading: "Sua conta",
+    settings: "Perfil e avisos",
+    credits: "Créditos",
     name: "Nome",
     nameWhy: "É como você assina os textos públicos, inclusive os que já estão no ar com o seu nome.",
     saveName: "Salvar o nome",
@@ -118,8 +126,12 @@ const PT = {
   buying: {
     heading: "Créditos",
     link: "Comprar créditos",
-    manage: "Comprar créditos e ver as suas compras",
     balance: "Seu saldo",
+    today: "Hoje",
+    freeToday: (n: number): string => (n > 0 ? "1 crítica grátis." : "Crítica grátis já usada."),
+    freeRenews: "Vem outra à meia-noite, e a de hoje não acumula.",
+    kept: "Guardados",
+    keptWhat: "Não vencem. São gastos depois da grátis.",
     use: `Cada crédito paga uma crítica além da grátis do dia. São até ${PAID_ROASTS_PER_TEXT} por texto, em textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres. Se a crítica falhar, o crédito volta.`,
     buy: "Comprar",
     /** What Stripe's page and the receipt call it. */
@@ -267,7 +279,10 @@ const PT = {
   },
   /** Reading what others published. */
   reading: {
-    heading: "Textos públicos",
+    heading: "Ler textos públicos",
+    canRead: "Liberados para você",
+    mustChoose: "Escreva ou abra mão para ler",
+    openMine: "Abrir o meu texto",
     intro: "Para ler os textos de um tema, é preciso já ter escrito para ele ou abrir mão de escrever.",
     noThemes: "Ninguém publicou um texto ainda.",
     count: (n: number) => (n === 1 ? "1 texto público" : `${n} textos públicos`),
@@ -300,7 +315,6 @@ const PT = {
     /** The owner's page. */
     heading: "Denúncias",
     none: "Nenhum texto denunciado.",
-    toReview: (n: number) => (n === 1 ? "1 denúncia para revisar" : `${n} textos denunciados para revisar`),
     state: {
       pending: "No ar, esperando a sua decisão",
       hidden: "Fora do ar, esperando a sua decisão",
@@ -491,7 +505,7 @@ export type ForbiddenReason = keyof Strings["forbidden"];
 const EN: Strings = {
   title: { text: "Your piece · justwrite", texts: "My writing · justwrite", read: "Public pieces · justwrite", reports: "Reports · justwrite" },
   description: "Daily creative writing practice.",
-  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", account: "account", signOut: "Sign out" },
+  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", account: "account", reports: "reports", signIn: "Sign in", free: (n) => `${n} free`, signOut: "Sign out" },
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
   moment: (date, now) => {
     const day = ["tomorrow", "today", "yesterday"][daysAgo(date, now) + 1] ?? `${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`;
@@ -528,10 +542,16 @@ const EN: Strings = {
       suggestion: "Cut the explanation of the house. Show the loss through one specific thing you remember, and let the reader connect the dots.",
     },
     todaysConstraints: "Today’s constraints",
+    priceHeading: "What it costs",
+    freeName: "Free",
+    freeWhat: "One theme and one roast a day. Writing, keeping your work and reading others costs nothing.",
+    packWhat: "For more than one roast on the same day. Each extra roast uses one credit, and credits don’t expire.",
   },
   texts: {
     heading: "My writing",
     empty: "Nothing here yet. Today’s theme is waiting.",
+    open: "Still open",
+    done: "Finished",
     versions: (n) => (n === 1 ? "1 version" : `${n} versions`),
     roasts: (n) => (n === 0 ? "no roast yet" : n === 1 ? "1 roast" : `${n} roasts`),
     writeToday: "Write for today’s theme",
@@ -550,6 +570,8 @@ const EN: Strings = {
   },
   account: {
     heading: "Your account",
+    settings: "Profile and email",
+    credits: "Credits",
     name: "Name",
     nameWhy: "This is how you sign public pieces, including the ones already up under your name.",
     saveName: "Save name",
@@ -568,8 +590,12 @@ const EN: Strings = {
   buying: {
     heading: "Credits",
     link: "Buy credits",
-    manage: "Buy credits and see your purchases",
     balance: "Your balance",
+    today: "Today",
+    freeToday: (n) => (n > 0 ? "1 free roast." : "Free roast already used."),
+    freeRenews: "You get a new one at midnight, GMT-3. Unused ones don’t carry over.",
+    kept: "Saved",
+    keptWhat: "They don’t expire. Your free roast is used first.",
     use: `Each credit gets you one roast beyond the day’s free one, up to ${PAID_ROASTS_PER_TEXT} per piece, for pieces of up to ${PAID_MAX_BODY.toLocaleString("en-US")} characters. If a roast fails, you get the credit back.`,
     buy: "Buy",
     product: (n) => `${n} justwrite credits`,
@@ -705,7 +731,10 @@ const EN: Strings = {
     see: "See it as others do",
   },
   reading: {
-    heading: "Public pieces",
+    heading: "Read public pieces",
+    canRead: "Open to you",
+    mustChoose: "Write or pass to read",
+    openMine: "Open my piece",
     intro: "To read a theme’s pieces, you need to have written for it, or give up writing for it.",
     noThemes: "Nobody has published a piece yet.",
     count: (n) => (n === 1 ? "1 public piece" : `${n} public pieces`),
@@ -736,7 +765,6 @@ const EN: Strings = {
     sent: "Report sent. Thanks for letting us know.",
     heading: "Reports",
     none: "No reported pieces.",
-    toReview: (n) => (n === 1 ? "1 report to review" : `${n} reported pieces to review`),
     state: {
       pending: "Still up, waiting for your decision",
       hidden: "Down, waiting for your decision",

@@ -5,11 +5,18 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  type ShouldRevalidateFunctionArgs,
 } from "react-router";
 
 import type { Route } from "./+types/root";
 import { getUser } from "./auth/auth.server";
+import { isOwner } from "./auth/owner.server";
 import { envContext, executionContext } from "./context";
+import { settleCredits } from "./credits/credits.server";
+import { sellsCredits } from "./credits/purchases.server";
+import { freeRoastsLeft } from "./roast/roast.server";
+import { keepsPage } from "./texts/editor.client-action";
+import { countPending } from "./texts/public.server";
 import { cookieLanguage, requestLanguage, saveLanguage } from "./ui/language.server";
 import { SiteFooter } from "./ui/site-footer";
 import { SiteHeader } from "./ui/site-header";
@@ -34,10 +41,29 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   if (user && !user.language && picked) {
     context.get(executionContext).waitUntil(saveLanguage(env.DB, user.id, picked));
   }
-  return { language: requestLanguage(request, user), signedIn: user !== null };
+  return { language: requestLanguage(request, user), me: user && (await whoIs(env, user.id)) };
 }
-// Changing the language, signing in and signing out all reload the page.
-export const shouldRevalidate = () => false;
+
+/** What the header shows of the user. */
+async function whoIs(env: Env, userId: string) {
+  const now = new Date();
+  const [credits, freeLeft, owner] = await Promise.all([
+    settleCredits(env.DB, userId, now),
+    freeRoastsLeft(env.DB, userId, now),
+    isOwner(env, userId),
+  ]);
+  return { credits, freeLeft, sells: sellsCredits(env), owner, toReview: owner ? await countPending(env.DB) : 0 };
+}
+/**
+ * The header's balance follows the pages' own: it loads again after a form, on another page and when a page
+ * refreshes. Not between the versions of a text, which would wait for it. Never after a refusal or
+ * offline: a failed load would take the editor away.
+ */
+export const shouldRevalidate = (args: ShouldRevalidateFunctionArgs) => {
+  const { formMethod, currentUrl, nextUrl, actionResult, defaultShouldRevalidate } = args;
+  if (!defaultShouldRevalidate || keepsPage(args) || actionResult?.result?.error || !navigator.onLine) return false;
+  return (formMethod ?? "GET") !== "GET" || currentUrl.pathname !== nextUrl.pathname || currentUrl.search === nextUrl.search;
+};
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (

@@ -1,4 +1,4 @@
-import { data, Form, Link, redirect, useRevalidator } from "react-router";
+import { data, Form, redirect, useRevalidator } from "react-router";
 
 import { getUser, requireUser } from "~/auth/auth.server";
 import { signInUrl } from "~/auth/back";
@@ -6,14 +6,13 @@ import { signInsOf } from "~/auth/connect.server";
 import { deleteAccount } from "~/auth/delete-account.server";
 import { cleanName, MAX_NAME_CODE_POINTS } from "~/auth/github-profile";
 import { envContext } from "~/context";
-import { settleCredits } from "~/credits/credits.server";
 import { sellsCredits } from "~/credits/purchases.server";
 import { AddressNews, useReminder } from "~/reminder/offer";
 import { mailSettings, type MailSettings } from "~/reminder/reminder.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { ConfirmDelete } from "~/ui/confirm-delete";
 import { PROVIDER_NAMES, useProvider } from "~/ui/providers";
-import { SignOut } from "~/ui/sign-out";
+import { AccountHeading } from "~/ui/account-heading";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
 import { useStrings } from "~/ui/use-strings";
@@ -31,8 +30,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     name: user?.name ?? null,
     signIns: user ? await signInsOf(env, user.id) : [],
     mail: user ? await mailSettings(env.DB, user.id, new Date()) : null,
-    // Shown only while credits are for sale.
-    credits: user && sellsCredits(env) ? await settleCredits(env.DB, user.id, new Date()) : null,
+    sells: sellsCredits(env),
     notice: connectNotice(searchParams),
   };
 }
@@ -63,8 +61,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   return { saved: true };
 }
 
-export default function Account({ loaderData: { name, signIns, mail, credits, notice }, actionData }: Route.ComponentProps) {
-  const { account: t, connect, reminder, buying, credits: count } = useStrings();
+export default function Account({ loaderData: { name, signIns, mail, sells, notice }, actionData }: Route.ComponentProps) {
+  const { account: t, connect, reminder, buying } = useStrings();
   const provider = useProvider();
   if (name === null || !mail) {
     return (
@@ -79,11 +77,9 @@ export default function Account({ loaderData: { name, signIns, mail, credits, no
   }
   return (
     <>
-      <SiteHeader nav>
-        <SignOut />
-      </SiteHeader>
+      <SiteHeader />
       <main className="pagina conta">
-        <h1>{t.heading}</h1>
+        <AccountHeading sells={sells} />
         {notice && <p role={notice === "done" ? "status" : "alert"}>{connect[notice]}</p>}
         <section>
           <h2>{t.name}</h2>
@@ -97,27 +93,6 @@ export default function Account({ loaderData: { name, signIns, mail, credits, no
               </button>
               <span role="status">{actionData && t.nameSaved}</span>
             </Form>
-          </div>
-        </section>
-        <section>
-          <h2>{connect.heading}</h2>
-          <div>
-            {signIns.length > 1 && <p>{connect.why}</p>}
-            <ul className="logins">
-              {signIns.map(({ provider: way, connected }) => (
-                <li key={way}>
-                  <b>{PROVIDER_NAMES[way]}</b>
-                  {connected ? (
-                    <span>{connect.connected}</span>
-                  ) : (
-                    <button type="button" className="btn vazado" disabled={provider.busy} onClick={() => provider.go("link-social", way)}>
-                      {connect.go(PROVIDER_NAMES[way])}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {provider.failed && <p role="alert">{connect.failed}</p>}
           </div>
         </section>
         <section>
@@ -156,19 +131,27 @@ export default function Account({ loaderData: { name, signIns, mail, credits, no
             </ul>
           </div>
         </section>
-        {credits !== null && (
-          <section>
-            <h2>{buying.heading}</h2>
-            <div>
-              <p>
-                <b>{count(credits)}</b>
-              </p>
-              <p>
-                <Link to="/creditos">{buying.manage}</Link>
-              </p>
-            </div>
-          </section>
-        )}
+        <section>
+          <h2>{connect.heading}</h2>
+          <div>
+            {signIns.length > 1 && <p>{connect.why}</p>}
+            <ul className="logins">
+              {signIns.map(({ provider: way, connected }) => (
+                <li key={way}>
+                  <b>{PROVIDER_NAMES[way]}</b>
+                  {connected ? (
+                    <span>{connect.connected}</span>
+                  ) : (
+                    <button type="button" className="btn vazado" disabled={provider.busy} onClick={() => provider.go("link-social", way)}>
+                      {connect.go(PROVIDER_NAMES[way])}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {provider.failed && <p role="alert">{connect.failed}</p>}
+          </div>
+        </section>
         <section>
           <h2>{t.data}</h2>
           <div>
@@ -182,7 +165,7 @@ export default function Account({ loaderData: { name, signIns, mail, credits, no
           <h2>{t.deleting}</h2>
           <div>
             <p>{t.what}</p>
-            {credits !== null && <p>{buying.beforeDeleting}</p>}
+            {sells && <p>{buying.beforeDeleting}</p>}
             <p>{t.stays}</p>
             <ConfirmDelete button={t.delete} />
           </div>
