@@ -33,9 +33,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 /** What came of connecting a second provider, from where api.auth.ts and Better Auth send the user back. */
-function connectNotice(params: URLSearchParams): "done" | "taken" | "failed" | null {
+function connectNotice(params: URLSearchParams): "done" | "taken" | "other" | "failed" | null {
   if (params.has("conectada")) return "done";
   if (!params.has("erro")) return null;
+  if (params.get("erro") === "outra") return "other";
   return params.get("error") === "account_already_linked_to_different_user" ? "taken" : "failed";
 }
 

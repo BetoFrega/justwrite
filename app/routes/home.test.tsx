@@ -147,7 +147,7 @@ test("before the first send, home says until when, what follows and what a roast
       user: { id: "ana", name: "Ana", toReview: 0, ...balance },
       unfinished: null,
       mail: ANSWERED,
-emailNotice: false,
+      emailNotice: false,
       otherSignIn: null,
       today: { ...TODAY, prompt: { ...PROMPT, closesAt }, ...today },
     });
@@ -191,7 +191,7 @@ test("a text for an earlier theme that still takes work leads the page, until it
     render({
       user: { id: "ana", name: "Ana", credits: 1, freeLeft, toReview: 0 },
       mail: ANSWERED,
-emailNotice: false,
+      emailNotice: false,
       otherSignIn: null,
       unfinished: { id: 2, title: "Bilhete", language: "pt-BR", sent: true, until: new Date("2026-12-20T12:12:00Z"), ...unfinished },
       today: TODAY,
@@ -220,7 +220,7 @@ test("others' texts are offered only after the writer sent theirs", () => {
       user: { id: "ana", name: "Ana", credits: 1, freeLeft: 1, toReview: 0 },
       unfinished: null,
       mail: ANSWERED,
-emailNotice: false,
+      emailNotice: false,
       otherSignIn: null,
       today: { ...TODAY, publicCount: 2, text: { ...TODAY.text, latest } },
     });
