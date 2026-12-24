@@ -7,10 +7,7 @@ import { stringsOf } from "~/ui/strings";
 import { useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/lembrete";
 
-export const meta = ({ matches }: Route.MetaArgs) => [
-  { title: `${stringsOf(matches).reminder.off} · justwrite` },
-  { name: "referrer", content: "no-referrer" },
-];
+export const meta = ({ matches }: Route.MetaArgs) => [{ title: `${stringsOf(matches).reminder.off} · justwrite` }];
 
 async function linkedUser({ request, context }: Route.LoaderArgs | Route.ActionArgs) {
   const user = await offLinkUser(context.get(envContext), new URL(request.url).searchParams);

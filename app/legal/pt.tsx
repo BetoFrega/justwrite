@@ -152,7 +152,7 @@ export const Privacy = () => (
     <h2>Mudanças</h2>
     <p>Quando esta política mudar, a data no topo muda junto. Uma mudança importante também é avisada no site.</p>
     <p>
-      Em 23 de dezembro de 2026, o site passou a guardar o seu endereço de e-mail e a oferecer o lembrete diário. Antes,
+      Em dezembro de 2026, o site passou a guardar o seu endereço de e-mail e a oferecer o lembrete diário. Antes,
       guardava só um código calculado a partir dele. O endereço entra na próxima vez que você fizer login.
     </p>
   </>

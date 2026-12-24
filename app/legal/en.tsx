@@ -155,7 +155,7 @@ export const Privacy = () => (
     <h2>Changes</h2>
     <p>When this policy changes, so does the date at the top. We’ll also announce important changes on the site.</p>
     <p>
-      On December 23, 2026, we started keeping your email address and offering the daily reminder. Before that, we kept
+      In December 2026, we started keeping your email address and offering the daily reminder. Before that, we kept
       only a code computed from the address. Yours is stored the next time you sign in.
     </p>
   </>
