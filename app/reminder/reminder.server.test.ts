@@ -114,7 +114,8 @@ test("a day never sends more than the cap", async () => {
     .run();
   await sendReminders(env, NOW);
   expect(send).toHaveBeenCalledTimes(MAX_REMINDERS_PER_DAY);
-});
+  // One local database write per reminder: about 3 s on CI, too close to the default limit of 5.
+}, 20_000);
 
 test("the link in the email turns the reminder off only when posted, and only for who it was made for", async () => {
   for (const id of ["ana", "bia"]) {
