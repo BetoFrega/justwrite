@@ -368,6 +368,9 @@ a {
 .legal .sub + p {
   margin-top: 28px;
 }
+.legal > .compra {
+  margin-top: 24px;
+}
 .legal h2 {
   margin-top: 36px;
   font: 660 22px/1.2 var(--ui);

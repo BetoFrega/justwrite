@@ -1,0 +1,1 @@
+ALTER TABLE `purchase` ADD `payment_method` text;

@@ -181,17 +181,41 @@ export interface Purchase {
   currency: string;
   status: "paid" | "refund_requested" | "refunded" | "disputed";
   paidAt: Date;
+  /** Stripe's name for how it was paid, such as pix or card; null while unknown. */
+  method: string | null;
   /** What went back to the buyer, or would if they asked now. */
   refundAmount: number;
   /** Last day to ask for a refund; null when that is no longer possible. */
   refundUntil: Date | null;
 }
 
+/** Asks Stripe how the user's purchases were paid, once each: its news of a sale does not say. */
+export async function learnMethods(env: Env, userId: string): Promise<void> {
+  const { results } = await env.DB.prepare(
+    "SELECT payment_intent AS payment FROM purchase WHERE user_id = ?1 AND payment_method IS NULL ORDER BY id DESC LIMIT 5",
+  )
+    .bind(userId)
+    .all<{ payment: string }>();
+  await Promise.all(
+    results.map(async ({ payment }) => {
+      try {
+        type Charge = { paid: boolean; payment_method_details: { type: string } | null };
+        const { data } = await stripe<{ data: Charge[] }>(env, `/charges?payment_intent=${payment}`);
+        // A card may have been refused before the one that paid.
+        const method = data.find((charge) => charge.paid)?.payment_method_details?.type;
+        if (method) await env.DB.prepare("UPDATE purchase SET payment_method = ?2 WHERE payment_intent = ?1").bind(payment, method).run();
+      } catch (error) {
+        console.error(JSON.stringify({ event: "payment_method_unknown", payment, error: String(error) }));
+      }
+    }),
+  );
+}
+
 /** A user's purchases, newest first. `balance`: the credits they have. */
 export async function listPurchases(d1: D1Database, userId: string, balance: number, now: Date): Promise<Purchase[]> {
   const { results } = await d1
     .prepare(
-      `SELECT id, credits, amount, currency, status, paid_at AS paidAt, refund_amount AS refunded
+      `SELECT id, credits, amount, currency, status, paid_at AS paidAt, payment_method AS method, refund_amount AS refunded
        FROM purchase WHERE user_id = ?1 ORDER BY id DESC`,
     )
     .bind(userId)

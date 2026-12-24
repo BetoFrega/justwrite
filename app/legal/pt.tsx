@@ -44,8 +44,8 @@ export const Privacy = () => (
         você abriu mão.
       </li>
       <li>
-        <strong>As suas compras:</strong> a data, o valor, a quantidade de créditos, o número do pagamento na Stripe e os
-        reembolsos. Os dados do cartão ou do Pix ficam só com a Stripe.
+        <strong>As suas compras:</strong> a data e a hora, o valor, se foi por Pix ou cartão, a quantidade de créditos, o
+        número do pagamento na Stripe e os reembolsos. Os dados do cartão ou do Pix ficam só com a Stripe.
       </li>
       <li>
         <strong>Registros técnicos:</strong> endereço IP, navegador, página pedida e horário de cada acesso. Eles

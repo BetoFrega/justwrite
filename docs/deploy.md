@@ -146,7 +146,7 @@ Use a conta de produção da Stripe, já ativada, e não a área restrita de tes
 
 1. Em https://dashboard.stripe.com/settings/business-details, ponha `JUSTWRITE` como descrição no extrato. É o nome que aparece na fatura do cartão, e um nome desconhecido leva a contestações.
 2. Em https://dashboard.stripe.com/settings/payment_methods, ligue **Pix** e **Cartões**.
-3. Em https://dashboard.stripe.com/settings/emails, ligue os e-mails de pagamento e de reembolso aos clientes: são o comprovante da compra.
+3. Em https://dashboard.stripe.com/settings/emails, ligue **Successful payments** e **Refunds** e escolha português como **Default language**: a Stripe manda à pessoa o recibo da compra e o do reembolso, que sai sempre nesse idioma. Os recibos mostram o nome, o endereço e o e-mail de atendimento dos dados públicos da conta.
 4. Em https://dashboard.stripe.com/webhooks, crie um destino para **Your account**, formato **Snapshot**, com a URL `https://justwrite.frega.dev/api/stripe` e os eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed` e `charge.dispute.created`. Copie o segredo que começa com `whsec_`.
 5. Em https://dashboard.stripe.com/apikeys, crie uma chave restrita com permissão de escrita só em **Checkout Sessions** e nos reembolsos (**Charges and Refunds**).
 6. Na raiz do repositório, grave os três segredos. Cada comando pede o valor e publica na hora. `SELLER` aparece na página de créditos depois de "Vendido por" e precisa ter nome, CPF ou CNPJ e endereço (Decreto 7.962/2013):
@@ -257,7 +257,7 @@ https://teste-justwrite.frega.workers.dev é uma cópia do site para testar uma 
 
 **Pagar:** no Checkout de teste, use o cartão `4242 4242 4242 4242`, com validade futura e qualquer CVC. O `4000 0000 0000 0077` deixa o valor disponível na hora, para testar o reembolso. Mais em https://docs.stripe.com/testing.
 
-**Não roda na cópia:** a rotina das 8h, porque a Cloudflare não aciona crons em Previews. Lembretes e novas tentativas de reembolso ficam de fora do teste.
+**Não roda na cópia:** os recibos por e-mail, que a Stripe só manda sozinha em pagamentos reais, e a rotina das 8h, porque a Cloudflare não aciona crons em Previews. Lembretes e novas tentativas de reembolso ficam de fora do teste.
 
 **Migrações:** o Wrangler lê o banco delas em `wrangler.preview-migrations.jsonc`, que precisa ter o mesmo id do bloco `previews`. Se um pull request abandonado deixar uma migração no banco, crie outro e troque o id nos dois arquivos.
 

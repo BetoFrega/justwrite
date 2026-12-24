@@ -324,6 +324,8 @@ export const purchase = sqliteTable(
     currency: text("currency").notNull(),
     status: text("status", { enum: ["paid", "refund_requested", "refunded", "disputed"] }).notNull(),
     paidAt: integer("paid_at", { mode: "timestamp_ms" }).notNull(),
+    // Stripe's name for it, such as pix or card. Null until learnMethods asks.
+    paymentMethod: text("payment_method"),
     // What goes back to the buyer: the price of the credits they had not spent. Null while nothing does.
     refundAmount: integer("refund_amount"),
     refundRequestedAt: integer("refund_requested_at", { mode: "timestamp_ms" }),

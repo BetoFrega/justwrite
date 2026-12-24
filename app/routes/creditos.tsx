@@ -5,12 +5,13 @@ import { backPath } from "~/auth/back";
 import { countryContext, envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { PACK } from "~/credits/pack";
-import { type Checkout, listPurchases, type Purchase, recordPurchase, requestRefund, sellsCredits, startCheckout } from "~/credits/purchases.server";
+import { type Checkout, learnMethods, listPurchases, type Purchase, recordPurchase, sellsCredits, startCheckout } from "~/credits/purchases.server";
 import { stripe } from "~/credits/stripe.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { requestLanguage } from "~/ui/language.server";
+import { PurchaseName } from "~/ui/purchase-name";
 import { SiteHeader } from "~/ui/site-header";
-import { stringsOf } from "~/ui/strings";
+import { type Strings, stringsOf } from "~/ui/strings";
 import { useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/creditos";
 
@@ -29,14 +30,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const now = new Date();
   const paid = await cameFromCheckout(env, user.id, searchParams.get("sessao"), now);
   const credits = await settleCredits(env.DB, user.id, now);
+  await learnMethods(env, user.id);
+  const purchases = await listPurchases(env.DB, user.id, credits, now);
   return {
     paid,
+    /** The one whose refund the buyer has just confirmed. */
+    refunded: purchases.find((p) => p.id === Number(searchParams.get("reembolso")) && p.status !== "paid"),
     back: backToText(searchParams.get("volta")),
     credits,
     seller: env.SELLER!,
     // Selling abroad brings that country's taxes from the first sale.
     inBrazil: (context.get(countryContext) ?? "BR") === "BR",
-    purchases: await listPurchases(env.DB, user.id, credits, now),
+    purchases,
   };
 }
 
@@ -60,11 +65,6 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (!sellsCredits(env)) throw notFound();
   const user = await requireUser(request, env);
   const fields = await readForm(request);
-  const now = new Date();
-  if (fields.intent === "reembolsar") {
-    requireFields(fields, ["intent", "compra"]);
-    return { failed: (await requestRefund(env, user.id, Number(fields.compra), now)) ? null : ("refund" as const) };
-  }
   requireFields(fields, ["intent", "volta"]);
   if (fields.intent !== "comprar") throw data("Pedido inválido.", { status: 400 });
   if ((context.get(countryContext) ?? "BR") !== "BR") throw data("Compra indisponível.", { status: 403 });
@@ -73,13 +73,13 @@ export async function action({ request, context }: Route.ActionArgs) {
     checkout = await startCheckout(env, user.id, requestLanguage(request, user), backToText(fields.volta));
   } catch (error) {
     console.error(JSON.stringify({ event: "checkout_failed", error: String(error) }));
-    return { failed: "checkout" as const };
+    return { failed: true };
   }
   return redirect(checkout, 303);
 }
 
 export default function Credits({ loaderData, actionData }: Route.ComponentProps) {
-  const { paid, back, credits, seller, inBrazil, purchases } = loaderData;
+  const { paid, refunded, back, credits, seller, inBrazil, purchases } = loaderData;
   const strings = useStrings();
   const t = strings.buying;
   const price = t.price(PACK);
@@ -93,7 +93,8 @@ export default function Credits({ loaderData, actionData }: Route.ComponentProps
             {paid ? t.paid : t.waiting} {back && <Link to={back}>{t.back}</Link>}
           </p>
         )}
-        {actionData?.failed && <p role="alert">{t.failed[actionData.failed]}</p>}
+        {refunded && <p role="status">{statusOf(t, refunded)}</p>}
+        {actionData?.failed && <p role="alert">{t.failed}</p>}
         <section>
           <h2>{t.balance}</h2>
           <div>
@@ -143,30 +144,22 @@ export default function Credits({ loaderData, actionData }: Route.ComponentProps
   );
 }
 
+const statusOf = (t: Strings["buying"], { status, currency, refundAmount: amount }: Purchase) =>
+  status !== "paid" && t.status[status](t.price({ currency, amount }));
+
 function PurchaseItem({ purchase }: { purchase: Purchase }) {
-  const { credits, buying: t } = useStrings();
+  const { buying: t } = useStrings();
   const { id, status, refundUntil, refundAmount } = purchase;
-  const refund = t.price({ ...purchase, amount: refundAmount });
   return (
     <li>
       <div>
-        <b>
-          {credits(purchase.credits)}, {t.price(purchase)}
-        </b>
-        <p>{t.on(purchase.paidAt)}</p>
-        {status !== "paid" && <p>{t.status[status](refund)}</p>}
+        <PurchaseName purchase={purchase} />
+        {status !== "paid" && <p>{statusOf(t, purchase)}</p>}
         {refundUntil && refundAmount === 0 && <p>{t.allSpent}</p>}
         {refundUntil && refundAmount > 0 && (
-          <details>
-            <summary className="lk">{t.askRefund}</summary>
-            <p>{t.refundWhat(refundUntil)}</p>
-            <Form method="post" className="ajuste">
-              <input type="hidden" name="compra" value={id} />
-              <button type="submit" name="intent" value="reembolsar" className="btn vazado">
-                {t.refund(refund)}
-              </button>
-            </Form>
-          </details>
+          <p>
+            <Link to={`/creditos/reembolso/${id}`}>{t.askRefund}</Link> {t.refundUntil(refundUntil)}
+          </p>
         )}
       </div>
     </li>
