@@ -1,45 +1,53 @@
 import { data, Form } from "react-router";
 
 import { envContext } from "~/context";
-import { offLinkUser, turnReminderOff } from "~/reminder/reminder.server";
+import { readReminderLink, turnReminderOff, turnReminderOn } from "~/reminder/reminder.server";
 import { SiteHeader } from "~/ui/site-header";
+import { requestLanguage } from "~/ui/language.server";
 import { stringsOf } from "~/ui/strings";
 import { useStrings } from "~/ui/use-strings";
 import type { Route } from "./+types/lembrete";
 
-export const meta = ({ matches }: Route.MetaArgs) => [{ title: `${stringsOf(matches).reminder.off} · justwrite` }];
+export const meta = ({ matches, loaderData }: Route.MetaArgs) => {
+  const { keep, off } = stringsOf(matches).reminder;
+  return [{ title: `${loaderData?.wish === "keep" ? keep : off} · justwrite` }];
+};
 
-async function linkedUser({ request, context }: Route.LoaderArgs | Route.ActionArgs) {
-  const user = await offLinkUser(context.get(envContext), new URL(request.url).searchParams);
-  if (!user) throw data(null, { status: 404 });
-  return user;
+async function readLink({ request, context }: Route.LoaderArgs | Route.ActionArgs) {
+  const link = await readReminderLink(context.get(envContext), new URL(request.url).searchParams);
+  if (!link) throw data(null, { status: 404 });
+  return link;
 }
 
 /** Opening the link changes nothing: mail scanners open every link. */
 export async function loader(args: Route.LoaderArgs) {
-  await linkedUser(args);
-  return null;
+  const { wish } = await readLink(args);
+  return { wish };
 }
 
 /** The link's signature is the permission. Mail apps post here too, from no origin (RFC 8058). */
 export async function action(args: Route.ActionArgs) {
-  await turnReminderOff(args.context.get(envContext).DB, await linkedUser(args));
-  return { off: true };
+  const { userId, wish } = await readLink(args);
+  const { DB } = args.context.get(envContext);
+  if (wish === "keep") await turnReminderOn(DB, userId, requestLanguage(args.request, null));
+  else await turnReminderOff(DB, userId);
+  return { done: true };
 }
 
-export default function ReminderOff({ actionData }: Route.ComponentProps) {
+export default function ReminderLink({ loaderData, actionData }: Route.ComponentProps) {
   const t = useStrings().reminder;
+  const [button, done, what] = loaderData.wish === "keep" ? [t.keep, t.isKept, t.isKeptWhat] : [t.off, t.isOff, t.isOffWhat];
   return (
     <>
       <SiteHeader />
       <main className="pagina legal">
-        <h1>{actionData ? t.isOff : t.off}</h1>
+        <h1>{actionData ? done : button}</h1>
         {actionData ? (
-          <p>{t.isOffWhat}</p>
+          <p>{what}</p>
         ) : (
           <Form method="post" className="ajuste">
             <button type="submit" className="btn">
-              {t.off}
+              {button}
             </button>
           </Form>
         )}

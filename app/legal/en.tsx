@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
 // Written for English readers; it promises the same things as pt.tsx.
@@ -39,7 +40,8 @@ export const Privacy = () => (
         roasts, and the reasons you give when you report a piece or ask for a review.
       </li>
       <li>
-        <strong>How you use your account:</strong> your language, your answer to the daily reminder, credits earned and spent, the pieces you published,
+        <strong>How you use your account:</strong> your language, your answer to the daily reminder, how many
+        reminders you got since your last visit, credits earned and spent, the pieces you published,
         and the themes you gave up.
       </li>
       <li>
@@ -54,7 +56,8 @@ export const Privacy = () => (
 
     <h2>The emails you get</h2>
     <p>
-      The reminder with the theme of the day comes only if you turn it on, and each one has a link to turn it off. Other
+      The reminder with the theme of the day comes only if you turn it on, and each one has a link to turn it off. It
+      pauses after {REMINDERS_BEFORE_PAUSE} emails in a row without a visit to the site. We don’t track whether you open an email. Other
       than that, we write only when something important about your account changes, like the terms. There are no ads in
       our emails, and other users never see your address.
     </p>

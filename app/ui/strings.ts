@@ -6,6 +6,7 @@ import {
   MAX_VERSIONS,
   PAID_MAX_BODY,
 } from "~/domain/limits";
+import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 
 const TIME_ZONE = "America/Sao_Paulo";
 const ptDateTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: TIME_ZONE });
@@ -151,6 +152,7 @@ const PT = {
     whatChanged: "Ver o que mudou",
     /** On today's page and on a sent text, until answered. */
     offer: "Quer receber o tema do dia por e-mail?",
+    offerPaused: "O tema do dia por e-mail está pausado, porque você ficou um tempo sem entrar. Quer voltar a receber?",
     offerTo: (address: string) => `Ele chega às 8h de Brasília em ${address}, se você ainda não tiver escrito.`,
     offerConfirm: (provider: string) =>
       `Ele chega às 8h de Brasília, se você ainda não tiver escrito. Antes, o ${provider} confirma o seu endereço, e o site passa a guardá-lo.`,
@@ -160,7 +162,7 @@ const PT = {
     offerOff: "Tudo bem. Se mudar de ideia, é só ligar em Conta.",
     offerChange: "Mudar",
     daily: "Tema do dia",
-    dailyWhat: "Todo dia às 8h de Brasília, se você ainda não escreveu.",
+    dailyWhat: `Todo dia às 8h de Brasília, se você ainda não escreveu. Pausa depois de ${REMINDERS_BEFORE_PAUSE} e-mails seguidos sem você entrar aqui.`,
     turnOn: "Ligar",
     turnOff: "Desligar",
     notices: "Avisos da conta",
@@ -169,6 +171,10 @@ const PT = {
     subject: (theme: string) => `Tema de hoje: ${theme}`,
     write: "Escrever agora",
     why: "Você ligou este lembrete na sua conta do justwrite.",
+    last: `Este é o ${REMINDERS_BEFORE_PAUSE}º lembrete seguido sem você entrar no justwrite, então é o último por enquanto.`,
+    keep: "Continuar recebendo",
+    isKept: "Lembrete ligado",
+    isKeptWhat: "O tema do dia continua chegando às 8h de Brasília.",
     off: "Desligar o lembrete",
     isOff: "Lembrete desligado",
     isOffWhat: "Você não recebe mais o tema por e-mail. Para ligar de novo, vá até a sua conta.",
@@ -529,6 +535,7 @@ const EN: Strings = {
     addressKept: "We now keep your email address.",
     whatChanged: "See what changed",
     offer: "Want the theme of the day by email?",
+    offerPaused: "Your daily theme email is paused because you hadn’t been here in a while. Want it back?",
     offerTo: (address) => `It goes to ${address} at 8 a.m. in Brasília (UTC−3), unless you’ve already written.`,
     offerConfirm: (provider) =>
       `It comes at 8 a.m. in Brasília (UTC−3), unless you’ve already written. ${provider} confirms your address first, and we’ll keep it.`,
@@ -538,7 +545,7 @@ const EN: Strings = {
     offerOff: "No problem. If you change your mind, it’s under Account.",
     offerChange: "Change",
     daily: "Theme of the day",
-    dailyWhat: "Every day at 8 a.m. in Brasília (UTC−3), unless you’ve already written.",
+    dailyWhat: `Every day at 8 a.m. in Brasília (UTC−3), unless you’ve already written. It pauses after ${REMINDERS_BEFORE_PAUSE} emails in a row without a visit.`,
     turnOn: "Turn on",
     turnOff: "Turn off",
     notices: "Account notices",
@@ -547,6 +554,10 @@ const EN: Strings = {
     subject: (theme) => `Today’s theme: ${theme}`,
     write: "Write now",
     why: "You turned this reminder on in your justwrite account.",
+    last: `This is reminder number ${REMINDERS_BEFORE_PAUSE} in a row without a visit to justwrite, so it’s the last one for now.`,
+    keep: "Keep them coming",
+    isKept: "Reminder on",
+    isKeptWhat: "The theme of the day will keep coming at 8 a.m. in Brasília (UTC−3).",
     off: "Turn the reminder off",
     isOff: "Reminder off",
     isOffWhat: "You won’t get the theme by email anymore. To turn it back on, go to your account.",

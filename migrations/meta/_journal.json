@@ -134,6 +134,13 @@
       "when": 1798076064844,
       "tag": "0018_reminder_answered",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798078934071,
+      "tag": "0019_reminder_pause",
+      "breakpoints": true
     }
   ]
 }

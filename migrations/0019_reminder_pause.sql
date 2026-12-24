@@ -1,0 +1,1 @@
+ALTER TABLE `user` ADD `reminders_unseen` integer DEFAULT 0 NOT NULL;

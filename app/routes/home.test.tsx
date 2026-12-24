@@ -17,7 +17,7 @@ function render(loaderData: LoaderData, actionData?: ActionData) {
   const hydrationData = { loaderData: { home: loaderData }, actionData: actionData && { home: actionData } };
   return renderToStaticMarkup(<Stub hydrationData={hydrationData} />);
 }
-const ANSWERED = { address: "ana@x.com", provider: "github" as const, reminder: false, answered: true };
+const ANSWERED = { address: "ana@x.com", provider: "github" as const, reminder: false, answered: true, paused: false };
 const PROMPT = {
   id: 7,
   language: "pt-BR" as const,
@@ -252,6 +252,7 @@ test("the reminder is offered until answered, and says where it goes or who conf
   expect(home({ answered: false })).toContain("Ele chega às 8h de Brasília em ana@x.com");
   expect(home({ answered: false, address: null })).toContain("o GitHub confirma o seu endereço");
   expect(home({})).not.toContain("Quer receber");
+  expect(home({ answered: false, paused: true })).toContain("está pausado");
   // One strip says both things to who has not answered; everyone gets the way to the policy.
   for (const answered of [true, false]) expect(home({ answered }, true)).toContain('href="/privacidade"');
   expect(home({ answered: false }, true).match(/class="pendente/g)).toHaveLength(1);
