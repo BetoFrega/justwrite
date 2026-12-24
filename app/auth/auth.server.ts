@@ -20,15 +20,15 @@ const withoutTokens = <T extends object>(account: T) => ({
 
 export const hasGoogle = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 
-/** `onIdentity` hears which provider account a callback came back with. */
-export function createAuth(env: Env, onIdentity?: (provider: Provider, accountId: string) => void) {
+/** `onIdentity` hears which provider account a callback came back with, before anything is written; throwing refuses it. */
+export function createAuth(env: Env, onIdentity?: (provider: Provider, accountId: string) => Promise<void>) {
   if ((env.BETTER_AUTH_SECRET ?? "").length < 32) {
     throw new Error("BETTER_AUTH_SECRET must have at least 32 characters.");
   }
   const origin = new URL(env.BETTER_AUTH_URL).origin;
   // Runs before Better Auth looks for the user, so a confirmed address finds who already has it.
   const withEmail = async <T extends object>(provider: Provider, id: string, fields: T, confirmed?: string) => {
-    onIdentity?.(provider, id);
+    await onIdentity?.(provider, id);
     if (!confirmed) return fields;
     const email = confirmed.trim().toLowerCase();
     await replaceHash(env.DB, env.BETTER_AUTH_SECRET, email);

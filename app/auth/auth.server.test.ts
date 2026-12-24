@@ -189,6 +189,37 @@ test("a row that still holds the hash of the address is found by the other provi
   await env.DB.prepare("DELETE FROM user").run();
 });
 
+test("who is signed in can confirm a missing address with the login they already use", async () => {
+  const signedIn = cookieHeader(await returnFromGoogle(await startGoogle("sign-in/social", "10.0.8.1"), "960", "10.0.8.1"));
+  const body = JSON.stringify({ provider: "google", confirmEmail: true, callbackURL: "https://evil.example" });
+  const start = await post("link-social", "10.0.8.2", { "Content-Type": "application/json", Cookie: signedIn }, body, withGoogle());
+  const back = await returnFromGoogle(start, "960", "10.0.8.2", { email: "ana@x.com", email_verified: true }, signedIn);
+  expect(back.headers.get("Location")).toBe("/conta");
+  expect((await env.DB.prepare("SELECT email FROM user").all()).results).toEqual([{ email: "ana@x.com" }]);
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
+test("another account of a provider they already use is refused, and nothing changes", async () => {
+  const signIn = async (sub: string, ip: string) => cookieHeader(await returnFromGoogle(await startGoogle("sign-in/social", ip), sub, ip));
+  const mine = await signIn("970", "10.0.9.1");
+  const accounts = () => env.DB.prepare("SELECT account_id, user_id FROM account ORDER BY account_id").all().then((r) => r.results);
+  const comeBackAs = async (sub: string, ip: string) => {
+    const start = await startGoogle("link-social", ip, mine);
+    return (await returnFromGoogle(start, sub, ip, { email: "ana@x.com", email_verified: true }, mine)).headers.get("Location");
+  };
+  const before = await accounts();
+  expect(await comeBackAs("971", "10.0.9.2")).toBe("/conta?erro=outra");
+  expect(await accounts()).toEqual(before);
+
+  // Nor does it join them when the other one already opens an account here.
+  await signIn("972", "10.0.9.3");
+  const both = await accounts();
+  expect(await comeBackAs("972", "10.0.9.4")).toBe("/conta?erro=outra");
+  expect(await accounts()).toEqual(both);
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM user WHERE email = 'ana@x.com'").first("n")).toBe(0);
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
 test("an address two used accounts already share changes neither", async () => {
   const address = { email: "ana@x.com", email_verified: true };
   const google = async (ip: string) => userOf(await returnFromGoogle(await startGoogle("sign-in/social", ip), "910", ip, address));

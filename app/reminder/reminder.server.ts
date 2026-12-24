@@ -1,3 +1,4 @@
+import type { Provider } from "~/auth/connect.server";
 import { NO_ADDRESS } from "~/auth/email.server";
 import { DEFAULT_LANGUAGE, type Language, LANGUAGES } from "~/domain/language";
 import { EMAIL as CONTACT } from "~/legal/contact";
@@ -9,21 +10,31 @@ export const MAX_REMINDERS_PER_DAY = 300;
 const BATCH = 10;
 const FROM = { email: "lembrete@justwrite.frega.dev", name: "justwrite" };
 
-/** Where the site can write to the user, if anywhere, and whether they want the daily reminder. */
+/**
+ * Where the site can write to the user, if anywhere, whether they want the daily reminder, and whether
+ * that is settled: a yes with no address yet is not. `provider` is a sign-in of theirs, which can confirm a missing address.
+ */
 export async function mailSettings(d1: D1Database, userId: string) {
   const row = await d1
-    .prepare("SELECT email, daily_reminder AS reminder FROM user WHERE id = ?1")
+    .prepare(
+      `SELECT email, daily_reminder AS reminder, daily_reminder OR reminder_answered AS answered,
+         (SELECT min(provider_id) FROM account WHERE user_id = ?1) AS provider
+       FROM user WHERE id = ?1`,
+    )
     .bind(userId)
-    .first<{ email: string; reminder: number }>();
-  return { address: row && !row.email.endsWith(NO_ADDRESS) ? row.email : null, reminder: row?.reminder === 1 };
+    .first<{ email: string; reminder: number; answered: number; provider: Provider | null }>();
+  const address = row && !row.email.endsWith(NO_ADDRESS) ? row.email : null;
+  const reminder = row?.reminder === 1;
+  return { address, provider: row?.provider ?? "github", reminder, answered: row?.answered === 1 && (!reminder || address !== null) };
 }
+export type MailSettings = Awaited<ReturnType<typeof mailSettings>>;
 
 /** `language` is the page's: the reminder comes in it when the user never picked one. */
 export const turnReminderOn = (d1: D1Database, userId: string, language: Language) =>
-  d1.prepare("UPDATE user SET daily_reminder = 1, language = coalesce(language, ?2) WHERE id = ?1").bind(userId, language).run();
+  d1.prepare("UPDATE user SET daily_reminder = 1, reminder_answered = 1, language = coalesce(language, ?2) WHERE id = ?1").bind(userId, language).run();
 
 export const turnReminderOff = (d1: D1Database, userId: string) =>
-  d1.prepare("UPDATE user SET daily_reminder = 0 WHERE id = ?1").bind(userId).run();
+  d1.prepare("UPDATE user SET daily_reminder = 0, reminder_answered = 1 WHERE id = ?1").bind(userId).run();
 
 const encoder = new TextEncoder();
 const linkKey = (env: Env) =>

@@ -136,6 +136,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     freeLeft: 1,
     paidLeft: 5,
     credits: 2,
+    mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true },
     roasts: [],
     ...changes,
   };
@@ -150,6 +151,13 @@ const stops = (html: string) =>
     text: a.replace(/^[^>]*>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
     current: a.includes("aria-current"),
   }));
+
+test("a sent text offers the reminder until answered; a draft does not", () => {
+  const mail = { address: "bia@x.com", provider: "github" as const, reminder: false, answered: false };
+  expect(page("", { mail })).toContain("Quer receber o tema do dia por e-mail?");
+  expect(page("")).not.toContain("Quer receber");
+  expect(page("", { mail, versions: [], state: { status: "draft", closesAt: null } })).not.toContain("Quer receber");
+});
 
 test("a locked text opens on its last version, whole, with its roast and no editor", () => {
   const html = page("", {

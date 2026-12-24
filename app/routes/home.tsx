@@ -8,6 +8,8 @@ import { settleCredits } from "~/credits/credits.server";
 import { shownPrompt } from "~/domain/prompt";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
+import { ReminderOffer } from "~/reminder/offer";
+import { mailSettings } from "~/reminder/reminder.server";
 import { freeRoastsLeft } from "~/roast/roast.server";
 import { orKeepEditor } from "~/texts/editor.client-action";
 import { countPending, countPublic, hasWaived } from "~/texts/public.server";
@@ -54,7 +56,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const prompt = await getTodaysPrompt(env.DB, language, now);
   const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
   if (!user) return { user: null, google: hasGoogle(env), failed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
-  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, signIns] = await Promise.all([
+  const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, signIns, mail] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
     getUnfinishedText(env.DB, user.id, prompt.id, now),
     settleCredits(env.DB, user.id, now),
@@ -63,10 +65,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     countPublic(env.DB, prompt.id),
     hasWaived(env.DB, user.id, prompt.id),
     signInsOf(env, user.id),
+    mailSettings(env.DB, user.id),
   ]);
   return {
     user: { id: user.id, name: user.name, credits, freeLeft, toReview },
     unfinished,
+    mail,
     emailNotice: user.createdAt.getTime() < EMAIL_KEPT.signedUpBefore && now.getTime() < EMAIL_KEPT.tellUntil,
     // Until the first text, a new account may be the second one of someone who signed in the other way.
     otherSignIn:
@@ -106,7 +110,7 @@ export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: Shou
 export default function Home({ loaderData, actionData }: Route.ComponentProps) {
   const t = useStrings();
   if (!loaderData.user) return <Landing {...loaderData} prompt={loaderData.today.prompt} />;
-  const { user, unfinished, emailNotice, otherSignIn, today } = loaderData;
+  const { user, unfinished, mail, emailNotice, otherSignIn, today } = loaderData;
   return (
     <>
       <SiteHeader nav>
@@ -116,7 +120,8 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         <SignOut />
       </SiteHeader>
       <main>
-        {emailNotice && (
+        <ReminderOffer mail={mail} news={emailNotice} />
+        {emailNotice && mail.answered && (
           <div className="pendente">
             <p>{t.reminder.addressKept}</p>
             <Link to="/privacidade">{t.reminder.whatChanged}</Link>

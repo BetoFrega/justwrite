@@ -12,7 +12,9 @@ export async function postAuth(path: string, body: object) {
   return response.json() as Promise<{ url?: string }>;
 }
 
-export async function goToProvider(path: "sign-in/social" | "link-social", provider: Provider) {
-  const { url } = await postAuth(path, { provider });
+/** "confirm-email" is for who is signed in: the provider they already use tells the site their address. */
+export async function goToProvider(to: "sign-in/social" | "link-social" | "confirm-email", provider: Provider) {
+  const confirmEmail = to === "confirm-email";
+  const { url } = await postAuth(confirmEmail ? "link-social" : to, { provider, confirmEmail });
   if (url) window.location.assign(url);
 }

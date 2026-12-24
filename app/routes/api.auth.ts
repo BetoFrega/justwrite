@@ -1,8 +1,9 @@
+import { getOAuthState } from "better-auth/api";
 import { redirect } from "react-router";
 
 import { createAuth, hasGoogle, LOGIN_ERROR_URL } from "~/auth/auth.server";
 import type { Provider } from "~/auth/connect.server";
-import { joinUsers, userWith } from "~/auth/join.server";
+import { joinUsers, usesAnother, userWith } from "~/auth/join.server";
 import { envContext } from "~/context";
 import type { Route } from "./+types/api.auth";
 
@@ -14,13 +15,15 @@ const CALLBACKS = ["/api/auth/callback/github", "/api/auth/callback/google"];
 // Only these Better Auth endpoints are reachable over HTTP; everything else is 404.
 const PUBLIC_AUTH_PATHS = new Set([SIGN_IN, CONNECT, ...CALLBACKS, "/api/auth/sign-out"]);
 
-/** Only the choice of provider is read from the client: it cannot add scopes, parameters or redirect targets. */
+/** Only the provider and one of our two pages to return to are read from the client: it cannot add scopes, parameters or redirect targets. */
 async function startBody(request: Request, env: Env, connect: boolean): Promise<string> {
-  const body: unknown = await request.json().catch(() => null);
-  const google = hasGoogle(env) && (body as { provider?: unknown } | null)?.provider === "google";
+  const body = (await request.json().catch(() => null)) as { provider?: unknown; confirmEmail?: unknown } | null;
+  const google = hasGoogle(env) && body?.provider === "google";
   const provider = google ? "google" : "github";
   return JSON.stringify(
-    connect ? { provider, callbackURL: CONNECTED_URL, errorCallbackURL: "/conta?erro=conexao" } : { provider, callbackURL: "/" },
+    connect
+      ? { provider, callbackURL: body?.confirmEmail === true ? "/conta" : CONNECTED_URL, errorCallbackURL: "/conta?erro=conexao" }
+      : { provider, callbackURL: "/" },
   );
 }
 
@@ -33,7 +36,16 @@ async function handle({ request, context }: Route.LoaderArgs | Route.ActionArgs)
     return new Response("Too Many Requests", { status: 429 });
   }
   let identity: [Provider, string] | undefined;
-  const auth = createAuth(env, (...from) => (identity = from));
+  let refused = false;
+  const auth = createAuth(env, async (...from) => {
+    identity = from;
+    // Someone signed in came to connect or confirm. A second account of the same provider would open
+    // theirs too, with nothing on /conta to show it: it may be another person's, left open in the browser.
+    const link = (await getOAuthState())?.link;
+    if (!link || !(await usesAnother(env.DB, link.userId, ...from))) return;
+    refused = true;
+    throw new Error("Outra conta do mesmo provedor.");
+  });
   if ((pathname === SIGN_IN || pathname === CONNECT) && request.method === "POST") {
     const headers = new Headers(request.headers);
     headers.set("Content-Type", "application/json");
@@ -42,6 +54,7 @@ async function handle({ request, context }: Route.LoaderArgs | Route.ActionArgs)
     return auth.handler(new Request(request.url, { method: "POST", headers, body }));
   }
   const response = await auth.handler(request);
+  if (refused) return redirect("/conta?erro=outra");
   // Only connecting ends in this error: the provider account already opens another account.
   if (identity && response.headers.get("Location")?.includes("error=account_already_linked_to_different_user")) {
     const session = await auth.api.getSession({ headers: request.headers });

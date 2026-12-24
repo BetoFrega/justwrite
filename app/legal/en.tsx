@@ -39,7 +39,7 @@ export const Privacy = () => (
         roasts, and the reasons you give when you report a piece or ask for a review.
       </li>
       <li>
-        <strong>How you use your account:</strong> your language, whether the daily reminder is on, credits earned and spent, the pieces you published,
+        <strong>How you use your account:</strong> your language, your answer to the daily reminder, credits earned and spent, the pieces you published,
         and the themes you gave up.
       </li>
       <li>
@@ -156,7 +156,7 @@ export const Privacy = () => (
     <p>When this policy changes, so does the date at the top. We’ll also announce important changes on the site.</p>
     <p>
       In December 2026, we started keeping your email address and offering the daily reminder. Before that, we kept
-      only a code computed from the address. Yours is stored the next time you sign in.
+      only a code computed from the address. Yours is stored the next time you sign in or when you turn the reminder on.
     </p>
   </>
 );

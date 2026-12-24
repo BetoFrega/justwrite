@@ -11,6 +11,15 @@ export const userWith = (d1: D1Database, provider: string, accountId: string) =>
     .bind(provider, accountId)
     .first<string>("id");
 
+/** Whether this user signs in to the provider with accounts of theirs, but not with this one. */
+export async function usesAnother(d1: D1Database, userId: string, provider: string, accountId: string): Promise<boolean> {
+  const { results } = await d1
+    .prepare("SELECT account_id AS id FROM account WHERE user_id = ?1 AND provider_id = ?2")
+    .bind(userId, provider)
+    .all<{ id: string }>();
+  return results.length > 0 && !results.some(({ id }) => id === accountId);
+}
+
 /**
  * Joins two accounts of one person, who must have proved to own both. The unused one is deleted, welcome
  * credits included, and its logins and sessions open the other; `a` goes when neither was used. False, with

@@ -29,6 +29,8 @@ export const user = sqliteTable("user", {
   // Null when GitHub sent no valid date; a later PR denies the signup bonus then.
   githubCreatedAt: integer("github_created_at", { mode: "timestamp_ms" }),
   dailyReminder: integer("daily_reminder", { mode: "boolean" }).notNull().default(false),
+  // Said yes or no to the reminder: the pages no longer offer it.
+  reminderAnswered: integer("reminder_answered", { mode: "boolean" }).notNull().default(false),
   ...timestamps,
 });
 

@@ -3,9 +3,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { envContext } from "~/context";
 import { getTodaysPrompt } from "~/prompts/queue.server";
+import { action as answer } from "~/routes/conta.lembrete";
 import * as offPage from "~/routes/lembrete";
 import { startPlatform } from "~/testing/platform";
 import { mailSettings, MAX_REMINDERS_PER_DAY, offLink, sendReminders, turnReminderOn } from "./reminder.server";
+
+vi.mock("~/auth/auth.server", async (original) => ({
+  ...(await original<typeof import("~/auth/auth.server")>()),
+  requireUser: async () => ({ id: "ana", language: null }),
+}));
 
 type Mail = { to: string; subject: string; text: string; html: string; headers: Record<string, string> };
 
@@ -112,4 +118,30 @@ test("the link in the email turns the reminder off only when posted, and only fo
 
   await offPage.action(args(link, "POST"));
   expect([await reminderOf("ana"), await reminderOf("bia")]).toEqual([false, true]);
+});
+
+test("a yes or a no is an answer, and only our own pages can give it", async () => {
+  await signUp("ana");
+  const context = new RouterContextProvider();
+  context.set(envContext, env);
+  const say = (quer: string, Origin: string = env.BETTER_AUTH_URL) =>
+    answer({
+      request: new Request("https://x/conta/lembrete", { method: "POST", body: new URLSearchParams({ quer }), headers: { Origin } }),
+      context,
+      params: {},
+    } as unknown as Parameters<typeof answer>[0]);
+  const settings = async () => {
+    const { reminder, answered } = await mailSettings(env.DB, "ana");
+    return { reminder, answered };
+  };
+  await expect(say("sim", "https://evil.example")).rejects.toMatchObject({ init: { status: 403 } });
+  await expect(say("talvez")).rejects.toMatchObject({ init: { status: 400 } });
+  expect(await settings()).toEqual({ reminder: false, answered: false });
+  await say("nao");
+  expect(await settings()).toEqual({ reminder: false, answered: true });
+  await say("sim");
+  expect(await settings()).toEqual({ reminder: true, answered: true });
+  // Without an address, a yes is asked again until one is confirmed.
+  await env.DB.prepare("UPDATE user SET email = 'google-1@justwrite.invalid'").run();
+  expect(await settings()).toEqual({ reminder: true, answered: false });
 });
