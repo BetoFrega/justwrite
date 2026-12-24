@@ -1,0 +1,1 @@
+ALTER TABLE `user` ADD `daily_reminder` integer DEFAULT false NOT NULL;

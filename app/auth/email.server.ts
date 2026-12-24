@@ -1,15 +1,18 @@
 import { joinUsers, userWith } from "./join.server";
 
+/** Users without a confirmed address have a synthetic, undeliverable one here (RFC 2606). */
+export const NO_ADDRESS = "@justwrite.invalid";
+
 /**
- * What the user row keeps of an address the provider confirmed: a keyed hash, never the address. It
- * lets a sign-in with the other provider find the same person. The domain is undeliverable (RFC 2606).
+ * On 2026-12-23 rows held this keyed hash of the address. The first sign-in with either provider puts the
+ * address in its place, so that person is still recognized.
  */
-export async function hashedEmail(secret: string, address: string): Promise<string> {
+export async function replaceHash(d1: D1Database, secret: string, email: string) {
   const bytes = new TextEncoder();
   const algorithm = { name: "HMAC", hash: "SHA-256" };
   const key = await crypto.subtle.importKey("raw", bytes.encode(`email:${secret}`), algorithm, false, ["sign"]);
-  const hash = await crypto.subtle.sign("HMAC", key, bytes.encode(address.trim().toLowerCase()));
-  return `${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("")}@justwrite.invalid`;
+  const hash = Buffer.from(await crypto.subtle.sign("HMAC", key, bytes.encode(email))).toString("hex");
+  await d1.prepare("UPDATE OR IGNORE user SET email = ?2 WHERE email = ?1").bind(hash + NO_ADDRESS, email).run();
 }
 
 /**

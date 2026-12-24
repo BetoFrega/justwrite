@@ -18,6 +18,7 @@ const timestamps = {
 export const user = sqliteTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  // The address the last sign-in confirmed, or a synthetic one ending in NO_ADDRESS.
   email: text("email").notNull().unique(),
   emailVerified: integer("email_verified", { mode: "boolean" }).notNull(),
   image: text("image"),
@@ -27,6 +28,7 @@ export const user = sqliteTable("user", {
   githubLogin: text("github_login").notNull(),
   // Null when GitHub sent no valid date; a later PR denies the signup bonus then.
   githubCreatedAt: integer("github_created_at", { mode: "timestamp_ms" }),
+  dailyReminder: integer("daily_reminder", { mode: "boolean" }).notNull().default(false),
   ...timestamps,
 });
 

@@ -5,8 +5,10 @@ import { signInsOf } from "~/auth/connect.server";
 import { deleteAccount } from "~/auth/delete-account.server";
 import { cleanName, MAX_NAME_CODE_POINTS } from "~/auth/github-profile";
 import { envContext } from "~/context";
+import { mailSettings, turnReminderOff, turnReminderOn } from "~/reminder/reminder.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { ConfirmDelete } from "~/ui/confirm-delete";
+import { requestLanguage } from "~/ui/language.server";
 import { goToProvider, PROVIDER_NAMES } from "~/ui/providers";
 import { SignOut } from "~/ui/sign-out";
 import { SiteHeader } from "~/ui/site-header";
@@ -25,6 +27,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return {
     name: user?.name ?? null,
     signIns: user ? await signInsOf(env, user.id) : [],
+    mail: user ? await mailSettings(env.DB, user.id) : null,
     notice: connectNotice(searchParams),
   };
 }
@@ -47,6 +50,12 @@ export async function action({ request, context }: Route.ActionArgs) {
     // Drafts not saved yet wait in this browser's storage.
     return redirect("/conta?excluida", { status: 303, headers: { "Clear-Site-Data": '"storage"' } });
   }
+  if (fields.intent === "ligar-lembrete" || fields.intent === "desligar-lembrete") {
+    requireFields(fields, ["intent"]);
+    if (fields.intent === "ligar-lembrete") await turnReminderOn(env.DB, user.id, requestLanguage(request, user));
+    else await turnReminderOff(env.DB, user.id);
+    return { saved: false };
+  }
   requireFields(fields, ["intent", "nome"]);
   const name = cleanName(fields.nome);
   if (fields.intent !== "nome" || !name) throw data("Pedido inválido.", { status: 400 });
@@ -54,8 +63,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   return { saved: true };
 }
 
-export default function Account({ loaderData: { name, signIns, notice }, actionData }: Route.ComponentProps) {
-  const { account: t, connect } = useStrings();
+export default function Account({ loaderData: { name, signIns, mail, notice }, actionData }: Route.ComponentProps) {
+  const { account: t, connect, reminder } = useStrings();
   if (name === null) {
     return (
       <>
@@ -85,7 +94,7 @@ export default function Account({ loaderData: { name, signIns, notice }, actionD
               <button type="submit" className="btn vazado">
                 {t.saveName}
               </button>
-              <span role="status">{actionData && t.nameSaved}</span>
+              <span role="status">{actionData?.saved && t.nameSaved}</span>
             </Form>
           </div>
         </section>
@@ -106,6 +115,44 @@ export default function Account({ loaderData: { name, signIns, notice }, actionD
                   )}
                 </li>
               ))}
+            </ul>
+          </div>
+        </section>
+        <section>
+          <h2>{reminder.heading}</h2>
+          <div>
+            {mail?.address ? (
+              <>
+                <p>
+                  <b>{mail.address}</b>
+                </p>
+                <p>{reminder.addressWhy}</p>
+              </>
+            ) : (
+              <p>{reminder.noAddress}</p>
+            )}
+            <ul className="logins">
+              <li>
+                <div>
+                  <b>{reminder.daily}</b>
+                  <p>{reminder.dailyWhat}</p>
+                </div>
+                {mail?.address && (
+                  <Form method="post">
+                    <input type="hidden" name="intent" value={mail.reminder ? "desligar-lembrete" : "ligar-lembrete"} />
+                    <button type="submit" className="btn vazado">
+                      {mail.reminder ? reminder.turnOff : reminder.turnOn}
+                    </button>
+                  </Form>
+                )}
+              </li>
+              <li>
+                <div>
+                  <b>{reminder.notices}</b>
+                  <p>{reminder.noticesWhat}</p>
+                </div>
+                <span>{reminder.always}</span>
+              </li>
             </ul>
           </div>
         </section>

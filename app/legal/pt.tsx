@@ -29,15 +29,15 @@ export const Privacy = () => (
         <strong>Do Google:</strong> o número da sua conta e o nome.
       </li>
       <li>
-        <strong>Do seu e-mail:</strong> só um código calculado a partir dele, que não mostra o endereço. O site lê o
-        e-mail confirmado quando você entra, e o código permite reconhecer que o GitHub e o Google são da mesma pessoa.
+        <strong>O seu e-mail:</strong> o endereço confirmado pelo GitHub ou pelo Google no seu último login. Ele serve
+        para reconhecer que os dois logins são da mesma pessoa e para mandar os e-mails descritos abaixo.
       </li>
       <li>
         <strong>O que você escreve:</strong> rascunhos, versões enviadas, críticas recebidas, votos e comentários sobre
         críticas e os motivos das denúncias e dos pedidos de revisão que fizer.
       </li>
       <li>
-        <strong>O uso da conta:</strong> idioma escolhido, créditos ganhos e gastos, textos publicados e temas de que
+        <strong>O uso da conta:</strong> idioma escolhido, lembrete diário ligado ou desligado, créditos ganhos e gastos, textos publicados e temas de que
         você abriu mão.
       </li>
       <li>
@@ -46,8 +46,15 @@ export const Privacy = () => (
       </li>
     </ul>
     <p>
-      O site não guarda o seu endereço de e-mail e não manda mensagens para você. A sua senha nunca passa pelo justwrite, que também
+      A sua senha nunca passa pelo justwrite, que também
       não guarda acesso às suas contas do GitHub e do Google.
+    </p>
+
+    <h2>Os e-mails que você recebe</h2>
+    <p>
+      O lembrete com o tema do dia só chega se você ligar, e cada um traz um link para desligar. Fora ele, o site só
+      escreve para avisar de algo importante sobre a conta, como uma mudança nos termos. Nenhum e-mail traz anúncio, e
+      os outros usuários não veem o seu endereço.
     </p>
 
     <h2>Quem pode ler os seus textos</h2>
@@ -64,7 +71,7 @@ export const Privacy = () => (
     <h2>Quem recebe os seus dados</h2>
     <ul>
       <li>
-        <strong>Cloudflare:</strong> hospeda o site, o banco de dados e os registros técnicos. Quando a Anthropic não
+        <strong>Cloudflare:</strong> hospeda o site, o banco de dados e os registros técnicos, e entrega os e-mails. Quando a Anthropic não
         responde, ela também roda os modelos de reserva que escrevem a crítica, o DeepSeek e o GLM. As empresas que
         criaram esses dois modelos não recebem o texto.
       </li>
@@ -88,7 +95,7 @@ export const Privacy = () => (
       site não funciona. Fora elas, os dados só são entregues a alguém por obrigação legal.
     </p>
     <p>
-      Os dados recebidos do Google só servem para o login, para reconhecer a sua conta e para mostrar o seu nome. Eles não são vendidos, não são
+      Os dados recebidos do Google só servem para o login, para reconhecer a sua conta, para mostrar o seu nome e para mandar os e-mails descritos acima. Eles não são vendidos, não são
       usados em anúncios e não treinam modelos.
     </p>
 
@@ -144,6 +151,10 @@ export const Privacy = () => (
 
     <h2>Mudanças</h2>
     <p>Quando esta política mudar, a data no topo muda junto. Uma mudança importante também é avisada no site.</p>
+    <p>
+      Em dezembro de 2026, o site passou a guardar o seu endereço de e-mail e a oferecer o lembrete diário. Antes,
+      guardava só um código calculado a partir dele. O endereço entra na próxima vez que você fizer login.
+    </p>
   </>
 );
 

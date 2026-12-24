@@ -1,6 +1,7 @@
 import { createRequestHandler, RouterContextProvider } from "react-router";
 
 import { envContext, executionContext, nonceContext } from "~/context";
+import { sendReminders } from "~/reminder/reminder.server";
 import { newNonce, withSecurityHeaders } from "./security-headers";
 
 export { PromptGenerator } from "./prompt-generator";
@@ -18,5 +19,9 @@ export default {
     const nonce = newNonce();
     context.set(nonceContext, nonce);
     return withSecurityHeaders(await requestHandler(request, context), nonce, { dev: import.meta.env.DEV });
+  },
+  /** The daily reminder: the cron in wrangler.jsonc. */
+  scheduled(_event, env, ctx) {
+    ctx.waitUntil(sendReminders(env, new Date()));
   },
 } satisfies ExportedHandler<Env>;

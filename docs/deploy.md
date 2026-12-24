@@ -138,6 +138,17 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 
 **Desfazer:** `npx wrangler secret delete GOOGLE_CLIENT_ID` esconde o botão. Quem já entrou com Google fica sem acesso à própria conta até o segredo voltar, quando a sessão acabar.
 
+## Envio de e-mail
+
+O lembrete diário sai de `lembrete@justwrite.frega.dev` pelo Cloudflare Email Sending (Workers Paid). Sem estes passos, cada envio falha com um evento `reminder_failed` nos logs.
+
+1. Em https://dash.cloudflare.com/?to=/:account/email-service/sending, clique em **Onboard Domain** e escolha `justwrite.frega.dev`. A Cloudflare cria os registros MX, SPF, DKIM e DMARC só nesse subdomínio; o e-mail de `frega.dev` não muda.
+2. Espere os registros aparecerem como configurados em **Settings** (em geral, 5 a 15 minutos).
+
+**Confira:** às 8h de Brasília, os logs do Worker trazem um evento `reminders_sent` por idioma, com `failed` em 0.
+
+**Desfazer:** remova o domínio em **Email Sending**. Os lembretes param.
+
 ## 8. Suíte de injeção contra os modelos (pendente)
 
 A suíte de prompt injection (`scripts/roast-injection-live.ts`) roda as 37 chamadas contra cada modelo de `ROAST_MODELS`, mas ainda não rodou inteira contra eles: os resultados em `docs/roast-injection-results.md` são do Gemma, um modelo anterior. Em 2026-12-22, parte dos casos rodou no Sonnet e nenhum ataque funcionou: 14 com as instruções novas em português e 22 com as anteriores. O caso `html-script` foi barrado pelo AI Gateway nas duas vezes. DeepSeek e glm-5.3 não foram testados. Ela custa dinheiro (estimativa: até ~US$ 2,80 por rodada, ~US$ 1,85 dele no Sonnet), então você decide quando. Rode de novo sempre que a lista de modelos mudar. O comando está no começo do script; ele precisa de um token da API com permissão de Workers AI e de AI Gateway (Run).

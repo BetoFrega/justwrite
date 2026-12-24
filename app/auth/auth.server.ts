@@ -6,7 +6,7 @@ import { redirect } from "react-router";
 import * as schema from "~/db/schema";
 import { type Language, LANGUAGES } from "~/domain/language";
 import type { Provider } from "./connect.server";
-import { hashedEmail, storeEmail } from "./email.server";
+import { replaceHash, storeEmail } from "./email.server";
 import { fetchGithubProfile, githubProfileToUser } from "./github-profile";
 import { googleProfileToUser } from "./google-profile";
 
@@ -30,7 +30,8 @@ export function createAuth(env: Env, onIdentity?: (provider: Provider, accountId
   const withEmail = async <T extends object>(provider: Provider, id: string, fields: T, confirmed?: string) => {
     onIdentity?.(provider, id);
     if (!confirmed) return fields;
-    const email = await hashedEmail(env.BETTER_AUTH_SECRET, confirmed);
+    const email = confirmed.trim().toLowerCase();
+    await replaceHash(env.DB, env.BETTER_AUTH_SECRET, email);
     await storeEmail(env.DB, provider, id, email);
     return { ...fields, email };
   };
@@ -81,8 +82,8 @@ export function createAuth(env: Env, onIdentity?: (provider: Provider, accountId
       // OAuth state lives in an encrypted cookie: starting a sign-in writes nothing to D1.
       storeStateStrategy: "cookie",
       // A sign-in whose email matches a user joins them: the same person with the other provider, or a
-      // row a partial sign-up left without its account. Safe only because the email is either the hash
-      // of an address the provider confirmed or synthetic, keyed by the provider and its id.
+      // row a partial sign-up left without its account. Safe only because the email is either an
+      // address the provider confirmed or synthetic, keyed by the provider and its id.
       // allowDifferentEmails is for a signed-in user connecting a provider where they use another address.
       accountLinking: { trustedProviders: ["github", "google"], requireLocalEmailVerified: false, allowDifferentEmails: true },
     },

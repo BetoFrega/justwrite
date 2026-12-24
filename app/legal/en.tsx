@@ -31,16 +31,15 @@ export const Privacy = () => (
         <strong>From Google:</strong> your account number and name.
       </li>
       <li>
-        <strong>From your email:</strong> only a code computed from it, which doesn’t show the address. We read your
-        confirmed email when you sign in, and the code lets us recognize that a GitHub account and a Google account
-        belong to the same person.
+        <strong>Your email address:</strong> the one GitHub or Google confirmed the last time you signed in. It lets us
+        recognize that both sign-ins belong to the same person and send the emails described below.
       </li>
       <li>
         <strong>What you write:</strong> drafts, submitted versions, the roasts you get, your votes and comments on
         roasts, and the reasons you give when you report a piece or ask for a review.
       </li>
       <li>
-        <strong>How you use your account:</strong> your language, credits earned and spent, the pieces you published,
+        <strong>How you use your account:</strong> your language, whether the daily reminder is on, credits earned and spent, the pieces you published,
         and the themes you gave up.
       </li>
       <li>
@@ -49,8 +48,15 @@ export const Privacy = () => (
       </li>
     </ul>
     <p>
-      We don’t keep your email address and never send you messages. We never see your password, and we don’t keep access to
+      We never see your password, and we don’t keep access to
       your GitHub or Google account.
+    </p>
+
+    <h2>The emails you get</h2>
+    <p>
+      The reminder with the theme of the day comes only if you turn it on, and each one has a link to turn it off. Other
+      than that, we write only when something important about your account changes, like the terms. There are no ads in
+      our emails, and other users never see your address.
     </p>
 
     <h2>Who can read your writing</h2>
@@ -68,7 +74,7 @@ export const Privacy = () => (
     <h2>Who receives your data</h2>
     <ul>
       <li>
-        <strong>Cloudflare</strong> hosts the site, its database, and the technical logs. When Anthropic can’t answer,
+        <strong>Cloudflare</strong> hosts the site, its database, and the technical logs, and delivers our emails. When Anthropic can’t answer,
         it also runs the backup models that write roasts, DeepSeek and GLM. The companies that made those two models
         don’t receive your writing.
       </li>
@@ -91,7 +97,7 @@ export const Privacy = () => (
       without them. Beyond that, we hand over data only when the law requires it.
     </p>
     <p>
-      Data from Google is used only to sign you in, recognize your account, and show your name. It isn’t sold, used for ads, or used to train
+      Data from Google is used only to sign you in, recognize your account, show your name, and send the emails described above. It isn’t sold, used for ads, or used to train
       models.
     </p>
 
@@ -148,6 +154,10 @@ export const Privacy = () => (
 
     <h2>Changes</h2>
     <p>When this policy changes, so does the date at the top. We’ll also announce important changes on the site.</p>
+    <p>
+      In December 2026, we started keeping your email address and offering the daily reminder. Before that, we kept
+      only a code computed from the address. Yours is stored the next time you sign in.
+    </p>
   </>
 );
 
