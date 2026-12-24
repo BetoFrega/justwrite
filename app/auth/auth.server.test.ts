@@ -189,6 +189,22 @@ test("a row that still holds the hash of the address is found by the other provi
   await env.DB.prepare("DELETE FROM user").run();
 });
 
+test("a sign-in that began at a page of ours ends there, never at another site", async () => {
+  const landing = async (back: string, ip: string) => {
+    const start = await post("sign-in/social", ip, { "Content-Type": "application/json" }, JSON.stringify({ provider: "google", back }), withGoogle());
+    return (await returnFromGoogle(start, "970", ip)).headers.get("Location");
+  };
+  expect(await landing("/textos/5?versao=2", "10.0.9.1")).toBe("/textos/5?versao=2");
+  expect(await landing("https://evil.example/", "10.0.9.2")).toBe("/");
+  // Refused at the provider, the page is still known for the next try.
+  const start = await post("sign-in/social", "10.0.9.3", { "Content-Type": "application/json" }, JSON.stringify({ provider: "google", back: "/conta" }), withGoogle());
+  const headers = { Cookie: cookieHeader(start) };
+  const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state");
+  const refused = await callAuthRoute(`callback/google?error=access_denied&state=${state}`, { method: "GET", ip: "10.0.9.3", headers }, withGoogle());
+  expect(refused.headers.get("Location")).toBe("/?erro=login&volta=%2Fconta&error=access_denied");
+  await env.DB.prepare("DELETE FROM user").run();
+});
+
 test("who is signed in can confirm a missing address with the login they already use", async () => {
   const signedIn = cookieHeader(await returnFromGoogle(await startGoogle("sign-in/social", "10.0.8.1"), "960", "10.0.8.1"));
   const body = JSON.stringify({ provider: "google", confirmEmail: true, callbackURL: "https://evil.example" });

@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Form } from "react-router";
 
 import type { Language } from "~/domain/language";
@@ -12,16 +12,16 @@ import { type SaveState, useDraft } from "./use-draft";
 
 export type Outcome = Pick<Awaited<ReturnType<typeof editorAction>>, "draft" | "result">;
 
-export function stateLabel(state: TextState, t: Strings): string {
+export function stateLabel(state: TextState, t: Strings, now: Date): string {
   if (state.status === "waived") return t.state.waived;
-  if (state.status === "draft") return t.state.draft(state.closesAt && t.dateTime(state.closesAt));
-  return t.state[state.status](t.dateTime(state.status === "closed" ? state.closesAt : state.locksAt));
+  if (state.status === "draft") return t.state.draft(state.closesAt && t.deadline(state.closesAt, now));
+  return t.state[state.status](t.deadline(state.status === "closed" ? state.closesAt : state.locksAt, now));
 }
 
 /** The roasts the writer has. Before the first send, the deadlines and prices wait behind a toggle. */
-export function Terms(props: { sent: boolean; freeLeft: number; credits: number; startBy?: Date | null }) {
-  const { sent, freeLeft, credits, startBy } = props;
-  const { dateTime, terms: t } = useStrings();
+export function Terms(props: { sent: boolean; freeLeft: number; credits: number; now: Date; startBy?: Date | null }) {
+  const { sent, freeLeft, credits, now, startBy } = props;
+  const { deadline, terms: t } = useStrings();
   const more = credits > 0 ? t.extra(credits) : t.tomorrow;
   return (
     <>
@@ -31,7 +31,7 @@ export function Terms(props: { sent: boolean; freeLeft: number; credits: number;
       {!sent && (
         <details>
           <summary>{t.details}</summary>
-          {startBy && <p>{t.startBy(dateTime(startBy))}</p>}
+          {startBy && <p>{t.startBy(deadline(startBy, now))}</p>}
           <p>{t.window}</p>
           <p>{more}</p>
         </details>
@@ -215,6 +215,12 @@ export function WritingDesk(props: {
   const { desk, prompt, unchanged } = props;
   const t = useStrings().editor;
   const lang = useLangOf(prompt.language);
+  // A send refused for a missing field leads to it: on phones the title is off screen.
+  const missing = desk.problem && desk.problem !== "offline" && "error" in desk.problem ? desk.problem.error : undefined;
+  useEffect(() => {
+    const field = missing === "title_missing" ? "title" : missing === "body_missing" ? "body" : undefined;
+    if (field) document.querySelector<HTMLElement>(`[form="${FORM}"][name="${field}"]`)?.focus();
+  }, [missing]);
   return (
     <>
       <Form method="post" encType="multipart/form-data" id={FORM}>

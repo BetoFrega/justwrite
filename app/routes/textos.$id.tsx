@@ -15,12 +15,13 @@ import { getUser, requireUser } from "~/auth/auth.server";
 import { envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { MAX_REASON } from "~/domain/limits";
-import { shownPrompt } from "~/domain/prompt";
+import type { CheckResult } from "~/domain/checks";
+import { type ShownPrompt, shownPrompt } from "~/domain/prompt";
 import { countCodePoints, normalizeText } from "~/domain/text";
 import { ReminderOffer } from "~/reminder/offer";
 import { mailSettings } from "~/reminder/reminder.server";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
-import { RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
+import { capitalized, RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
 import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, PromptPlane, SavedNote, stateLabel, Terms, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
@@ -233,6 +234,29 @@ function AskForRoast(props: {
   );
 }
 
+/** The buttons that share a text, behind a toggle: first what others will see, then how to sign it. */
+function Publish({ version, author, failed }: { version: number; author: string; failed: boolean }) {
+  const t = useStrings();
+  const { search } = useLocation();
+  return (
+    <details>
+      <summary className="lk">{t.publishing.publish}</summary>
+      <Form method="post" action={search} replace preventScrollReset>
+        <p>{t.publishing.what(version)}</p>
+        <div className="acoes">
+          <button type="submit" name="intent" value="publicar-com-nome" className="btn">
+            {t.publishing.signAs(author)}
+          </button>
+          <button type="submit" name="intent" value="publicar-anonimo" className="btn vazado">
+            {t.publishing.anonymously}
+          </button>
+        </div>
+      </Form>
+      {failed && <p role="alert">{t.errors.not_saved}</p>}
+    </details>
+  );
+}
+
 /** Who reads the text, and the way to change it. Publishing says what others will see, and asks how to sign it. */
 function Publishing({ text, failed }: { text: Route.ComponentProps["loaderData"]; failed: boolean }) {
   // version: the one others read; null when none met every constraint.
@@ -280,28 +304,77 @@ function Publishing({ text, failed }: { text: Route.ComponentProps["loaderData"]
   return (
     <div className="publicacao">
       <p>{t.publishing.private}</p>
-      <details>
-        <summary className="lk">{t.publishing.publish}</summary>
-        <Form method="post" action={search} replace preventScrollReset>
-          <p>{t.publishing.what(version)}</p>
-          <div className="acoes">
-            <button type="submit" name="intent" value="publicar-com-nome" className="btn">
-              {t.publishing.signAs(author)}
-            </button>
-            <button type="submit" name="intent" value="publicar-anonimo" className="btn vazado">
-              {t.publishing.anonymously}
-            </button>
-          </div>
-        </Form>
-      </details>
-      {problem}
+      <Publish version={version} author={author} failed={failed} />
     </div>
+  );
+}
+
+/** What to do with a roast just read: rewrite and, when the version met everything, let others read it. */
+function AfterRoast({ text, version, failed }: { text: Route.ComponentProps["loaderData"]; version: number; failed: boolean }) {
+  const t = useStrings();
+  const open = text.state.status !== "locked";
+  const qualifies = version === text.publicVersion && (!text.moderation || text.moderation === "pending");
+  if (!open && !qualifies) return null;
+  return (
+    <div className="seguir">
+      {open && (
+        <Link to={here(DRAFT)} className="btn">
+          {t.versions.rewrite}
+        </Link>
+      )}
+      {qualifies && (
+        <div className="publicacao">
+          <p>{text.published ? (text.published === "name" ? t.publishing.public(text.author) : t.publishing.publicAnonymous) : t.publishing.canPublish(version)}</p>
+          {text.published ? (
+            <Link to={`/temas/${text.prompt.id}/${text.id}`}>{t.publishing.see}</Link>
+          ) : (
+            <Publish version={version} author={text.author} failed={failed} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A version no roast has read: what code already knows of it, so a slip can be fixed before the day's roast is used. */
+function Unread(props: { version: { number: number; checks: CheckResult[] }; justSent: boolean; open: boolean; prompt: ShownPrompt }) {
+  const { version, open, prompt } = props;
+  const t = useStrings();
+  const lang = useLangOf(prompt.language);
+  const { checks } = version;
+  const missed = checks.flatMap((check, i) => (check.passed ? [] : [{ i, detail: check.detail }]));
+  return (
+    <>
+      <h2>{(props.justSent ? t.versions.sent : t.versions.noRoastYet)(version.number)}</h2>
+      <p>{t.versions.checked(checks.length - missed.length, checks.length, prompt.constraints.length - checks.length)}</p>
+      {missed.length > 0 && (
+        <>
+          <ul className="checks" lang={lang}>
+            {missed.map(({ i, detail }) => (
+              <li key={i}>
+                <p className="r">
+                  {i + 1}. {prompt.constraints[i]}
+                </p>
+                <p className="ev">{capitalized(detail)}.</p>
+              </li>
+            ))}
+          </ul>
+          {open && (
+            <p>
+              <Link to={here(DRAFT)} className="lk">
+                {t.versions.fixFirst}
+              </Link>
+            </p>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
 /** A draft that can't be sent any more: kept to read and copy, no editor. */
 function KeptDraft({ loaderData }: Route.ComponentProps) {
-  const { prompt, state, userId } = loaderData;
+  const { prompt, state, userId, now } = loaderData;
   const t = useStrings();
   // What was typed after the last save is only in this browser.
   const { title, body } = useDesk({ userId, promptId: prompt.id, draft: loaderData, outcome: undefined }).draft;
@@ -315,7 +388,7 @@ function KeptDraft({ loaderData }: Route.ComponentProps) {
             {title || t.untitled}
           </p>
           <div className="estado">
-            <p>{stateLabel(state, t)}</p>
+            <p>{stateLabel(state, t, now)}</p>
             <p>
               <Link to={`/temas/${prompt.id}`}>{t.reading.all}</Link>
             </p>
@@ -502,7 +575,8 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
           <div className="leitura" data-ver={roast && side}>
             <section className={roast ? "lado critico" : "lado"} aria-label={t.versions.roastOf(version.number)}>
               {alert}
-              {roastPanel || <h2>{t.versions.noRoastYet(version.number)}</h2>}
+              {roastPanel || <Unread version={version} justSent={open && version === latest} open={open} prompt={prompt} />}
+              {roast && <AfterRoast text={loaderData} version={version.number} failed={notPublished} />}
               {ask}
               {!roast && <Constraints prompt={prompt} />}
             </section>
@@ -596,8 +670,8 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
             </p>
           )}
           <div className="estado">
-            <p>{stateLabel(state, t)}</p>
-            {!latest && <Terms sent={false} freeLeft={loaderData.freeLeft} credits={balance} />}
+            <p>{stateLabel(state, t, now)}</p>
+            {!latest && <Terms sent={false} freeLeft={loaderData.freeLeft} credits={balance} now={now} />}
             {open && <SavedNote desk={desk} />}
             {latest && <Publishing text={loaderData} failed={notPublished} />}
             <p>

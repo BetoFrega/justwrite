@@ -85,6 +85,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
 
   return (
     <>
+      <title>{`${details} · justwrite`}</title>
       <SiteHeader />
       <main className="faixa erro">
         <div className="plano">

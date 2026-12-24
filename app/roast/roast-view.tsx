@@ -7,7 +7,7 @@ import { useLanguage, useStrings } from "~/ui/use-strings";
 import type { Roast } from "./roast";
 import type { ShownRoast } from "./roast.server";
 
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** One per constraint, in the prompt's order: code judges the checked ones, the model only the rest. */
 export function verdictsOf(roast: Roast, checks: CheckResult[]) {

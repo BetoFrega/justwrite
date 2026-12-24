@@ -5,6 +5,7 @@ import { redirect } from "react-router";
 
 import * as schema from "~/db/schema";
 import { type Language, LANGUAGES } from "~/domain/language";
+import { signInUrl } from "./back";
 import type { Provider } from "./connect.server";
 import { replaceHash, storeEmail } from "./email.server";
 import { fetchGithubProfile, githubProfileToUser } from "./github-profile";
@@ -132,6 +133,6 @@ export async function getUser(request: Request, env: Env): Promise<AppUser | nul
 /** For loaders and actions: the signed-in user, or a redirect to home. */
 export async function requireUser(request: Request, env: Env): Promise<AppUser> {
   const user = await getUser(request, env);
-  if (!user) throw redirect("/");
+  if (!user) throw redirect(signInUrl(request));
   return user;
 }

@@ -75,6 +75,9 @@ export default function ThemePage({ loaderData }: Route.ComponentProps) {
               <h2 className="titulo">{writeAt ? t.reading.gateHeading : t.reading.lateHeading}</h2>
               <p>{writeAt ? t.reading.gateWhy : t.reading.lateWhy}</p>
               {loaderData.hasDraft && <p>{t.reading.gateDraft}</p>}
+              <p>
+                <strong>{t.reading.forGood}</strong> {t.reading.count(count)}.
+              </p>
               <div className="acoes">
                 {writeAt && (
                   <Link to={writeAt} className="btn">
@@ -87,9 +90,6 @@ export default function ThemePage({ loaderData }: Route.ComponentProps) {
                   </button>
                 </Form>
               </div>
-              <p>
-                <strong>{t.reading.forGood}</strong> {t.reading.count(count)}.
-              </p>
             </div>
           )}
           <Constraints prompt={prompt} />

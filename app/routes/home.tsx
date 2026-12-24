@@ -1,6 +1,7 @@
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser, hasGoogle } from "~/auth/auth.server";
+import { backPath } from "~/auth/back";
 import { signInsOf } from "~/auth/connect.server";
 import { isOwner } from "~/auth/owner.server";
 import { envContext, executionContext } from "~/context";
@@ -10,14 +11,17 @@ import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { ReminderOffer } from "~/reminder/offer";
 import { mailSettings } from "~/reminder/reminder.server";
-import { freeRoastsLeft } from "~/roast/roast.server";
+import { freeRoastsLeft, listRoasts } from "~/roast/roast.server";
+import { verdictsOf } from "~/roast/roast-view";
 import { orKeepEditor } from "~/texts/editor.client-action";
 import { countPending, countPublic, hasWaived } from "~/texts/public.server";
 import { Constraints, Editor, PromptPlane, stateLabel, Terms } from "~/texts/editor";
 import { editorAction } from "~/texts/editor.server";
 import { getText, getUnfinishedText } from "~/texts/texts.server";
+import { sameDraft } from "~/texts/use-draft";
+import { DRAFT, here } from "~/texts/versions";
 import { requestLanguage } from "~/ui/language.server";
-import { goToProvider, PROVIDER_NAMES } from "~/ui/providers";
+import { PROVIDER_NAMES, useProvider } from "~/ui/providers";
 import { SignOut } from "~/ui/sign-out";
 import { SiteHeader } from "~/ui/site-header";
 import { stringsOf } from "~/ui/strings";
@@ -51,11 +55,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const user = await getUser(request, env);
   const language = requestLanguage(request, user);
   refillQueueInBackground(env, context.get(executionContext), language);
-  const failed = new URL(request.url).searchParams.has("erro");
+  const { searchParams } = new URL(request.url);
+  const failed = searchParams.has("erro");
+  const back = backPath(searchParams.get("volta"));
+  if (user && back) throw redirect(back);
   const now = new Date();
   const prompt = await getTodaysPrompt(env.DB, language, now);
   const shown = { ...shownPrompt(prompt), day: now, closesAt: prompt.closesAt };
-  if (!user) return { user: null, google: hasGoogle(env), failed, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
+  if (!user) return { user: null, google: hasGoogle(env), failed, back, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
   const [text, unfinished, credits, freeLeft, toReview, publicCount, waived, signIns, mail] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
     getUnfinishedText(env.DB, user.id, prompt.id, now),
@@ -84,9 +91,25 @@ export async function loader({ request, context }: Route.LoaderArgs) {
         title: text.title,
         body: text.body,
         state: text.state,
-        latest: text.versions.at(-1) && { number: text.versions.at(-1)!.number, title: text.versions.at(-1)!.title },
+        latest: await latestOf(env.DB, user.id, text, now),
       },
     },
+  };
+}
+
+/** The last version sent: whether the draft moved on from it, and how its newest roast scored it. */
+async function latestOf(d1: D1Database, userId: string, text: NonNullable<Awaited<ReturnType<typeof getText>>>, now: Date) {
+  const latest = text.versions.at(-1);
+  if (!latest) return undefined;
+  const { roasts, reading } = await listRoasts(d1, userId, text.id, now);
+  const roast = roasts.find((r) => r.versionNumber === latest.number);
+  const verdicts = roast && verdictsOf(roast.roast, latest.checks);
+  return {
+    number: latest.number,
+    title: latest.title,
+    changed: !sameDraft(latest, text),
+    reading: reading === latest.number,
+    score: verdicts && { met: verdicts.filter((v) => v.met).length, total: verdicts.length },
   };
 }
 
@@ -143,8 +166,9 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
 type Today = Route.ComponentProps["loaderData"]["today"];
 
 /** Signed out: today's theme as the plane, what the practice is, and the way in. */
-function Landing({ google, failed, prompt }: { google: boolean; failed: boolean; prompt: Today["prompt"] }) {
+function Landing({ google, failed, back, prompt }: { google: boolean; failed: boolean; back?: string; prompt: Today["prompt"] }) {
   const t = useStrings();
+  const provider = useProvider();
   const { sample } = t.landing;
   const lang = useLangOf(prompt.language);
   return (
@@ -164,14 +188,15 @@ function Landing({ google, failed, prompt }: { google: boolean; failed: boolean;
           <div className="papel convite">
             <h1>{t.landing.heading}</h1>
             <p>{t.landing.pitch}</p>
-            {failed && <p role="alert">{t.landing.loginFailed}</p>}
+            {back && <p role="status">{t.landing.signInFirst}</p>}
+            {(failed || provider.failed) && !provider.busy && <p role="alert">{t.landing.loginFailed}</p>}
             <div className="acoes">
               {google && (
-                <button type="button" className="btn" onClick={() => goToProvider("sign-in/social", "google")}>
+                <button type="button" className="btn" disabled={provider.busy} onClick={() => provider.go("sign-in/social", "google", back)}>
                   {t.landing.signIn("Google")}
                 </button>
               )}
-              <button type="button" className={google ? "btn vazado" : "btn"} onClick={() => goToProvider("sign-in/social", "github")}>
+              <button type="button" className={google ? "btn vazado" : "btn"} disabled={provider.busy} onClick={() => provider.go("sign-in/social", "github", back)}>
                 {t.landing.signIn("GitHub")}
               </button>
             </div>
@@ -219,9 +244,34 @@ function Unfinished({ text, now, free }: { text: NonNullable<SignedIn["unfinishe
     <div className="pendente">
       <p>
         <strong lang={text.title ? lang : undefined}>{text.title || untitled}</strong>{" "}
-        {(text.sent ? t.sent : t.draft)(deadline(text.until, now))} {text.sent && free && t.free}
+        {text.until ? (text.sent ? t.sent : t.draft)(deadline(text.until, now)) : t.noDeadline} {text.sent && free && t.free}
       </p>
       <Link to={`/textos/${text.id}`}>{t.go}</Link>
+    </div>
+  );
+}
+
+/** How the last version did, and the one thing to do next. */
+function NextStep({ textId, latest }: { textId: number; latest: NonNullable<NonNullable<SignedIn["today"]["text"]>["latest"]> }) {
+  const t = useStrings();
+  const { number, score, changed, reading } = latest;
+  const [to, label] = reading
+    ? [here(number, { ver: "critica" }), t.versions.seeRoast]
+    : changed
+      ? [here(DRAFT), t.texts.continueDraft]
+      : score
+        ? [here(number, { ver: "critica" }), t.texts.toRoast]
+        : [here(number), t.versions.ask(number)];
+  return (
+    <div className="seguir">
+      <p>
+        <strong>{t.versions.name(number)}</strong>:{" "}
+        {reading ? t.versions.beingRead : score ? t.roast.score(score.met, score.total) : t.versions.noRoast}.{" "}
+        {changed && t.versions.draftChanged(number)}
+      </p>
+      <Link to={`/textos/${textId}${to}`} className="btn">
+        {label}
+      </Link>
     </div>
   );
 }
@@ -234,13 +284,13 @@ function TodaysPrompt(
   const locked = text?.state.status === "locked";
   const status = (
     <>
-      {text && <p>{stateLabel(text.state, t)}</p>}
+      {text && <p>{stateLabel(text.state, t, prompt.day)}</p>}
       {!waived && !locked && (
-        <Terms sent={!!text?.latest} freeLeft={user.freeLeft} credits={user.credits} startBy={text ? null : prompt.closesAt} />
+        <Terms sent={!!text?.latest} freeLeft={user.freeLeft} credits={user.credits} now={prompt.day} startBy={text ? null : prompt.closesAt} />
       )}
-      {text?.latest && (
+      {locked && text.latest && (
         <p>
-          <Link to={`/textos/${text.id}?versao=${text.latest.number}`}>{locked ? t.texts.toLocked : t.texts.toVersions}</Link>
+          <Link to={`/textos/${text.id}?versao=${text.latest.number}`}>{t.texts.toLocked}</Link>
         </p>
       )}
       {publicCount > 0 && (waived || text?.latest) && (
@@ -267,10 +317,12 @@ function TodaysPrompt(
       </PromptPlane>
     );
   }
-  if (locked) {
+  // Once sent, the text goes on at its own page, beside its roast. A refused send keeps the editor, with what was typed.
+  if (locked || (text?.latest && !outcome)) {
     return (
       <PromptPlane prompt={prompt}>
         <h2 className="titulo">{text.latest?.title || t.untitled}</h2>
+        {!locked && text.latest && <NextStep textId={text.id} latest={text.latest} />}
         <div className="estado">{status}</div>
         <Constraints prompt={prompt} />
       </PromptPlane>

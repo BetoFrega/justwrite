@@ -9,16 +9,6 @@ import {
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 
 const TIME_ZONE = "America/Sao_Paulo";
-const ptDateTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: TIME_ZONE });
-// Names the zone: readers of English are rarely on São Paulo time.
-const enDateTime = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZoneName: "short",
-  timeZone: TIME_ZONE,
-});
 const dayParts = (locale: string) =>
   new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone: TIME_ZONE });
 const ptDay = dayParts("pt-BR");
@@ -41,7 +31,6 @@ const PT = {
   title: { text: "Texto · justwrite", texts: "Meus textos · justwrite", read: "Textos públicos · justwrite", reports: "Denúncias · justwrite" },
   description: "Treino diário de escrita criativa.",
   nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", account: "conta", signOut: "Sair" },
-  dateTime: (date: Date) => ptDateTime.format(date),
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
   /** "hoje, 10:53", "ontem, 21:41", "amanhã, 9:12" or "19 dez, 15:43". */
@@ -69,6 +58,8 @@ const PT = {
     /** The link to the terms comes next. */
     agree: "Ao entrar, você confirma que tem 18 anos ou mais e concorda com os",
     loginFailed: "Não deu para entrar. Tente de novo.",
+    /** To who followed a link to a page that needs an account. */
+    signInFirst: "Entre para abrir a página deste link.",
     signIn: (provider: string) => `Entrar com ${provider}`,
     sameWay: "Já tem conta? Entre do mesmo jeito da última vez.",
     sampleHeading: "Como é a crítica",
@@ -87,14 +78,17 @@ const PT = {
     empty: "Você ainda não escreveu nenhum texto.",
     versions: (n: number) => (n === 1 ? "1 versão" : `${n} versões`),
     roasts: (n: number) => (n === 0 ? "sem crítica" : n === 1 ? "1 crítica" : `${n} críticas`),
+    writeToday: "Escrever para o tema de hoje",
+    erased: "Texto excluído.",
     /** On today's page, the way to the text's own page. */
-    toVersions: "Ver as versões e as críticas",
+    toRoast: "Ver a crítica e reescrever",
+    continueDraft: "Continuar o rascunho",
     toLocked: "Ler o texto e as críticas",
     public: "Público",
   },
   state: {
     draft: (until: string | null) => (until ? `Rascunho, ainda não enviado. Envie até ${until}` : "Rascunho, ainda não enviado"),
-    closed: (since: string) => `Rascunho não enviado: o prazo do tema terminou em ${since}`,
+    closed: (since: string) => `Rascunho não enviado. O prazo do tema foi ${since}`,
     waived: "Rascunho não enviado: você abriu mão deste tema",
     open: (until: string) => `Aceita novas versões e críticas até ${until}`,
     locked: (since: string) => `Travado desde ${since}`,
@@ -183,6 +177,7 @@ const PT = {
   unfinished: {
     sent: (until: string) => `aceita novas versões até ${until}.`,
     draft: (until: string) => `ainda não foi enviado. Envie até ${until}.`,
+    noDeadline: "ainda não foi enviado.",
     free: "A crítica grátis de hoje serve para ele.",
     go: "Continuar este texto",
   },
@@ -197,6 +192,7 @@ const PT = {
   },
   publishing: {
     private: "Só você lê este texto.",
+    canPublish: (version: number) => `A versão ${version} cumpriu todas as restrições. Se quiser, outras pessoas podem ler.`,
     public: (name: string) => `Público, assinado por ${name}.`,
     publicAnonymous: "Público, como anônimo.",
     publish: "Tornar público",
@@ -328,6 +324,12 @@ const PT = {
     continued: (n: number) => `O rascunho agora parte da versão ${n}.`,
     undo: "Desfazer",
     noRoastYet: (n: number) => `A versão ${n} não tem crítica.`,
+    sent: (n: number) => `Versão ${n} enviada.`,
+    /** Constraints code checks by itself, and the ones only a roast can judge. */
+    checked: (met: number, total: number, rest: number) =>
+      `O site já conferiu ${total === 1 ? `1 restrição: ${met ? "cumprida" : "não cumprida"}` : `${total} restrições: ${met === total ? "todas cumpridas" : `${met} de ${total} cumpridas`}`}.${rest > 0 ? ` ${rest === 1 ? "A outra depende" : `As outras ${rest} dependem`} da crítica.` : ""}`,
+    fixFirst: "Corrigir antes de pedir a crítica",
+    rewrite: "Reescrever",
     ask: (n: number) => `Pedir a crítica da versão ${n}`,
     askAnother: (n: number) => `Pedir outra crítica da versão ${n}`,
     askPaid: (label: string) => `${label} · 1 crédito`,
@@ -435,12 +437,12 @@ const EN: Strings = {
   title: { text: "Your piece · justwrite", texts: "My writing · justwrite", read: "Public pieces · justwrite", reports: "Reports · justwrite" },
   description: "Daily creative writing practice.",
   nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", account: "account", signOut: "Sign out" },
-  dateTime: (date) => enDateTime.format(date),
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
   moment: (date, now) => {
     const day = ["tomorrow", "today", "yesterday"][daysAgo(date, now) + 1] ?? `${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`;
     return `${day}, ${enTime.format(date)}`;
   },
+  /** Names the zone: readers of English are rarely on São Paulo time. */
   deadline: (date, now) => `${EN.moment(date, now)} GMT-3`,
   credits: (n) => (n === 1 ? "1 credit" : `${n} credits`),
   untitled: "Untitled",
@@ -459,6 +461,7 @@ const EN: Strings = {
     private: "Your piece stays private until you choose to publish it. Signing in just keeps your writing and roasts in your account.",
     agree: "By signing in, you confirm you’re 18 or older and agree to the",
     loginFailed: "Sign-in didn’t go through. Give it another try.",
+    signInFirst: "Sign in to open the page you followed a link to.",
     signIn: (provider) => `Sign in with ${provider}`,
     sameWay: "Already have an account? Sign in the way you did last time.",
     sampleHeading: "What a roast sounds like",
@@ -476,7 +479,10 @@ const EN: Strings = {
     empty: "Nothing here yet. Today’s theme is waiting.",
     versions: (n) => (n === 1 ? "1 version" : `${n} versions`),
     roasts: (n) => (n === 0 ? "no roast yet" : n === 1 ? "1 roast" : `${n} roasts`),
-    toVersions: "See your versions and roasts",
+    writeToday: "Write for today’s theme",
+    erased: "Piece deleted.",
+    toRoast: "See the roast and rewrite",
+    continueDraft: "Pick up your draft",
     toLocked: "Read your piece and its roasts",
     public: "Public",
   },
@@ -565,6 +571,7 @@ const EN: Strings = {
   unfinished: {
     sent: (until) => `is open for new versions until ${until}.`,
     draft: (until) => `hasn’t been submitted yet. Submit it by ${until}.`,
+    noDeadline: "hasn’t been submitted yet.",
     free: "You can use today’s free roast on it.",
     go: "Pick it back up",
   },
@@ -579,6 +586,7 @@ const EN: Strings = {
   },
   publishing: {
     private: "Only you can read this piece.",
+    canPublish: (version) => `Version ${version} met every constraint. Other people can read it, if you like.`,
     public: (name) => `Public, signed by ${name}.`,
     publicAnonymous: "Public, posted anonymously.",
     publish: "Make it public",
@@ -702,6 +710,11 @@ const EN: Strings = {
     continued: (n) => `Your draft now starts from version ${n}.`,
     undo: "Undo",
     noRoastYet: (n) => `Version ${n} hasn’t been roasted.`,
+    sent: (n) => `Version ${n} submitted.`,
+    checked: (met, total, rest) =>
+      `The site has already checked ${total === 1 ? `1 constraint: ${met ? "met" : "missed"}` : `${total} constraints: ${met === total ? "all met" : `${met} of ${total} met`}`}.${rest > 0 ? ` The roast judges the other ${rest === 1 ? "one" : rest}.` : ""}`,
+    fixFirst: "Fix this before you ask for the roast",
+    rewrite: "Rewrite",
     ask: (n) => `Roast version ${n}`,
     askAnother: (n) => `Roast version ${n} again`,
     askPaid: (label) => `${label} · 1 credit`,

@@ -18,4 +18,5 @@ export default [
   route("rascunho", "routes/rascunho.ts"),
   route("idioma", "routes/idioma.ts"),
   route("api/auth/*", "routes/api.auth.ts"),
+  route("*", "routes/$.tsx"),
 ] satisfies RouteConfig;
