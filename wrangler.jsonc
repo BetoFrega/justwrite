@@ -46,5 +46,23 @@
 	// or this Worker shares counters with another one that uses 1001.
 	"ratelimits": [
 		{ "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
-	]
+	],
+	// The test copy (docs/deploy.md), published with `wrangler preview`: its own database, secrets and
+	// Durable Object, behind Cloudflare Access. Nothing above is inherited. No EMAIL, so it writes to nobody.
+	"previews": {
+		"vars": {
+			"BETTER_AUTH_URL": "https://teste-justwrite.frega.workers.dev",
+			"OWNER_GITHUB_ID": "637874"
+		},
+		"d1_databases": [
+			{ "binding": "DB", "database_name": "justwrite-teste", "database_id": "120dcdd7-31d0-4dc0-b86b-6c001b00a35c" }
+		],
+		"ai": { "binding": "AI" },
+		"durable_objects": {
+			"bindings": [{ "name": "PROMPT_GENERATOR", "class_name": "PromptGenerator" }]
+		},
+		"ratelimits": [
+			{ "name": "AUTH_RATE_LIMITER", "namespace_id": "20261224", "simple": { "limit": 10, "period": 60 } }
+		]
+	}
 }

@@ -161,6 +161,8 @@ npx wrangler secret put SELLER
 
 **Reembolsos:** a Stripe só devolve com o saldo já disponível (Pix em 2 dias, cartão brasileiro em 30), e um Pix sem saldo falha. O site guarda o pedido e tenta de novo todo dia às 8h, com um evento `refund_failed` nos logs a cada falha. Deixe um saldo mínimo na Stripe, sem transferir tudo para o banco.
 
+Uma devolução parcial feita à mão no painel da Stripe entra na conta: ela é descontada do que o site devolver depois pela mesma compra.
+
 **Contestações:** uma compra contestada no cartão perde os créditos que restam. Se você ganhar a disputa, eles não voltam sozinhos.
 
 **Desfazer:** `npx wrangler secret delete STRIPE_SECRET_KEY` esconde a compra, e o site para de receber confirmações e de reembolsar. Quem já pagou continua com os créditos.
@@ -236,3 +238,27 @@ As migrações rodam antes do código novo. Se o deploy falhar depois delas, o c
 **Confira:** em https://github.com/BetoFrega/justwrite/actions, a execução da `main` termina com `check` e `deploy` verdes.
 
 **Desfazer:** `npx wrangler rollback` volta o Worker para a versão anterior, mas não desfaz migrações (veja o passo 3). Para que o próximo merge não publique o problema de novo, reverta também o commit na `main`.
+
+## Cópia de teste
+
+https://teste-justwrite.frega.workers.dev é uma cópia do site para testar uma mudança antes do merge, com compras na área restrita de testes da Stripe. É um [Preview](https://developers.cloudflare.com/workers/previews/) do Worker `justwrite`, configurado no bloco `previews` do `wrangler.jsonc`: banco D1, Durable Object e segredos próprios, sem envio de e-mail. As críticas usam os mesmos modelos do site e custam o mesmo.
+
+**Publicar:** ponha a etiqueta `teste` no pull request. O `.github/workflows/teste.yml` migra o banco de teste e publica o código, e publica de novo a cada push enquanto a etiqueta estiver lá. Só cabe um pull request por vez: o último publicado fica no ar.
+
+**Acesso:** o Cloudflare Access pede login em tudo, menos em `/api/stripe`, que a Stripe precisa alcançar e que só aceita eventos assinados.
+
+**Segredos:** grave cada um com `npx wrangler preview secret put <NOME> --name teste`, nunca com valores de produção:
+
+- `BETTER_AUTH_SECRET`: um valor só dela, como a saída de `openssl rand -base64 48`.
+- `GITHUB_CLIENT_ID` e `GITHUB_CLIENT_SECRET`: um OAuth app só dela, com a URL de retorno `https://teste-justwrite.frega.workers.dev/api/auth/callback/github`.
+- `STRIPE_SECRET_KEY`: uma chave da área restrita de testes, que começa com `rk_test_` ou `sk_test_`.
+- `STRIPE_WEBHOOK_SECRET`: o segredo do destino de testes que aponta para `https://teste-justwrite.frega.workers.dev/api/stripe`.
+- `SELLER`: um vendedor inventado.
+
+**Pagar:** no Checkout de teste, use o cartão `4242 4242 4242 4242`, com validade futura e qualquer CVC. O `4000 0000 0000 0077` deixa o valor disponível na hora, para testar o reembolso. Mais em https://docs.stripe.com/testing.
+
+**Não roda na cópia:** a rotina das 8h, porque a Cloudflare não aciona crons em Previews. Lembretes e novas tentativas de reembolso ficam de fora do teste.
+
+**Migrações:** o Wrangler lê o banco delas em `wrangler.preview-migrations.jsonc`, que precisa ter o mesmo id do bloco `previews`. Se um pull request abandonado deixar uma migração no banco, crie outro e troque o id nos dois arquivos.
+
+**Desfazer:** `npx wrangler preview delete --name teste` apaga a cópia e os segredos dela, sem tocar no site.

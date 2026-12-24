@@ -1,0 +1,9 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// Only for `wrangler d1 migrations apply`, which does not read the `previews` block of wrangler.jsonc.
+	"name": "justwrite",
+	"compatibility_date": "2026-12-16",
+	"d1_databases": [
+		{ "binding": "DB", "database_name": "justwrite-teste", "database_id": "120dcdd7-31d0-4dc0-b86b-6c001b00a35c" }
+	]
+}
