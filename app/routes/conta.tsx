@@ -6,7 +6,7 @@ import { signInsOf } from "~/auth/connect.server";
 import { deleteAccount } from "~/auth/delete-account.server";
 import { cleanName, MAX_NAME_CODE_POINTS } from "~/auth/github-profile";
 import { envContext } from "~/context";
-import { useReminder } from "~/reminder/offer";
+import { AddressNews, useReminder } from "~/reminder/offer";
 import { mailSettings, type MailSettings } from "~/reminder/reminder.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { ConfirmDelete } from "~/ui/confirm-delete";
@@ -28,7 +28,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return {
     name: user?.name ?? null,
     signIns: user ? await signInsOf(env, user.id) : [],
-    mail: user ? await mailSettings(env.DB, user.id) : null,
+    mail: user ? await mailSettings(env.DB, user.id, new Date()) : null,
     notice: connectNotice(searchParams),
   };
 }
@@ -128,6 +128,11 @@ export default function Account({ loaderData: { name, signIns, mail, notice }, a
               </>
             ) : (
               <p>{reminder.noAddress(PROVIDER_NAMES[mail.provider])}</p>
+            )}
+            {mail.news && (
+              <p>
+                <AddressNews mail={mail} />
+              </p>
             )}
             <ul className="logins">
               <li>

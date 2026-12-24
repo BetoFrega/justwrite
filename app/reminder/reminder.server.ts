@@ -11,24 +11,30 @@ export const MAX_REMINDERS_PER_DAY = 300;
 const BATCH = 10;
 const FROM = { email: "lembrete@justwrite.frega.dev", name: "justwrite" };
 
+/** Who signed up before the site kept email addresses is told so where the reminder is answered, until they answer it or the second date. */
+const EMAIL_KEPT = { signedUpBefore: Date.parse("2026-12-26T00:00:00-03:00"), tellUntil: Date.parse("2027-01-26T00:00:00-03:00") };
+
 /**
  * Where the site can write to the user, if anywhere, whether they want the daily reminder, and whether
  * that is settled: a yes with no address yet is not, nor is a reminder paused for lack of visits. `provider` is a sign-in of theirs, which can confirm a missing address.
+ * `news` is whether they are still to be told that the site keeps the address: a paused reminder was answered before.
  */
-export async function mailSettings(d1: D1Database, userId: string) {
+export async function mailSettings(d1: D1Database, userId: string, now: Date) {
   const row = await d1
     .prepare(
-      `SELECT email, daily_reminder AS reminder, daily_reminder OR reminder_answered AS answered,
+      `SELECT email, created_at AS createdAt, daily_reminder AS reminder, daily_reminder OR reminder_answered AS answered,
          NOT daily_reminder AND NOT reminder_answered AND reminders_unseen > 0 AS paused,
          (SELECT min(provider_id) FROM account WHERE user_id = ?1) AS provider
        FROM user WHERE id = ?1`,
     )
     .bind(userId)
-    .first<{ email: string; reminder: number; answered: number; paused: number; provider: Provider | null }>();
+    .first<{ email: string; createdAt: number; reminder: number; answered: number; paused: number; provider: Provider | null }>();
   const address = row && !row.email.endsWith(NO_ADDRESS) ? row.email : null;
   const reminder = row?.reminder === 1;
   const answered = row?.answered === 1 && (!reminder || address !== null);
-  return { address, provider: row?.provider ?? "github", reminder, answered, paused: row?.paused === 1 };
+  const paused = row?.paused === 1;
+  const news = !answered && !paused && row !== null && row.createdAt < EMAIL_KEPT.signedUpBefore && now.getTime() < EMAIL_KEPT.tellUntil;
+  return { address, provider: row?.provider ?? "github", reminder, answered, paused, news };
 }
 export type MailSettings = Awaited<ReturnType<typeof mailSettings>>;
 

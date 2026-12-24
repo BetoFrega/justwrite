@@ -33,9 +33,6 @@ const SITE = "https://justwrite.frega.dev";
 
 const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000;
 
-/** Who signed up before the site kept email addresses is told so on the home, until the second date. */
-const EMAIL_KEPT = { signedUpBefore: Date.parse("2026-12-26T00:00:00-03:00"), tellUntil: Date.parse("2027-01-26T00:00:00-03:00") };
-
 export function meta({ matches }: Route.MetaArgs) {
   const t = stringsOf(matches);
   return [
@@ -72,13 +69,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     countPublic(env.DB, prompt.id),
     hasWaived(env.DB, user.id, prompt.id),
     signInsOf(env, user.id),
-    mailSettings(env.DB, user.id),
+    mailSettings(env.DB, user.id, now),
   ]);
   return {
     user: { id: user.id, name: user.name, credits, freeLeft, toReview },
     unfinished,
     mail,
-    emailNotice: user.createdAt.getTime() < EMAIL_KEPT.signedUpBefore && now.getTime() < EMAIL_KEPT.tellUntil,
     // Until the first text, a new account may be the second one of someone who signed in the other way.
     otherSignIn:
       !text && now.getTime() - user.createdAt.getTime() < NEW_ACCOUNT_MS ? (signIns.find((s) => !s.connected)?.provider ?? null) : null,
@@ -133,7 +129,7 @@ export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: Shou
 export default function Home({ loaderData, actionData }: Route.ComponentProps) {
   const t = useStrings();
   if (!loaderData.user) return <Landing {...loaderData} prompt={loaderData.today.prompt} />;
-  const { user, unfinished, mail, emailNotice, otherSignIn, today } = loaderData;
+  const { user, unfinished, mail, otherSignIn, today } = loaderData;
   return (
     <>
       <SiteHeader nav>
@@ -143,13 +139,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         <SignOut />
       </SiteHeader>
       <main>
-        <ReminderOffer mail={mail} news={emailNotice} />
-        {emailNotice && mail.answered && (
-          <div className="pendente">
-            <p>{t.reminder.addressKept}</p>
-            <Link to="/privacidade">{t.reminder.whatChanged}</Link>
-          </div>
-        )}
+        <ReminderOffer mail={mail} />
         {otherSignIn && (
           <div className="pendente">
             <p>{t.connect.isNew(PROVIDER_NAMES[otherSignIn])}</p>

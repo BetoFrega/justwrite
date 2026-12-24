@@ -48,7 +48,7 @@ async function signUp(id: string, email = `${id}@x.com`) {
     .run();
 }
 const recipients = () => send.mock.calls.map(([mail]) => mail.to).sort();
-const reminderOf = async (id: string) => (await mailSettings(env.DB, id)).reminder;
+const reminderOf = async (id: string) => (await mailSettings(env.DB, id, NOW)).reminder;
 
 test("only who turned it on, has an address and has not dealt with today's theme gets it, in their language", async () => {
   const pt = await getTodaysPrompt(env.DB, "pt-BR", NOW);
@@ -145,7 +145,7 @@ test("the reminder pauses after enough of them without a visit, and the last one
     offPage.action({ request: new Request(url, { method }), context, params: {} } as unknown as Parameters<typeof offPage.action>[0]);
   const unseen = (n: number) => env.DB.prepare("UPDATE user SET reminders_unseen = ?1 WHERE id = 'ana'").bind(n).run();
   const settings = async () => {
-    const { reminder, answered, paused } = await mailSettings(env.DB, "ana");
+    const { reminder, answered, paused } = await mailSettings(env.DB, "ana", NOW);
     return { reminder, answered, paused };
   };
   await signUp("ana");
@@ -192,7 +192,7 @@ test("a yes or a no is an answer, and only our own pages can give it", async () 
       params: {},
     } as unknown as Parameters<typeof answer>[0]);
   const settings = async () => {
-    const { reminder, answered } = await mailSettings(env.DB, "ana");
+    const { reminder, answered } = await mailSettings(env.DB, "ana", NOW);
     return { reminder, answered };
   };
   await expect(say("sim", "https://evil.example")).rejects.toMatchObject({ init: { status: 403 } });
@@ -205,4 +205,23 @@ test("a yes or a no is an answer, and only our own pages can give it", async () 
   // Without an address, a yes is asked again until one is confirmed.
   await env.DB.prepare("UPDATE user SET email = 'google-1@justwrite.invalid'").run();
   expect(await settings()).toEqual({ reminder: true, answered: false });
+});
+
+test("who signed up before the site kept addresses is told so until any answer to the reminder, or the last day", async () => {
+  await signUp("ana");
+  const news = async (now = NOW) => (await mailSettings(env.DB, "ana", now)).news;
+  expect(await news()).toBe(true);
+  expect(await news(new Date("2027-01-26T03:00:00Z"))).toBe(false);
+
+  await turnReminderOff(env.DB, "ana");
+  expect(await news()).toBe(false);
+
+  // A pause takes the answer back, but they were told.
+  await turnReminderOn(env.DB, "ana", "pt-BR");
+  for (let i = 0; i < REMINDERS_BEFORE_PAUSE; i++) await sendReminders(env, NOW);
+  expect((await mailSettings(env.DB, "ana", NOW)).paused).toBe(true);
+  expect(await news()).toBe(false);
+
+  await env.DB.prepare("UPDATE user SET reminders_unseen = 0, created_at = ?").bind(Date.parse("2026-12-26T00:00:00-03:00")).run();
+  expect(await news()).toBe(false);
 });

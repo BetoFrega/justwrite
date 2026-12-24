@@ -53,7 +53,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     publicVersion: await publicVersion(env.DB, text.id),
     ...(await listRoasts(env.DB, user.id, text.id, now)),
     credits: await settleCredits(env.DB, user.id, now),
-    mail: await mailSettings(env.DB, user.id),
+    mail: await mailSettings(env.DB, user.id, now),
     prompt: shownPrompt(prompt),
   };
 }
