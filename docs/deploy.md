@@ -247,10 +247,10 @@ https://teste-justwrite.frega.workers.dev é uma cópia do site para testar uma 
 
 **Acesso:** o Cloudflare Access pede login em tudo, menos em `/api/stripe`, que a Stripe precisa alcançar e que só aceita eventos assinados.
 
-**Segredos:** grave cada um com `npx wrangler preview secret put <NOME> --name teste`, nunca com valores de produção:
+**Segredos:** grave cada um com `npx wrangler preview secret put <NOME> --name teste`, sem repetir nenhum segredo do site:
 
 - `BETTER_AUTH_SECRET`: um valor só dela, como a saída de `openssl rand -base64 48`.
-- `GITHUB_CLIENT_ID` e `GITHUB_CLIENT_SECRET`: um OAuth app só dela, com a URL de retorno `https://teste-justwrite.frega.workers.dev/api/auth/callback/github`.
+- `GITHUB_CLIENT_ID` e `GITHUB_CLIENT_SECRET`: o mesmo OAuth app do site, com `https://teste-justwrite.frega.workers.dev/api/auth/callback/github` como segunda URL de retorno e um Client secret só da cópia.
 - `STRIPE_SECRET_KEY`: uma chave da área restrita de testes, que começa com `rk_test_` ou `sk_test_`.
 - `STRIPE_WEBHOOK_SECRET`: o segredo do destino de testes que aponta para `https://teste-justwrite.frega.workers.dev/api/stripe`.
 - `SELLER`: um vendedor inventado.
