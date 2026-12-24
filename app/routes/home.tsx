@@ -208,7 +208,6 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             <div className="borda" aria-hidden="true" />
             <div className="plano">
               <p>{t.landing.levels}</p>
-              <p className="data">{t.landing.samplesNote}</p>
             </div>
           </div>
           {t.landing.samples.map((sample) => (
@@ -223,6 +222,7 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
               </div>
               <div className="borda" aria-hidden="true" />
               <div className="plano">
+                <h4>{t.landing.fromRoast}</h4>
                 <p className="fala">{sample.roast}</p>
                 <p>{sample.suggestion}</p>
               </div>

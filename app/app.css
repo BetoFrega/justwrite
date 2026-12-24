@@ -274,10 +274,13 @@ a {
   font-size: 17px;
   line-height: 1.5;
 }
-.exemplo h3 {
-  padding: 40px var(--margem) 14px;
+.exemplo h3,
+.exemplo h4 {
   font-size: 15px;
   font-weight: 650;
+}
+.exemplo h3 {
+  padding: 40px var(--margem) 14px;
 }
 .exemplo blockquote {
   padding: 0 var(--margem) 40px;

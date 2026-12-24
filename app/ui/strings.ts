@@ -76,12 +76,12 @@ const PT = {
     },
     levelsHeading: "Do primeiro conto ao quinto romance engavetado",
     levels:
-      "A crítica estima, pelo próprio texto, se você está começando ou se já escreve há anos, e ajusta o tom. Para quem começa, ela explica com paciência. Com quem já tem anos de escrita, vai sem cerimônia ao ponto fraco.",
-    samplesNote: "Trechos de críticas que o justwrite fez a textos de teste.",
+      "A crítica estima, pelo próprio texto, se você está começando ou se já escreve há anos, e ajusta o tom. Para quem começa, ela explica com paciência. Com quem já tem anos de escrita, vai sem cerimônia ao ponto fraco. Veja como ela tratou três textos de teste:",
+    fromRoast: "O que a crítica disse",
     /** Abridged from roasts Sonnet 5.6 wrote about test pieces: the piece, with the quoted bit apart, then the roast. */
     samples: [
       {
-        level: "Quem está começando",
+        level: "Texto de teste, nível iniciante",
         before: "… só que ",
         quote: "a lancheira começou a pular sozinha em cima da mesa",
         after: ".\n– O que tem aí dentro? – a professora perguntou.\n– É só o meu lanche – eu falei.\nAí o Ploft fez croac.",
@@ -90,7 +90,7 @@ const PT = {
           "Estique um pouquinho o suspense antes da professora perguntar. Conte o que você e a Júlia fizeram para segurar a lancheira, como apertar a tampa ou fingir uma tosse.",
       },
       {
-        level: "Quem já pegou o jeito",
+        level: "Texto de teste, nível intermediário",
         before: "Então o viu. Estava mais magro, com alguns fios brancos, mas ",
         quote: "os olhos eram os mesmos, profundos como o mar",
         after: ".",
@@ -99,7 +99,7 @@ const PT = {
           "Aqui o reencontro pede um detalhe que só Marina reconheceria: um jeito de piscar, de franzir a testa, uma marca perto da sobrancelha. Isso mostra intimidade antiga e faz a recusa dele doer mais.",
       },
       {
-        level: "Quem escreve há anos",
+        level: "Texto de teste, nível avançado",
         before: "Não bebi. Só três. E foi com cliente, então conta como trabalho. ",
         quote: "O cliente não apareceu, mas a intenção era essa.",
         after: "\nDirigi bem. O poste é que não.",
@@ -588,11 +588,11 @@ const EN: Strings = {
     },
     levelsHeading: "From your first story to the fifth novel in the drawer",
     levels:
-      "The roast works out from the piece whether you’re new at this or have been at it for years, and changes how it talks to you. Newcomers get things explained. Old hands get taken straight to the weak spot.",
-    samplesNote: "Excerpts from roasts justwrite gave to test pieces.",
+      "The roast works out from the piece whether you’re new at this or have been at it for years, and changes how it talks to you. Newcomers get things explained. Old hands get taken straight to the weak spot. Here’s how it handled three test pieces:",
+    fromRoast: "What the roast said",
     samples: [
       {
-        level: "Just starting out",
+        level: "Test piece, beginner",
         before: "Then I shined my flashlight on him and ",
         quote: "he was a ghost!!!",
         after: " He had no feet.",
@@ -600,7 +600,7 @@ const EN: Strings = {
         suggestion: "Don’t say the secret word! Show us something spooky and let us guess. Maybe the flashlight beam goes right through him onto the fence.",
       },
       {
-        level: "Finding your feet",
+        level: "Test piece, intermediate",
         before: "Instead you stand there and you feel very sad and very lonely, because ",
         quote: "you realize that the house is a symbol of everything you have lost",
         after: ".",
@@ -608,7 +608,7 @@ const EN: Strings = {
         suggestion: "Cut the explanation of the house. Show the loss through one specific thing you remember, and let the reader connect the dots.",
       },
       {
-        level: "Writing for years",
+        level: "Test piece, professional",
         before: "Then he lifts the mower over the curb, sets it down as if someone were sleeping, and walks it off toward the corner, past the last working streetlight, ",
         quote: "not hurrying",
         after: ".",
