@@ -226,19 +226,19 @@ function useAddress(): URLSearchParams {
 }
 
 /**
- * Out of roasts: what more credits would bring, their price, and when the next free roast comes.
- * broke: the refusal on the page already says there are no credits.
+ * Out of roasts: what another would settle about this version, the price of more, and when the next free one comes.
+ * roasted: the version has a roast already, so what is left is to rewrite it.
  */
-function Offer({ shop, broke }: { shop: string; broke: boolean }) {
+function Offer({ shop, version, roasted }: { shop: string; version: number; roasted: boolean }) {
   const { buying: t } = useStrings();
   return (
     <div className="pedir oferta">
-      <h3>{t.outOf}</h3>
+      <h3>{roasted ? t.rewrite : version === 1 ? t.isItGood : t.isItBetter}</h3>
       <p>
-        {broke ? t.freeUsed : t.allUsed} {t.pitch(PACK.credits, t.price(PACK))}
+        {roasted ? t.freeUsed : t.answers} {t.pitch(PACK.credits, t.price(PACK))}
       </p>
       <Link to={shop} className="btn">
-        {t.link}
+        {t.buyRoasts(PACK.credits)}
       </Link>
       <p>{t.orWait}</p>
     </div>
@@ -276,7 +276,7 @@ function AskForRoast(props: {
     );
   }
   if (freeLeft === 0 && balance < 1) {
-    if (props.shop) return <Offer shop={props.shop} broke={props.broke} />;
+    if (props.shop) return <Offer shop={props.shop} version={version} roasted={props.again} />;
     return (
       <p>
         {t.errors.no_free_left} {!props.broke && t.errors.no_credits}

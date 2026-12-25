@@ -268,13 +268,13 @@ test("a version without a roast has one button, for that version, that says what
 test("who has no roast left is offered the pack, and told when the next free one comes (JW-119 v1) (JW-121 v1)", () => {
   const out = { freeLeft: 0, credits: 0, sells: true };
   const offer = page("?versao=1", out);
-  expect(offer).toMatch(/Com mais 10 críticas, por R\$\s10,00,/);
-  expect(offer).toMatch(/href="\/creditos\?volta=%2Ftextos%2F5%3Fversao%3D1"[^>]*>Comprar créditos<\/a>/);
-  expect(offer).toContain("outra crítica grátis à meia-noite");
+  expect(offer).toMatch(/Mais 10 custam R\$\s10,00 e não vencem\./);
+  expect(offer).toMatch(/href="\/creditos\?volta=%2Ftextos%2F5%3Fversao%3D1"[^>]*>Comprar 10 críticas<\/a>/);
+  expect(offer).toContain("a próxima crítica grátis chega à meia-noite de Brasília");
 
-  expect(offer).toContain("está sem créditos");
-  // The refusal above it says so already.
-  expect(page("?versao=1", out, "no_credits")).not.toContain("está sem créditos");
+  // A version with no roast is asked about; one that has it is not.
+  expect(offer).toContain("Ficou bom ou só ficou pronto?");
+  expect(page("?versao=2", { ...out, versions: [sent(1, "Choveu."), sent(2, "Garoou.")] })).toContain("Ficou melhor ou só ficou diferente?");
 
   const noOffer = [
     { ...out, freeLeft: 1 },
@@ -286,7 +286,7 @@ test("who has no roast left is offered the pack, and told when the next free one
     // Too long for a paid roast.
     { ...out, versions: [sent(1, "a".repeat(6001))] },
   ];
-  for (const changes of noOffer) expect(page("?versao=1", changes)).not.toContain("Comprar créditos");
+  for (const changes of noOffer) expect(page("?versao=1", changes)).not.toContain("Comprar 10 críticas");
 });
 
 test("past the hourly cap, the page says when a paid roast can be asked for again; the free one still can (JW-037 v2)", () => {
@@ -297,7 +297,7 @@ test("past the hourly cap, the page says when a paid roast can be asked for agai
   expect(html).not.toContain('value="roast-pago"');
   // Buying would not get them a roast before then.
   const broke = page("?versao=1", { ...capped, freeLeft: 0, credits: 0, sells: true });
-  expect(broke).not.toContain("Comprar créditos");
+  expect(broke).not.toContain("Comprar 10 críticas");
   expect(broke).toContain("no horário de Brasília. Você não tem créditos para mais uma crítica.");
   expect(page("?versao=1", capped)).toContain('value="roast"');
 });
@@ -328,7 +328,7 @@ test("a paid roast refused by the hourly cap says when to ask again, also while 
   }
   const buy = page("?versao=1", { freeLeft: 0, credits: 0, sells: true }, "no_credits");
   expect(buy.match(/Você não tem créditos/g)).toHaveLength(1);
-  expect(buy).toContain("Comprar créditos");
+  expect(buy).toContain("Comprar 10 críticas");
   // The roast being written failed and gave its credit back, but still counts for the hour.
   for (const reading of [1, 2, undefined]) {
     const refunded = page("?versao=1", { ...capped, reading, credits: 1 }, "no_credits");

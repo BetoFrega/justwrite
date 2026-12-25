@@ -125,14 +125,17 @@ const PT = {
   /** The credits page. Its rules are in the terms too, and must match them. */
   buying: {
     heading: "Créditos",
-    link: "Comprar créditos",
     /** The offer beside a text, to who has no roast left. */
-    outOf: "Reescreva e veja o que melhorou",
-    allUsed: "Você já usou a crítica grátis de hoje e está sem créditos.",
-    freeUsed: "Você já usou a crítica grátis de hoje.",
-    pitch: (n: number, price: string) =>
-      `Com mais ${n} críticas, por ${price}, dá para continuar enquanto o texto está fresco. Elas não vencem.`,
-    orWait: "Se preferir esperar, você ganha outra crítica grátis à meia-noite de Brasília.",
+    /** Asked of a version that has no roast yet: the first one, then the later ones. */
+    isItGood: "Ficou bom ou só ficou pronto?",
+    isItBetter: "Ficou melhor ou só ficou diferente?",
+    answers: "Quem responde é a crítica, e a grátis de hoje já foi.",
+    /** Said of a version that has one. */
+    rewrite: "Reescreva. A crítica vai querer ver.",
+    freeUsed: "Só que a grátis de hoje já foi.",
+    pitch: (n: number, price: string) => `Mais ${n} custam ${price} e não vencem.`,
+    buyRoasts: (n: number) => `Comprar ${n} críticas`,
+    orWait: "Se preferir esperar, a próxima crítica grátis chega à meia-noite de Brasília.",
     balance: "Seu saldo",
     today: "Hoje",
     freeToday: (n: number): string => (n > 0 ? "1 crítica grátis." : "Crítica grátis já usada."),
@@ -597,13 +600,14 @@ const EN: Strings = {
   },
   buying: {
     heading: "Credits",
-    link: "Buy credits",
-    outOf: "Rewrite it and see what got better",
-    allUsed: "You’ve used today’s free roast and you’re out of credits.",
-    freeUsed: "You’ve used today’s free roast.",
-    pitch: (n, price) =>
-      `With ${n} more roasts, for ${price}, you can keep going while the piece is fresh. They don’t expire.`,
-    orWait: "Happy to wait? You get another free roast at midnight, GMT-3.",
+    isItGood: "Is it good, or just finished?",
+    isItBetter: "Is it better, or just different?",
+    answers: "A roast will tell you, but today’s free one is gone.",
+    rewrite: "Rewrite it. Then let’s see it roasted again.",
+    freeUsed: "Today’s free one is gone, though.",
+    pitch: (n, price) => `${n} more cost ${price} and never expire.`,
+    buyRoasts: (n) => `Buy ${n} roasts`,
+    orWait: "Rather wait? Your next free roast arrives at midnight, GMT-3.",
     balance: "Your balance",
     today: "Today",
     freeToday: (n) => (n > 0 ? "1 free roast." : "Free roast already used."),
