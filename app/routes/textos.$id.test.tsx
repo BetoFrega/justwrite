@@ -269,10 +269,12 @@ test("past the hourly cap, the page says when a paid roast can be asked for agai
   const capped = { paidAgainAt: new Date("2026-12-21T18:00:00Z") };
   const html = page("?versao=1", { ...capped, freeLeft: 0, sells: true });
 
-  expect(html).toContain("Você já fez 5 pedidos de crítica paga na última hora, o máximo. Dá para pedir outra a partir das 15:00.");
+  expect(html).toContain("Você já fez 5 pedidos de crítica paga na última hora, o máximo. O próximo pedido fica liberado às 15:00, no horário de Brasília.");
   expect(html).not.toContain('value="roast-pago"');
   // Buying would not get them a roast before then.
-  expect(page("?versao=1", { ...capped, freeLeft: 0, credits: 0, sells: true })).not.toContain("Comprar créditos");
+  const broke = page("?versao=1", { ...capped, freeLeft: 0, credits: 0, sells: true });
+  expect(broke).not.toContain("Comprar créditos");
+  expect(broke).toContain("no horário de Brasília. Você não tem créditos para mais uma crítica.");
   expect(page("?versao=1", capped)).toContain('value="roast"');
 });
 

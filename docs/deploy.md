@@ -214,7 +214,7 @@ Os valores por chamada são **estimativas**, supondo uns 3 caracteres de pt-BR p
 | Reembolsos | 2 por usuário a cada 24 horas (`REFUNDS_PER_DAY`) | um roast que falha devolve o crédito, mas a chamada já foi paga |
 | Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias ou conta Google, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 8,40 no pior caso |
 
-Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 21 (US$ 21 do roast grátis no teto + US$ 0,20 da geração) e o pior mês em ~US$ 645 (30 × US$ 21,20 + US$ 8,40 dos bônus), além da assinatura do Workers Paid. A conta deixa de fora os roasts pagos com crédito comprado, que crescem com as vendas, e os que falham e devolvem o crédito. O pior caso supõe o Sonnet fora do ar o mês todo, o DeepSeek falhando sempre e o glm-5.3 com a saída no teto. O alerta de orçamento do passo 5 avisa antes disso.
+Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatura da conta. Com os tetos acima, o subtotal das despesas com teto chega a ~US$ 21 por dia (US$ 21 do roast grátis no teto + US$ 0,20 da geração) e ~US$ 645 por mês (30 × US$ 21,20 + US$ 8,40 dos bônus), além da assinatura do Workers Paid. Duas despesas variam com o uso e ficam fora do subtotal: os roasts pagos com crédito comprado (até ~US$ 0,056 cada, cobertos pela venda) e os que falham e devolvem o crédito (até 2 por usuário a cada 24 horas, ~US$ 0,11, sem receita). O subtotal supõe o Sonnet fora do ar o mês todo, o DeepSeek falhando sempre e o glm-5.3 com a saída no teto. O alerta de orçamento do passo 5 avisa antes disso.
 
 ### Saldo da Anthropic
 

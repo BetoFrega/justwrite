@@ -408,7 +408,7 @@ const PT = {
     newer: (n: number) => `A versão ${n} é a mais nova.`,
     readingOther: (n: number) => `O professor está lendo a versão ${n}. Dá para pedir outra crítica depois.`,
     /** At most an hour ahead, so the time alone is enough. */
-    paidAgain: (at: Date) => `Dá para pedir outra a partir ${/^0[01]/.test(ptTime.format(at)) ? "da" : "das"} ${ptTime.format(at)}.`,
+    paidAgain: (at: Date) => `O próximo pedido fica liberado ${/^0[01]/.test(ptTime.format(at)) ? "à" : "às"} ${ptTime.format(at)}, no horário de Brasília.`,
     askingClosed: "O prazo para pedir a crítica deste texto terminou.",
     unsentHeading: "Este rascunho não foi enviado.",
     unsentWhy: "O prazo terminou com mudanças feitas depois da última versão. Elas não contam como versão, mas continuam aqui para você ler e copiar.",
@@ -852,7 +852,7 @@ const EN: Strings = {
     usesLastCredit: "You’ve used today’s free roast. This one takes your last credit.",
     newer: (n) => `Version ${n} is your latest.`,
     readingOther: (n) => `Version ${n} is being read right now. You can ask for another roast after that.`,
-    paidAgain: (at) => `You can ask for another at ${enTime.format(at)} GMT-3.`,
+    paidAgain: (at) => `Your next one opens up at ${enTime.format(at)} GMT-3.`,
     askingClosed: "This piece is locked, so it can’t get new roasts.",
     unsentHeading: "This draft was never submitted.",
     unsentWhy: "Time ran out with changes made after your last version. They don’t count as a version, but they’re here to read and copy.",

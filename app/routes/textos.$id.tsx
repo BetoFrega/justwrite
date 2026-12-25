@@ -23,6 +23,7 @@ import { ReminderOffer } from "~/reminder/offer";
 import { mailSettings } from "~/reminder/reminder.server";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
 import { capitalized, RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
+import { reloadOnReopening } from "~/roast/reopening";
 import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, PromptPlane, SavedNote, stateLabel, Terms, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
@@ -157,6 +158,12 @@ function useReading(onLoad: number | undefined): { reading?: number; asked?: num
   return { reading: asked ?? onLoad, asked };
 }
 
+/** Past the hourly cap, the button for a paid roast comes back by itself. Timed from the server's clock, not the reader's. */
+function useReopening(at: Date | undefined, now: Date) {
+  const { revalidate } = useRevalidator();
+  useEffect(() => (at ? reloadOnReopening(at.getTime() - now.getTime(), revalidate) : undefined), [at, now, revalidate]);
+}
+
 // Returns nothing: scrollIntoView gives a promise in newer browsers, and an effect must not.
 const reveal = (element: Element | null): void => {
   element?.scrollIntoView({ block: "nearest" });
@@ -225,7 +232,7 @@ function AskForRoast(props: {
   if (freeLeft === 0 && paidAgainAt) {
     return (
       <p>
-        {t.errors.no_free_left} {t.errors.no_paid_left} {t.versions.paidAgain(paidAgainAt)}
+        {t.errors.no_free_left} {t.errors.no_paid_left} {t.versions.paidAgain(paidAgainAt)} {balance < 1 && t.errors.no_credits}
       </p>
     );
   }
@@ -447,6 +454,7 @@ export default function TextPage(props: Route.ComponentProps) {
 function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const { id, prompt, state, versions, roasts, now, credits: balance } = loaderData;
   const { reading, asked } = useReading(loaderData.reading);
+  useReopening(loaderData.paidAgainAt, now);
   const t = useStrings();
   const lang = useLangOf(prompt.language);
   const navigate = useNavigate();
