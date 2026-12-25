@@ -85,6 +85,25 @@ test("another user's text, or a malformed id, is not found", async () => {
   expect(await Promise.all(dislikes)).toEqual([404, 400, 400, 400]);
 });
 
+test("a text that closes before São Paulo's next midnight is told apart from one that closes later", async () => {
+  const db = proxy.env.DB;
+  const context = new RouterContextProvider();
+  context.set(envContext, proxy.env);
+  const HOUR = 60 * 60 * 1000;
+  await db.batch([
+    db.prepare("INSERT INTO user (id, name, email, email_verified, github_login, created_at, updated_at) VALUES ('bia', 'Bia', 'bia@x.invalid', 0, 'bia', 0, 0)"),
+    db.prepare("INSERT INTO text (id, user_id, prompt_id, title, body, first_sent_at, locks_at, updated_at) VALUES (6, 'bia', (SELECT min(id) FROM prompt), 'T', 'B', 0, 0, 0)"),
+  ]);
+  const locksFirst = async (locksAt: number) => {
+    await db.prepare("UPDATE text SET locks_at = ?1 WHERE id = 6").bind(locksAt).run();
+    return (await loader({ request: new Request("https://x/"), context, params: { id: "6" } } as never)).locksFirst?.getTime();
+  };
+
+  const soon = Date.now() + 5000;
+  expect(await locksFirst(soon)).toBe(soon);
+  expect(await locksFirst(Date.now() + 25 * HOUR)).toBeUndefined();
+});
+
 type LoaderData = Route.ComponentProps["loaderData"];
 const NOW = new Date("2026-12-22T14:00:00Z");
 const sent = (number: number, body: string, title = "Chuva") => ({
@@ -140,6 +159,7 @@ function page(address: string, changes: Partial<LoaderData> = {}, error?: ErrorC
     credits: 2,
     sells: false,
     publicCount: 0,
+    locksFirst: undefined,
     mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true, paused: false, news: false },
     roasts: [],
     ...changes,
@@ -287,6 +307,12 @@ test("who has no roast left is offered the pack, and told when the next free one
     { ...out, versions: [sent(1, "a".repeat(6001))] },
   ];
   for (const changes of noOffer) expect(page("?versao=1", changes)).not.toContain("Comprar 10 críticas");
+});
+
+test("who cannot wait for the free roast is told that the text closes first (JW-121 v1)", () => {
+  const html = page("?versao=1", { freeLeft: 0, credits: 0, sells: true, locksFirst: new Date("2026-12-21T23:19:00Z") });
+  expect(html).toContain("só chega à meia-noite de Brasília, e este texto fecha antes, às 20:19.");
+  expect(html).not.toContain("Se preferir esperar");
 });
 
 test("past the hourly cap, the page says when a paid roast can be asked for again; the free one still can (JW-037 v2)", () => {
