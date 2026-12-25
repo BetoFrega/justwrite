@@ -479,7 +479,7 @@ const PT = {
     },
     // The personas the roast prompt assigns to each level.
     persona: {
-      infantil: "Professor do fundamental",
+      infantil: "Professor de escrita",
       intermediario: "Professor de oficina literária",
       avancado: "Editor literário",
       profissional: "Editor literário",
@@ -968,7 +968,7 @@ const EN: Strings = {
       profissional: "professional",
     },
     persona: {
-      infantil: "Grade school teacher",
+      infantil: "Writing teacher",
       intermediario: "Workshop instructor",
       avancado: "Literary editor",
       profissional: "Literary editor",
