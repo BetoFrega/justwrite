@@ -6,7 +6,7 @@ import {
   MAX_TITLE_GRAPHEMES,
   MAX_VERSIONS,
   PAID_MAX_BODY,
-  PAID_ROASTS_PER_TEXT,
+  PAID_ROASTS_PER_HOUR,
 } from "~/domain/limits";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 
@@ -128,8 +128,10 @@ const PT = {
     link: "Comprar créditos",
     /** The offer beside a text, to who has no roast left. */
     outOf: "Reescreva e veja o que melhorou",
+    allUsed: "Você já usou a crítica grátis de hoje e está sem créditos.",
+    freeUsed: "Você já usou a crítica grátis de hoje.",
     pitch: (n: number, price: string) =>
-      `Você já usou a crítica grátis de hoje e está sem créditos. Com mais ${n} críticas, por ${price}, dá para continuar enquanto o texto está fresco. Elas não vencem.`,
+      `Com mais ${n} críticas, por ${price}, dá para continuar enquanto o texto está fresco. Elas não vencem.`,
     orWait: "Se preferir esperar, você ganha outra crítica grátis à meia-noite de Brasília.",
     balance: "Seu saldo",
     today: "Hoje",
@@ -137,7 +139,7 @@ const PT = {
     freeRenews: "Vem outra à meia-noite, e a de hoje não acumula.",
     kept: "Guardados",
     keptWhat: "Não vencem. São gastos depois da grátis.",
-    use: `Cada crédito paga uma crítica além da grátis do dia. São até ${PAID_ROASTS_PER_TEXT} por texto, em textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres. Se a crítica falhar, o crédito volta.`,
+    use: `Cada crédito paga uma crítica além da grátis do dia, em textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres. São até ${PAID_ROASTS_PER_HOUR} pedidos por hora. Se a crítica falhar, o crédito volta.`,
     buy: "Comprar",
     /** What Stripe's page and the receipt call it. */
     product: (n: number) => `${n} créditos do justwrite`,
@@ -412,6 +414,8 @@ const PT = {
     usesLastCredit: "Você já usou a crítica grátis de hoje. Esta gasta o seu último crédito.",
     newer: (n: number) => `A versão ${n} é a mais nova.`,
     readingOther: (n: number) => `O professor está lendo a versão ${n}. Dá para pedir outra crítica depois.`,
+    /** At most an hour ahead, so the time alone is enough. */
+    paidAgain: (at: Date) => `O próximo pedido fica liberado ${/^0[01]/.test(ptTime.format(at)) ? "à" : "às"} ${ptTime.format(at)}, no horário de Brasília.`,
     askingClosed: "O prazo para pedir a crítica deste texto terminou.",
     unsentHeading: "Este rascunho não foi enviado.",
     unsentWhy: "O prazo terminou com mudanças feitas depois da última versão. Elas não contam como versão, mas continuam aqui para você ler e copiar.",
@@ -474,8 +478,7 @@ const PT = {
     no_free_left: "Você já usou a crítica grátis de hoje. Amanhã tem outra.",
     no_free_today: "As críticas grátis chegaram ao limite de hoje. Amanhã tem mais.",
     no_credits: "Você não tem créditos para mais uma crítica.",
-    no_paid_left: "Este texto já teve todas as críticas pagas possíveis.",
-    no_paid_today: "As críticas pagas chegaram ao limite de hoje. Tente de novo amanhã.",
+    no_paid_left: `Você já fez ${PAID_ROASTS_PER_HOUR} pedidos de crítica paga na última hora, o máximo.`,
     model_refused: "O modelo recusou este texto, e o crédito foi gasto.",
     too_long_to_pay: `A crítica paga aceita textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres.`,
     try_again: "Não deu para gerar a crítica agora. Tente de novo.",
@@ -596,8 +599,10 @@ const EN: Strings = {
     heading: "Credits",
     link: "Buy credits",
     outOf: "Rewrite it and see what got better",
+    allUsed: "You’ve used today’s free roast and you’re out of credits.",
+    freeUsed: "You’ve used today’s free roast.",
     pitch: (n, price) =>
-      `You’ve used today’s free roast and you’re out of credits. With ${n} more roasts, for ${price}, you can keep going while the piece is fresh. They don’t expire.`,
+      `With ${n} more roasts, for ${price}, you can keep going while the piece is fresh. They don’t expire.`,
     orWait: "Happy to wait? You get another free roast at midnight, GMT-3.",
     balance: "Your balance",
     today: "Today",
@@ -605,7 +610,7 @@ const EN: Strings = {
     freeRenews: "You get a new one at midnight, GMT-3. Unused ones don’t carry over.",
     kept: "Saved",
     keptWhat: "They don’t expire. Your free roast is used first.",
-    use: `Each credit gets you one roast beyond the day’s free one, up to ${PAID_ROASTS_PER_TEXT} per piece, for pieces of up to ${PAID_MAX_BODY.toLocaleString("en-US")} characters. If a roast fails, you get the credit back.`,
+    use: `Each credit gets you one roast beyond the day’s free one, for pieces of up to ${PAID_MAX_BODY.toLocaleString("en-US")} characters. You can ask for up to ${PAID_ROASTS_PER_HOUR} an hour. If a roast fails, you get the credit back.`,
     buy: "Buy",
     product: (n) => `${n} justwrite credits`,
     price: (price) => priceIn("en-US", price),
@@ -860,6 +865,7 @@ const EN: Strings = {
     usesLastCredit: "You’ve used today’s free roast. This one takes your last credit.",
     newer: (n) => `Version ${n} is your latest.`,
     readingOther: (n) => `Version ${n} is being read right now. You can ask for another roast after that.`,
+    paidAgain: (at) => `Your next one opens up at ${enTime.format(at)} GMT-3.`,
     askingClosed: "This piece is locked, so it can’t get new roasts.",
     unsentHeading: "This draft was never submitted.",
     unsentWhy: "Time ran out with changes made after your last version. They don’t count as a version, but they’re here to read and copy.",
@@ -920,8 +926,7 @@ const EN: Strings = {
     no_free_left: "You’ve used today’s free roast. You get another one tomorrow.",
     no_free_today: "We’re out of free roasts for today. More tomorrow.",
     no_credits: "You don’t have any credits left for another roast.",
-    no_paid_left: "This piece has had all the paid roasts it can get.",
-    no_paid_today: "We’re out of paid roasts for today. Try again tomorrow.",
+    no_paid_left: `You’ve asked for ${PAID_ROASTS_PER_HOUR} paid roasts in the last hour, the maximum.`,
     model_refused: "The model refused this piece, and the credit was spent.",
     too_long_to_pay: `Paid roasts take pieces of up to ${PAID_MAX_BODY.toLocaleString("en-US")} characters.`,
     try_again: "We couldn’t get your roast this time. Try again.",

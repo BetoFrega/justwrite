@@ -2,7 +2,7 @@ import { type ActionFunctionArgs, data } from "react-router";
 
 import { envContext, executionContext } from "~/context";
 import { ACCOUNT_KEY, settleCredits } from "~/credits/credits.server";
-import { MAX_REASON, PAID_MAX_BODY, PAID_ROASTS_PER_TEXT } from "~/domain/limits";
+import { MAX_REASON, PAID_MAX_BODY, PAID_ROASTS_PER_HOUR } from "~/domain/limits";
 import { countCodePoints } from "~/domain/text";
 import { type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
@@ -26,32 +26,32 @@ export const FREE_ROASTS_PER_DAY = 1;
 export const FREE_ATTEMPTS_PER_DAY = 3;
 /** Free attempts per São Paulo day, across all users: a kill switch on what the owner pays. */
 export const FREE_ROASTS_GLOBAL_PER_DAY = 300;
-/** Paid roasts per São Paulo day, across all users: a kill switch on what the owner pays. */
-export const PAID_ROASTS_PER_DAY = 100;
 /**
  * The first call may take the whole 60 s; a repair or a fallback gets what is left, and is skipped below this
  * (roasts took 4 to 31 s in the bake-off), since a call cut by the deadline is paid for in vain.
  */
 const SECOND_CALL_MIN_MS = 15_000;
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
 type Roasted = { id: number; roast: Roast };
 export type RoastOutcome = { roasted: Roasted } | { error: ErrorCode };
 
-
 const log = (event: string, data: object) => console.log(JSON.stringify({ event, ...data }));
 
-/** The user's free attempts since a São Paulo midnight (positional parameters `user` and `since`). */
-const freeAttemptsSince = (user: string, since: string) => `FROM roast r
+/** The user's attempts in a tier since an instant, across all their texts (positional parameters `user` and `since`). */
+const attemptsSince = (tier: Tier, user: string, since: string) => `FROM roast r
   JOIN text_version rv ON rv.id = r.text_version_id JOIN text rt ON rt.id = rv.text_id
-  WHERE rt.user_id = ${user} AND r.tier = 'free' AND r.duel_of IS NULL AND r.created_at >= ${since}`;
+  WHERE rt.user_id = ${user} AND r.tier = '${tier}' AND r.duel_of IS NULL AND r.created_at >= ${since}`;
 /** Whether the user deleted an account since a São Paulo midnight, with the same login, after a free roast. */
 const usedBeforeDeleting = (user: string, since: string) => `EXISTS (SELECT 1 FROM deleted_account d
   JOIN account a ON d.account_key = ${ACCOUNT_KEY}
   WHERE a.user_id = ${user} AND d.deleted_at >= ${since} AND d.free_roasts > 0)`;
-/** A tier's roasts since a São Paulo midnight, across all users. Deleted accounts count once per login they had. */
-const roastsSince = (tier: Tier, since: string) =>
-  `(SELECT count(*) FROM roast WHERE tier = '${tier}' AND duel_of IS NULL AND created_at >= ${since})` +
-  (tier === "free" ? ` + (SELECT coalesce(sum(free_roasts), 0) FROM deleted_account WHERE deleted_at >= ${since})` : "");
+/** The free roasts since a São Paulo midnight, across all users. Deleted accounts count once per login they had. */
+const freeRoastsSince = (since: string) =>
+  `(SELECT count(*) FROM roast WHERE tier = 'free' AND duel_of IS NULL AND created_at >= ${since})
+    + (SELECT coalesce(sum(free_roasts), 0) FROM deleted_account WHERE deleted_at >= ${since})`;
 /** Done, or pending and not yet stale: the attempts that use up the day's free roast. */
 const used = (now: string, stale: string) =>
   `r.status = 'done' OR (r.status = 'pending' AND r.created_at > ${now} - ${stale})`;
@@ -75,10 +75,10 @@ async function reserveFreeRoast(
        SELECT v.id, ?4, 'free', 'pending', ?5
        FROM text_version v JOIN text t ON t.id = v.text_id
        WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
-         AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")} AND (${used("?5", "?8")})) < ?6
-         AND (SELECT count(*) ${freeAttemptsSince("?1", "?9")}) < ?7
+         AND (SELECT count(*) ${attemptsSince("free", "?1", "?9")} AND (${used("?5", "?8")})) < ?6
+         AND (SELECT count(*) ${attemptsSince("free", "?1", "?9")}) < ?7
          AND NOT ${usedBeforeDeleting("?1", "?9")}
-         AND ${roastsSince("free", "?9")} < ?10
+         AND ${freeRoastsSince("?9")} < ?10
        RETURNING id`,
     )
     .bind(
@@ -97,18 +97,21 @@ async function reserveFreeRoast(
   return row?.id;
 }
 
-const roastsToday = (d1: D1Database, tier: Tier, now: Date) =>
+const freeRoastsToday = (d1: D1Database, now: Date) =>
   d1
-    .prepare(`SELECT ${roastsSince(tier, "?1")} AS n`)
+    .prepare(`SELECT ${freeRoastsSince("?1")} AS n`)
     .bind(saoPauloMidnight(saoPauloDay(now)))
     .first<{ n: number }>()
     .then((row) => row!.n);
 
+/** The first instant that still counts for the hourly cap: an attempt made exactly an hour ago does not. */
+const lastHour = (now: Date) => now.getTime() - HOUR_MS + 1;
+
 /**
  * Atomic (a D1 batch is a transaction): inserts a pending paid roast only for the author's sent
- * version, while the text is unlocked, under the per-text and daily caps, with a balance of 1, and
- * debits 1 credit for it. Every paid roast gets its debit in the batch that creates it, so the
- * newest paid roast without one can only be the row just inserted.
+ * version, while the text is unlocked, under the hourly cap, with a balance of 1, and debits 1
+ * credit for it. Every paid roast gets its debit in the batch that creates it, so the newest paid
+ * roast without one can only be the row just inserted.
  */
 async function reservePaidRoast(
   d1: D1Database,
@@ -125,10 +128,8 @@ async function reservePaidRoast(
          SELECT v.id, ?4, 'paid', 'pending', ?5
          FROM text_version v JOIN text t ON t.id = v.text_id
          WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
-           AND (SELECT count(*) FROM roast r JOIN text_version rv ON rv.id = r.text_version_id
-                WHERE rv.text_id = t.id AND r.tier = 'paid' AND r.duel_of IS NULL) < ?6
+           AND (SELECT count(*) ${attemptsSince("paid", "?1", "?7")}) < ?6
            AND (SELECT coalesce(sum(delta), 0) FROM credit_entry WHERE user_id = ?1) >= 1
-           AND ${roastsSince("paid", "?7")} < ?8
          RETURNING id`,
       )
       .bind(
@@ -137,9 +138,8 @@ async function reservePaidRoast(
         versionNumber,
         model,
         now.getTime(),
-        PAID_ROASTS_PER_TEXT,
-        saoPauloMidnight(saoPauloDay(now)),
-        PAID_ROASTS_PER_DAY,
+        PAID_ROASTS_PER_HOUR,
+        lastHour(now),
       ),
     d1
       .prepare(
@@ -158,7 +158,7 @@ const TIERS = {
   free: {
     reserve: reserveFreeRoast,
     refusal: async (d1: D1Database, _userId: string, now: Date): Promise<ErrorCode> =>
-      (await roastsToday(d1, "free", now)) >= FREE_ROASTS_GLOBAL_PER_DAY ? "no_free_today" : "no_free_left",
+      (await freeRoastsToday(d1, now)) >= FREE_ROASTS_GLOBAL_PER_DAY ? "no_free_today" : "no_free_left",
     afterFailure: async () => {},
     textFault: "try_again" as ErrorCode,
     clamp: false,
@@ -166,10 +166,8 @@ const TIERS = {
   },
   paid: {
     reserve: reservePaidRoast,
-    refusal: async (d1: D1Database, userId: string, now: Date): Promise<ErrorCode> => {
-      if ((await settleCredits(d1, userId, now)) < 1) return "no_credits";
-      return (await roastsToday(d1, "paid", now)) >= PAID_ROASTS_PER_DAY ? "no_paid_today" : "no_paid_left";
-    },
+    refusal: async (d1: D1Database, userId: string, now: Date): Promise<ErrorCode> =>
+      (await settleCredits(d1, userId, now)) < 1 ? "no_credits" : "no_paid_left",
     // Refunds the credit: a failed or stale paid roast gets its refund entry (refused ones do not).
     afterFailure: (d1: D1Database, userId: string, at: Date) => settleCredits(d1, userId, at),
     textFault: "model_refused" as ErrorCode,
@@ -313,7 +311,7 @@ export async function freeRoastsLeft(d1: D1Database, userId: string, now: Date):
     .prepare(
       `SELECT coalesce(sum(${used("?2", "?3")}), 0) AS done, count(*) AS attempts,
          ${usedBeforeDeleting("?1", "?4")} AS usedBefore
-       ${freeAttemptsSince("?1", "?4")}`,
+       ${attemptsSince("free", "?1", "?4")}`,
     )
     .bind(userId, now.getTime(), STALE_PENDING_MS, saoPauloMidnight(saoPauloDay(now)))
     .first<{ done: number; attempts: number; usedBefore: number }>();
@@ -322,9 +320,22 @@ export async function freeRoastsLeft(d1: D1Database, userId: string, now: Date):
 }
 
 /**
+ * When the user may ask for a paid roast again, to the minute it is safe to try; undefined while
+ * they are under the hourly cap. It is an hour after the oldest of the attempts that fill the cap.
+ */
+async function paidAgainAt(d1: D1Database, userId: string, now: Date): Promise<Date | undefined> {
+  const filling = await d1
+    .prepare(`SELECT r.created_at AS at ${attemptsSince("paid", "?1", "?2")} ORDER BY r.created_at DESC LIMIT 1 OFFSET ?3`)
+    .bind(userId, lastHour(now), PAID_ROASTS_PER_HOUR - 1)
+    .first<{ at: number }>();
+  return filling ? new Date(Math.ceil((filling.at + HOUR_MS) / MINUTE_MS) * MINUTE_MS) : undefined;
+}
+
+/**
  * The text's finished roasts, newest first, a duel with both versions in row order (random per
  * duel, since its models are drawn in random order); the version a roast still running is reading,
- * if any; the user's free roasts left today and the text's paid roasts left, at `now`. Never the model ids: the writer votes blind.
+ * if any; the user's free roasts left today and, past the hourly cap, when they can ask for a paid
+ * one, at `now`. Never the model ids: the writer votes blind.
  */
 export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
   const freeLeft = await freeRoastsLeft(d1, userId, now);
@@ -349,7 +360,6 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
       createdAt: number;
     }>();
   const attempts = results.filter((r) => r.duelOf === null);
-  const paidLeft = Math.max(0, PAID_ROASTS_PER_TEXT - attempts.filter((r) => r.tier === "paid").length);
   const done = results.filter((r) => r.status === "done");
   const roasts: ShownRoast[] = attempts
     .filter((r) => r.status === "done")
@@ -368,7 +378,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
       };
     });
   const running = attempts.find((r) => r.status === "pending" && r.createdAt > now.getTime() - STALE_PENDING_MS);
-  return { roasts, freeLeft, paidLeft, reading: running?.versionNumber };
+  return { roasts, freeLeft, paidAgainAt: await paidAgainAt(d1, userId, now), reading: running?.versionNumber };
 }
 
 const VERSION_NUMBER = /^[1-9]\d?$/;

@@ -247,6 +247,8 @@ a {
 [role="alert"] {
   color: var(--azul);
   font-weight: 600;
+  /* Below the trail, which stays on screen. */
+  scroll-margin-top: 90px;
 }
 
 /* landing */
@@ -953,6 +955,7 @@ a {
   grid-template-columns: 6fr 14px 6fr;
 }
 .lado {
+  min-width: 0;
   padding: 28px var(--margem) 56px;
 }
 .lado.critico {
@@ -985,6 +988,7 @@ a {
 .lado > .abas {
   display: flex;
   width: fit-content;
+  overflow-x: auto;
   margin-bottom: 24px;
 }
 .lado .restricoes {
@@ -1197,6 +1201,11 @@ del + ins {
   border-color: var(--azul);
   color: var(--azul);
   background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--azul) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--papel);
+}
+
+/* a refused request, above the wait for the roast already being written */
+.recusa {
+  padding: 16px var(--margem);
 }
 
 /* the wait for a roast, in the roast's place: the teacher on the plane, the piece on the paper */
