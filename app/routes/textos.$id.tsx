@@ -23,6 +23,7 @@ import { ReminderOffer } from "~/reminder/offer";
 import { mailSettings } from "~/reminder/reminder.server";
 import { dislikeIntent, isRoastIntent, listRoasts, roastIntent, type ShownRoast, voteIntent } from "~/roast/roast.server";
 import { capitalized, RoastView, singleRoasts, verdictsOf } from "~/roast/roast-view";
+import { reloadOnReopening } from "~/roast/reopening";
 import { RoastWait } from "~/roast/roast-wait";
 import { Constraints, PromptPlane, SavedNote, stateLabel, Terms, TitleField, useDesk, WritingDesk } from "~/texts/editor";
 import { keepsPage, orKeepEditor } from "~/texts/editor.client-action";
@@ -157,6 +158,23 @@ function useReading(onLoad: number | undefined): { reading?: number; asked?: num
   return { reading: asked ?? onLoad, asked };
 }
 
+/** Past the hourly cap, the button for a paid roast comes back by itself. Timed from the server's clock, not the reader's. */
+function useReopening(at: Date | undefined, now: Date) {
+  const { revalidate } = useRevalidator();
+  useEffect(() => (at ? reloadOnReopening(at.getTime() - now.getTime(), revalidate) : undefined), [at, now, revalidate]);
+}
+
+/**
+ * An action's outcome, also after the data reloads, which drops it (as the wait for a roast does every
+ * few seconds). It lasts until the writer goes elsewhere or sends something: both change the address's key.
+ */
+function useKept<Outcome>(outcome: Outcome | undefined): Outcome | undefined {
+  const { key } = useLocation();
+  const [kept, setKept] = useState<{ outcome: Outcome; key: string }>();
+  if (outcome && (kept?.outcome !== outcome || kept.key !== key)) setKept({ outcome, key });
+  return outcome ?? (kept?.key === key ? kept.outcome : undefined);
+}
+
 // Returns nothing: scrollIntoView gives a promise in newer browsers, and an effect must not.
 const reveal = (element: Element | null): void => {
   element?.scrollIntoView({ block: "nearest" });
@@ -168,8 +186,9 @@ function useShowWait(asked: number | undefined, failure: object | undefined) {
     if (asked !== undefined) reveal(document.querySelector(".espera"));
   }, [asked]);
   useEffect(() => {
-    if (failure) reveal(document.querySelector(".lado [role=alert]"));
-  }, [failure]);
+    // The failure arrives while the wait is still up; its message only once the request is over.
+    if (failure && asked === undefined) reveal(document.querySelector(".lado [role=alert], .recusa"));
+  }, [failure, asked]);
 }
 
 /**
@@ -211,21 +230,34 @@ function AskForRoast(props: {
   open: boolean;
   reading?: number;
   freeLeft: number;
-  paidLeft: number;
+  /** When the hourly cap on paid roasts allows another; undefined while it does. */
+  paidAgainAt?: Date;
+  /** The refusal on the page already gives that time. */
+  told: boolean;
+  /** The refusal on the page already says there are no credits. */
+  broke: boolean;
   balance: number;
   again: boolean;
   /** Where to buy credits, when they are for sale. */
   shop?: string;
 }) {
-  const { version, latest, reading, freeLeft, paidLeft, balance } = props;
+  const { version, latest, reading, freeLeft, paidAgainAt, balance } = props;
   const t = useStrings();
   if (!props.open) return props.again ? null : <p>{t.versions.askingClosed}</p>;
   if (reading !== undefined) return <p>{t.versions.readingOther(reading)}</p>;
-  if (freeLeft === 0 && (paidLeft === 0 || balance < 1)) {
+  if (freeLeft === 0 && paidAgainAt) {
     return (
       <p>
-        {t.errors.no_free_left} {t.errors[paidLeft === 0 ? "no_paid_left" : "no_credits"]}
-        {paidLeft > 0 && props.shop && (
+        {t.errors.no_free_left} {!props.told && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)} `}
+        {balance < 1 && !props.broke && t.errors.no_credits}
+      </p>
+    );
+  }
+  if (freeLeft === 0 && balance < 1) {
+    return (
+      <p>
+        {t.errors.no_free_left} {!props.broke && t.errors.no_credits}
+        {props.shop && (
           <>
             {" "}
             <Link to={props.shop} className="lk">
@@ -439,14 +471,21 @@ export default function TextPage(props: Route.ComponentProps) {
 function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const { id, prompt, state, versions, roasts, now, credits: balance } = loaderData;
   const { reading, asked } = useReading(loaderData.reading);
+  const { paidAgainAt } = loaderData;
+  useReopening(paidAgainAt, now);
   const t = useStrings();
   const lang = useLangOf(prompt.language);
   const navigate = useNavigate();
   const address = useAddress();
   // Roast, vote and thumbs-down outcomes show beside the version; the editor's go to the editor.
   const notPublished = actionData?.intent === "publicar";
-  const roastOutcome = actionData && "outcome" in actionData && !notPublished ? actionData.outcome : undefined;
-  const failure = roastOutcome && "error" in roastOutcome ? roastOutcome : undefined;
+  const beside = actionData && "outcome" in actionData && !notPublished ? actionData : undefined;
+  const kept = useKept(beside);
+  // Past the hourly cap, a failed request stays on screen with the time of the next, up to date, until it
+  // comes. A dropped connection's does not: the reload is what tells whether the roast arrived.
+  const lasts = kept?.intent === "roast" && !!paidAgainAt && "error" in kept.outcome && kept.outcome.error !== "roast_unknown";
+  const outcome = (beside ?? (lasts ? kept : undefined))?.outcome;
+  const failure = outcome && "error" in outcome ? outcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
   const desk = useDesk({ userId: loaderData.userId, promptId: prompt.id, draft: loaderData, outcome: editorOutcome });
   const [undo, setUndo] = useState<{ version: number; draft: Draft }>();
@@ -548,7 +587,20 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       />
     </>
   );
-  const alert = failure && <p role="alert">{t.errors[failure.error]}</p>;
+  // Past the hourly cap, a paid request refused says when to ask again, and so does any other that failed
+  // while there is no free one. The cap's own refusal is only that, so it goes away once the time comes.
+  const capped = failure?.error === "no_paid_left";
+  const noneLeft = kept?.intent === "roast" && open && loaderData.freeLeft === 0;
+  const tellsWhen = !!failure && !!paidAgainAt && (capped || failure.error === "no_credits" || noneLeft);
+  // A roast that failed meanwhile gives back its credit, or the free one, and then the reason no longer holds.
+  const broke = failure?.error === "no_credits" && balance < 1;
+  const over = failure?.error === "no_credits" ? !broke : failure?.error === "no_free_left" && loaderData.freeLeft > 0;
+  const refusal = [
+    failure && !capped && !over && t.errors[failure.error],
+    tellsWhen && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const ask = version && latest && (
     <AskForRoast
       version={version.number}
@@ -556,7 +608,9 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       open={open}
       reading={reading}
       freeLeft={loaderData.freeLeft}
-      paidLeft={loaderData.paidLeft}
+      paidAgainAt={paidAgainAt}
+      told={tellsWhen}
+      broke={broke}
       balance={balance}
       again={!!roast}
       shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
@@ -584,7 +638,16 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
 
   const showing = () => {
     if (version && reading === version.number) {
-      return <RoastWait title={version.title} body={version.body} seed={id * 100 + version.number} canWrite={open} />;
+      return (
+        <>
+          {refusal && asked === undefined && (
+            <p role="alert" className="recusa">
+              {refusal}
+            </p>
+          )}
+          <RoastWait title={version.title} body={version.body} seed={id * 100 + version.number} canWrite={open} />
+        </>
+      );
     }
     if (version) {
       const before = versions[version.number - 2];
@@ -593,7 +656,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
           {roast && phoneTabs(t.versions.roast)}
           <div className="leitura" data-ver={roast && side}>
             <section className={roast ? "lado critico" : "lado"} aria-label={t.versions.roastOf(version.number)}>
-              {alert}
+              {refusal && <p role="alert">{refusal}</p>}
               {roastPanel || <Unread version={version} justSent={open && version === latest} open={open} prompt={prompt} />}
               {roast && <AfterRoast text={loaderData} version={version.number} failed={notPublished} />}
               {ask}

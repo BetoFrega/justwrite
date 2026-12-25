@@ -287,12 +287,12 @@ test("a double click spends one credit for one paid roast; only the author's tex
   );
   expect(await ledger("ana")).toEqual([{ reason: "roast", delta: -1 }]);
   expect(await settleCredits(db, "ana", at(1))).toBe(0);
-  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ paidLeft: 4, roasts: [{ tier: "paid" }] });
+  expect(await listRoasts(db, "ana", textId, at(1))).toMatchObject({ roasts: [{ tier: "paid" }] });
   expect(await paid(slow, at(1), "bia")).toBeUndefined();
   expect(await settleCredits(db, "bia", at(1))).toBe(1);
 });
 
-test("a failed or rejected paid call refunds the credit, twice per 24h; five paid attempts per text", async () => {
+test("a failed or rejected paid call refunds the credit, twice per 24h", async () => {
   await give("ana", 1);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const down: RoastModel = async () => {
@@ -309,11 +309,7 @@ test("a failed or rejected paid call refunds the credit, twice per 24h; five pai
   // A day later the cap has room again, but the third failure stays spent.
   await db.prepare("UPDATE text SET locks_at = ?1").bind(at(48).getTime()).run();
   await give("ana", 1);
-  expect([await paid(rejected, at(26)), await paid(rejected, at(26)), await paid(rejected, at(26))]).toEqual([
-    { error: "try_again" },
-    { error: "try_again" },
-    { error: "no_paid_left" },
-  ]);
+  expect([await paid(rejected, at(26)), await paid(rejected, at(26))]).toEqual(Array(2).fill({ error: "try_again" }));
   expect(await settleCredits(db, "ana", at(30))).toBe(1);
   const spent = await db
     .prepare(
@@ -379,34 +375,53 @@ test("a roast the text causes spends the credit: the model refusing it, or a lea
   log.mockRestore();
 });
 
-test("a hundred paid roasts per São Paulo day across all users, then paid roasts wait for tomorrow", async () => {
-  await give("ana", 2);
+test("five paid attempts an hour per user, across texts and failures; the sixth waits for the first to be an hour old (JW-037 v2)", async () => {
+  await give("ana", 10);
+  await db.prepare("UPDATE text SET locks_at = ?1").bind(at(48).getTime()).run();
+  const other = await secondText();
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const { promptId } = (await db
-    .prepare("SELECT prompt_id AS promptId FROM text WHERE id = ?1")
-    .bind(textId)
-    .first<{ promptId: number }>())!;
-  await sendVersion(db, "bia", promptId, { title: "Outro", body: "Um texto de outra pessoa." }, T0);
-  const others = (createdAt: Date, count: number) =>
-    db
-      .prepare(
-        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
-         INSERT INTO roast (text_version_id, model, tier, status, created_at)
-         SELECT v.id, 'm', 'paid', 'failed', ?1 FROM n, text_version v JOIN text t ON t.id = v.text_id
-         WHERE t.user_id = 'bia'`,
-      )
-      .bind(createdAt.getTime(), count)
-      .run();
-  // 02:59 UTC is still yesterday in São Paulo: those do not count today.
-  await others(new Date("2026-12-21T02:59:59Z"), 100);
-  expect(await paid(answering(ANSWER))).toMatchObject({ roasted: { roast: { nivel: "infantil" } } });
-  await others(T0, 99);
-  const model = vi.fn(answering(ANSWER));
+  const minute = (n: number) => new Date(at(21).getTime() + n * 60_000);
+  const paidFor = (text: number, now: Date, model = answering(ANSWER)) =>
+    runRoast(db, model, "paid", "ana", { textId: text, versionNumber: 1 }, now);
 
-  expect(await paid(model)).toEqual({ error: "no_paid_today" });
+  expect(await paidFor(textId, minute(0), answering("não é JSON"))).toEqual({ error: "try_again" });
+  for (const [n, text] of [[10, other], [15, textId], [20, other]]) {
+    expect(await paidFor(text, minute(n))).toMatchObject({ roasted: {} });
+  }
+  expect((await listRoasts(db, "ana", other, minute(20))).paidAgainAt).toBeUndefined();
+  expect(await paidFor(textId, minute(30))).toMatchObject({ roasted: {} });
+
+  const balance = await settleCredits(db, "ana", minute(40));
+  const model = vi.fn(answering(ANSWER));
+  for (const text of [textId, other]) {
+    expect(await paidFor(text, minute(40), model)).toEqual({ error: "no_paid_left" });
+    expect((await listRoasts(db, "ana", text, minute(40))).paidAgainAt).toEqual(minute(60));
+  }
+  expect(await paidFor(textId, new Date(minute(60).getTime() - 1), model)).toEqual({ error: "no_paid_left" });
   expect(model).not.toHaveBeenCalled();
-  expect(await settleCredits(db, "ana", at(1))).toBe(1);
+  expect(await settleCredits(db, "ana", minute(40))).toBe(balance);
+  // The cap is on paid roasts only, and on this user only.
+  expect(await roast(answering(ANSWER), minute(40))).toMatchObject({ roasted: {} });
+  expect((await listRoasts(db, "bia", textId, minute(40))).paidAgainAt).toBeUndefined();
+
+  // Once the first attempt is an hour old there is room for one; the next slot opens at minute 70.
+  expect(await paidFor(textId, minute(60))).toMatchObject({ roasted: {} });
+  expect((await listRoasts(db, "ana", textId, minute(60))).paidAgainAt).toEqual(minute(70));
+  // A text has no cap of its own: later that day it gets its fifth and sixth paid roast.
+  for (const n of [150, 160]) expect(await paidFor(textId, minute(n))).toMatchObject({ roasted: {} });
   log.mockRestore();
+});
+
+test("the time shown is never early: it rounds up to the minute", async () => {
+  await db
+    .prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5)
+       INSERT INTO roast (text_version_id, model, tier, status, created_at)
+       SELECT v.id, 'm', 'paid', 'failed', ?2 FROM n, text_version v WHERE v.text_id = ?1`,
+    )
+    .bind(textId, at(1).getTime() + 1)
+    .run();
+  expect((await listRoasts(db, "ana", textId, at(1.5))).paidAgainAt).toEqual(new Date(at(2).getTime() + 60_000));
 });
 
 test("three hundred free attempts per São Paulo day across all users, then free roasts wait for tomorrow", async () => {

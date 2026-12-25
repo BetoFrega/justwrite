@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { envContext, executionContext } from "~/context";
 import { startPlatform } from "~/testing/platform";
+import type { ErrorCode } from "~/ui/strings";
 import TextPage, { action, loader } from "./textos.$id";
 import type { Route } from "./+types/textos.$id";
 
@@ -111,7 +112,7 @@ const OPEN = { status: "open" as const, firstSentAt: NOW, locksAt: new Date("202
 const LOCKED = { ...OPEN, status: "locked" as const };
 
 /** The page of a text at an address, as the server renders it: without any script. */
-function page(address: string, changes: Partial<LoaderData> = {}) {
+function page(address: string, changes: Partial<LoaderData> = {}, error?: ErrorCode) {
   const loaderData: LoaderData = {
     id: 5,
     userId: "bia",
@@ -135,7 +136,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     },
     versions: [sent(1, "Choveu.")],
     freeLeft: 1,
-    paidLeft: 5,
+    paidAgainAt: undefined,
     credits: 2,
     sells: false,
     publicCount: 0,
@@ -145,7 +146,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
   };
   const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
   return renderToStaticMarkup(
-    <Stub initialEntries={[`/${address}`]} hydrationData={{ loaderData: { text: loaderData } }} />,
+    <Stub initialEntries={[`/${address}`]} hydrationData={{ loaderData: { text: loaderData }, actionData: error && { text: { intent: "roast", outcome: { error } } } }} />,
   );
 }
 const stops = (html: string) =>
@@ -263,6 +264,63 @@ test("a version without a roast has one button, for that version, that says what
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")], reading: 2 })).toBe(
     "<p>O professor está lendo a versão 2. Dá para pedir outra crítica depois.</p>",
   );
+});
+
+test("past the hourly cap, the page says when a paid roast can be asked for again; the free one still can (JW-037 v2)", () => {
+  const capped = { paidAgainAt: new Date("2026-12-21T18:00:00Z") };
+  const html = page("?versao=1", { ...capped, freeLeft: 0, sells: true });
+
+  expect(html).toContain("Você já fez 5 pedidos de crítica paga na última hora, o máximo. O próximo pedido fica liberado às 15:00, no horário de Brasília.");
+  expect(html).not.toContain('value="roast-pago"');
+  // Buying would not get them a roast before then.
+  const broke = page("?versao=1", { ...capped, freeLeft: 0, credits: 0, sells: true });
+  expect(broke).not.toContain("Comprar créditos");
+  expect(broke).toContain("no horário de Brasília. Você não tem créditos para mais uma crítica.");
+  expect(page("?versao=1", capped)).toContain('value="roast"');
+});
+
+test("a paid roast refused by the hourly cap says when to ask again, also while a roast is written (JW-037 v2)", () => {
+  const capped = { freeLeft: 0, versions: [sent(1, "Choveu."), sent(2, "Garoou.")], paidAgainAt: new Date("2026-12-21T18:00:00Z") };
+  const refused = (reading?: number, changes = {}) => page("?versao=1", { ...capped, reading, ...changes }, "no_paid_left");
+  const alert = /<p role="alert"[^>]*>Você já fez 5 pedidos de crítica paga na última hora, o máximo\. O próximo pedido fica liberado às 15:00, no horário de Brasília\.<\/p>/;
+
+  expect(refused()).toMatch(alert);
+  // Another version being read, then this one, whose wait takes the page.
+  expect(refused(2)).toMatch(alert);
+  expect(refused(1)).toMatch(alert);
+  expect(refused(1)).toContain('class="espera');
+  // The fifth request spent the last credit, or failed: both reasons, in either wait.
+  for (const reading of [1, 2]) {
+    const both = (error: ErrorCode, credits: number) => page("?versao=1", { ...capped, reading, credits }, error);
+    const cap = "Você já fez 5 pedidos de crítica paga na última hora, o máximo. O próximo pedido fica liberado às 15:00, no horário de Brasília.</p>";
+    expect(both("no_credits", 0)).toContain(`>Você não tem créditos para mais uma crítica. ${cap}`);
+    expect(both("try_again", 1)).toContain(`>Não deu para gerar a crítica agora. Tente de novo. ${cap}`);
+  }
+  // With no roast being read, the time is given once, and the rest of the notice stays.
+  for (const [error, credits] of [["no_paid_left", 1], ["no_credits", 0]] as const) {
+    const html = page("?versao=1", { ...capped, credits }, error);
+    expect(html.match(/às 15:00/g)).toHaveLength(1);
+    expect(html).toContain("Você já usou a crítica grátis de hoje.");
+    expect(html.match(/Você não tem créditos/g) ?? []).toHaveLength(credits ? 0 : 1);
+  }
+  const buy = page("?versao=1", { freeLeft: 0, credits: 0, sells: true }, "no_credits");
+  expect(buy.match(/Você não tem créditos/g)).toHaveLength(1);
+  expect(buy).toContain("Comprar créditos");
+  // The roast being written failed and gave its credit back, but still counts for the hour.
+  for (const reading of [1, 2, undefined]) {
+    const refunded = page("?versao=1", { ...capped, reading, credits: 1 }, "no_credits");
+    expect(refunded).toMatch(alert);
+    expect(refunded).not.toContain("Você não tem créditos");
+  }
+  expect(page("?versao=1", { ...capped, freeLeft: 1 }, "no_free_left")).not.toContain('role="alert"');
+  // Midnight brought the free roast back: it can be asked for, and the paid refusal still gives the time.
+  const midnight = page("?versao=1", { ...capped, freeLeft: 1, credits: 0 }, "no_credits");
+  expect(midnight).toMatch(/<p role="alert">Você não tem créditos para mais uma crítica\. [^<]*às 15:00, no horário de Brasília\.<\/p>/);
+  expect(midnight).toContain('value="roast"');
+  // Once the time comes, the button is back and the refusal is over.
+  const reopened = refused(undefined, { paidAgainAt: undefined });
+  expect(reopened).toContain('value="roast-pago"');
+  expect(reopened).not.toContain('role="alert"');
 });
 
 test("while a version is read, the wait stands where its roast will be", () => {
