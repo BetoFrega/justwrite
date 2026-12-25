@@ -953,6 +953,7 @@ a {
   grid-template-columns: 6fr 14px 6fr;
 }
 .lado {
+  min-width: 0;
   padding: 28px var(--margem) 56px;
 }
 .lado.critico {
@@ -985,6 +986,7 @@ a {
 .lado > .abas {
   display: flex;
   width: fit-content;
+  overflow-x: auto;
   margin-bottom: 24px;
 }
 .lado .restricoes {
