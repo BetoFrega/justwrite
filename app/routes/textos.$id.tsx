@@ -211,21 +211,29 @@ function AskForRoast(props: {
   open: boolean;
   reading?: number;
   freeLeft: number;
-  paidLeft: number;
+  /** When the hourly cap on paid roasts allows another; undefined while it does. */
+  paidAgainAt?: Date;
   balance: number;
   again: boolean;
   /** Where to buy credits, when they are for sale. */
   shop?: string;
 }) {
-  const { version, latest, reading, freeLeft, paidLeft, balance } = props;
+  const { version, latest, reading, freeLeft, paidAgainAt, balance } = props;
   const t = useStrings();
   if (!props.open) return props.again ? null : <p>{t.versions.askingClosed}</p>;
   if (reading !== undefined) return <p>{t.versions.readingOther(reading)}</p>;
-  if (freeLeft === 0 && (paidLeft === 0 || balance < 1)) {
+  if (freeLeft === 0 && paidAgainAt) {
     return (
       <p>
-        {t.errors.no_free_left} {t.errors[paidLeft === 0 ? "no_paid_left" : "no_credits"]}
-        {paidLeft > 0 && props.shop && (
+        {t.errors.no_free_left} {t.errors.no_paid_left} {t.versions.paidAgain(paidAgainAt)}
+      </p>
+    );
+  }
+  if (freeLeft === 0 && balance < 1) {
+    return (
+      <p>
+        {t.errors.no_free_left} {t.errors.no_credits}
+        {props.shop && (
           <>
             {" "}
             <Link to={props.shop} className="lk">
@@ -556,7 +564,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       open={open}
       reading={reading}
       freeLeft={loaderData.freeLeft}
-      paidLeft={loaderData.paidLeft}
+      paidAgainAt={loaderData.paidAgainAt}
       balance={balance}
       again={!!roast}
       shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}

@@ -210,11 +210,11 @@ Os valores por chamada são **estimativas**, supondo uns 3 caracteres de pt-BR p
 | Roast grátis | 1 por usuário por dia em São Paulo (`FREE_ROASTS_PER_DAY`), até 3 tentativas (`FREE_ATTEMPTS_PER_DAY`) | 3 × US$ 0,07: até ~US$ 0,21 por usuário por dia |
 | Revisão de texto denunciado (Sonnet, crédito da Anthropic) | 50 por dia (`REVIEWS_PER_DAY`), uma por versão, até 2.000 tokens de saída | ~US$ 0,003 por revisão (medido em 16 textos curtos): ~US$ 0,15 num dia cheio |
 | Roast grátis, todos os usuários | 300 tentativas por dia somando todos os usuários (`FREE_ROASTS_GLOBAL_PER_DAY`); depois disso, os roasts grátis esperam o dia seguinte | 300 × US$ 0,07: até ~US$ 21 por dia; ~US$ 0,90 num dia típico no teto, todo no DeepSeek (300 × US$ 0,003) |
-| Roast pago | 100 tentativas por dia somando todos os usuários (`PAID_ROASTS_PER_DAY`), 5 por texto | 100 × US$ 0,056: até ~US$ 5,60 por dia |
+| Roast pago | 5 tentativas por hora por usuário (`PAID_ROASTS_PER_HOUR`); sem teto para o site, porque cada uma gasta 1 crédito | até ~US$ 0,056 por tentativa, coberto pelo crédito quando ele foi comprado |
 | Reembolsos | 2 por usuário a cada 24 horas (`REFUNDS_PER_DAY`) | um roast que falha devolve o crédito, mas a chamada já foi paga |
-| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias ou conta Google, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 8,40 no pior caso, dentro do teto do roast pago |
+| Bônus de cadastro | 3 créditos por conta GitHub com mais de 30 dias ou conta Google, até 50 bônus por mês (`BONUSES_PER_MONTH`) | até 150 roasts pagos por mês, ~US$ 8,40 no pior caso |
 
-Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 27 (US$ 21 do roast grátis no teto + US$ 5,60 do pago no teto + US$ 0,20 da geração) e o pior mês em ~US$ 800 (30 × US$ 26,80), além da assinatura do Workers Paid. O pior caso supõe o Sonnet fora do ar o mês todo, o DeepSeek falhando sempre e o glm-5.3 com a saída no teto. O alerta de orçamento do passo 5 avisa antes disso.
+Sem saldo pré-pago, nada fora do código limita este gasto: o uso entra na fatura da conta. Com os tetos acima, o pior dia fica em ~US$ 21 (US$ 21 do roast grátis no teto + US$ 0,20 da geração) e o pior mês em ~US$ 645 (30 × US$ 21,20 + US$ 8,40 dos bônus), além da assinatura do Workers Paid. A conta deixa de fora os roasts pagos com crédito comprado, que crescem com as vendas, e os que falham e devolvem o crédito. O pior caso supõe o Sonnet fora do ar o mês todo, o DeepSeek falhando sempre e o glm-5.3 com a saída no teto. O alerta de orçamento do passo 5 avisa antes disso.
 
 ### Saldo da Anthropic
 

@@ -135,7 +135,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
     },
     versions: [sent(1, "Choveu.")],
     freeLeft: 1,
-    paidLeft: 5,
+    paidAgainAt: undefined,
     credits: 2,
     sells: false,
     publicCount: 0,
@@ -263,6 +263,17 @@ test("a version without a roast has one button, for that version, that says what
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")], reading: 2 })).toBe(
     "<p>O professor está lendo a versão 2. Dá para pedir outra crítica depois.</p>",
   );
+});
+
+test("past the hourly cap, the page says when a paid roast can be asked for again; the free one still can (JW-037 v2)", () => {
+  const capped = { paidAgainAt: new Date("2026-12-21T18:00:00Z") };
+  const html = page("?versao=1", { ...capped, freeLeft: 0, sells: true });
+
+  expect(html).toContain("Você já fez 5 pedidos de crítica paga na última hora, o máximo. Dá para pedir outra a partir das 15:00.");
+  expect(html).not.toContain('value="roast-pago"');
+  // Buying would not get them a roast before then.
+  expect(page("?versao=1", { ...capped, freeLeft: 0, credits: 0, sells: true })).not.toContain("Comprar créditos");
+  expect(page("?versao=1", capped)).toContain('value="roast"');
 });
 
 test("while a version is read, the wait stands where its roast will be", () => {
