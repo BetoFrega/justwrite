@@ -50,7 +50,7 @@ test("signed out, home shows today's prompt, what the practice is and the GitHub
   expect(html).toContain("<h1>Quem lê o que você escreve?</h1>");
   expect(html).toContain('<p class="tema">Um guarda-chuva esquecido.</p>');
   expect(html).toContain("<b>sáb, 19 dez</b>");
-  expect(html).toContain('<ol class="regras papel"><li>Entre 100 e 200 palavras.</li></ol>');
+  expect(html).toContain('<h3>Restrições de hoje</h3><ol class="regras"><li>Entre 100 e 200 palavras.</li></ol>');
   expect(html).toContain('<button type="button" class="btn">Entrar com GitHub</button>');
   expect(html).not.toContain("Google");
   expect(html).toContain("Seu texto é privado até você decidir publicar.");
@@ -75,7 +75,7 @@ test("signed out, home says what is free and, while credits are for sale, what t
 });
 
 test("after a failed sign-in, home shows a message to try again", () => {
-  expect(signedOut(true)).toContain("Não deu para entrar. Tente de novo.");
+  expect(signedOut(true).split("Não deu para entrar. Tente de novo.")).toHaveLength(2);
 });
 
 test("signed in, home shows today's prompt and the editor with the saved draft", () => {

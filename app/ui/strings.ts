@@ -125,6 +125,7 @@ const PT = {
       text: "Às vezes ela vai implicar, porque é uma máquina e erra. A gente reescreveu as instruções dela várias vezes para ela separar erro de escolha. Num dos textos de teste, o narrador era um entregador que dizia “os cara do depósito”. Um corretor automático poria o s, e ela deixou o homem falar. Se um dia ela torcer o nariz para uma palavra que você inventou, deixe a palavra lá.",
     },
     startHeading: "O tema de hoje é este. Falta a primeira frase.",
+    todaysConstraints: "Restrições de hoje",
     priceHeading: "Quanto custa",
     freeName: "Grátis",
     freeWhat: "Um tema e uma crítica por dia. Escrever, guardar e ler os outros não custa nada.",
@@ -471,7 +472,7 @@ const PT = {
   },
   roast: {
     level: {
-      infantil: "infantil",
+      infantil: "iniciante",
       intermediario: "intermediário",
       avancado: "avançado",
       profissional: "profissional",
@@ -636,6 +637,7 @@ const EN: Strings = {
       text: "Sometimes it will. It’s a machine, and it gets things wrong. We told it to accept whatever variety of English you write in and to tease the writing, never the writer. Then we tried it on three pieces, from a beginner’s ghost story to a polished one. If it ever turns up its nose at a word you made up, keep the word.",
     },
     startHeading: "Here’s today’s theme. It still needs a first line.",
+    todaysConstraints: "Today’s constraints",
     priceHeading: "What it costs",
     freeName: "Free",
     freeWhat: "One theme and one roast a day. Writing, keeping your work and reading others costs nothing.",

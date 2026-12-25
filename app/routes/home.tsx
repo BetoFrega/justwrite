@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser, hasGoogle } from "~/auth/auth.server";
@@ -158,16 +158,23 @@ type Today = Route.ComponentProps["loaderData"]["today"];
 function Landing({ google, sells, failed, back, prompt }: { google: boolean; sells: boolean; failed: boolean; back?: string; prompt: Today["prompt"] }) {
   const t = useStrings();
   const provider = useProvider();
+  // The error of a sign-in that failed goes beside the buttons that started it.
+  const [pressed, setPressed] = useState<"top" | "end">("top");
   const lang = useLangOf(prompt.language);
-  const signIn = (
+  const go = (spot: typeof pressed, name: "google" | "github") => {
+    setPressed(spot);
+    provider.go("sign-in/social", name, back);
+  };
+  const signIn = (spot: typeof pressed) => (
     <>
+      {pressed === spot && (failed || provider.failed) && !provider.busy && <p role="alert">{t.landing.loginFailed}</p>}
       <div className="acoes">
         {google && (
-          <button type="button" className="btn" disabled={provider.busy} onClick={() => provider.go("sign-in/social", "google", back)}>
+          <button type="button" className="btn" disabled={provider.busy} onClick={() => go(spot, "google")}>
             {t.landing.signIn("Google")}
           </button>
         )}
-        <button type="button" className={google ? "btn vazado" : "btn"} disabled={provider.busy} onClick={() => provider.go("sign-in/social", "github", back)}>
+        <button type="button" className={google ? "btn vazado" : "btn"} disabled={provider.busy} onClick={() => go(spot, "github")}>
           {t.landing.signIn("GitHub")}
         </button>
       </div>
@@ -194,8 +201,7 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             <h1>{t.landing.heading}</h1>
             <p>{t.landing.pitch}</p>
             {back && <p role="status">{t.landing.signInFirst}</p>}
-            {(failed || provider.failed) && !provider.busy && <p role="alert">{t.landing.loginFailed}</p>}
-            {signIn}
+            {signIn("top")}
             {google && <p className="privado">{t.landing.sameWay}</p>}
             <p className="privado">{t.landing.private}</p>
           </div>
@@ -255,13 +261,16 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
           <div className="convite">
             <h2 id="comece">{t.landing.startHeading}</h2>
             <p className="tema" lang={lang}>{prompt.theme}</p>
-            {signIn}
+            {signIn("end")}
           </div>
-          <ol className="regras papel">
-            {prompt.constraints.map((constraint) => (
-              <li key={constraint} lang={lang}>{constraint}</li>
-            ))}
-          </ol>
+          <div className="papel">
+            <h3>{t.landing.todaysConstraints}</h3>
+            <ol className="regras">
+              {prompt.constraints.map((constraint) => (
+                <li key={constraint} lang={lang}>{constraint}</li>
+              ))}
+            </ol>
+          </div>
         </section>
       </main>
     </>
