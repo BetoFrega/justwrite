@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import { envContext, executionContext } from "~/context";
 import { startPlatform } from "~/testing/platform";
+import type { ErrorCode } from "~/ui/strings";
 import TextPage, { action, loader } from "./textos.$id";
 import type { Route } from "./+types/textos.$id";
 
@@ -111,7 +112,7 @@ const OPEN = { status: "open" as const, firstSentAt: NOW, locksAt: new Date("202
 const LOCKED = { ...OPEN, status: "locked" as const };
 
 /** The page of a text at an address, as the server renders it: without any script. */
-function page(address: string, changes: Partial<LoaderData> = {}) {
+function page(address: string, changes: Partial<LoaderData> = {}, outcome?: { error: ErrorCode }) {
   const loaderData: LoaderData = {
     id: 5,
     userId: "bia",
@@ -145,7 +146,7 @@ function page(address: string, changes: Partial<LoaderData> = {}) {
   };
   const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
   return renderToStaticMarkup(
-    <Stub initialEntries={[`/${address}`]} hydrationData={{ loaderData: { text: loaderData } }} />,
+    <Stub initialEntries={[`/${address}`]} hydrationData={{ loaderData: { text: loaderData }, actionData: outcome && { text: { outcome } } }} />,
   );
 }
 const stops = (html: string) =>
@@ -276,6 +277,22 @@ test("past the hourly cap, the page says when a paid roast can be asked for agai
   expect(broke).not.toContain("Comprar créditos");
   expect(broke).toContain("no horário de Brasília. Você não tem créditos para mais uma crítica.");
   expect(page("?versao=1", capped)).toContain('value="roast"');
+});
+
+test("a paid roast refused by the hourly cap says when to ask again, also while a roast is written (JW-037 v2)", () => {
+  const capped = { freeLeft: 0, versions: [sent(1, "Choveu."), sent(2, "Garoou.")], paidAgainAt: new Date("2026-12-21T18:00:00Z") };
+  const refused = (reading?: number, changes = {}) => page("?versao=1", { ...capped, reading, ...changes }, { error: "no_paid_left" });
+  const alert = /<p role="alert"[^>]*>Você já fez 5 pedidos de crítica paga na última hora, o máximo\. O próximo pedido fica liberado às 15:00, no horário de Brasília\.<\/p>/;
+
+  expect(refused()).toMatch(alert);
+  // Another version being read, then this one, whose wait takes the page.
+  expect(refused(2)).toMatch(alert);
+  expect(refused(1)).toMatch(alert);
+  expect(refused(1)).toContain('class="espera');
+  // Once the time comes, the button is back and the refusal is over.
+  const reopened = refused(undefined, { paidAgainAt: undefined });
+  expect(reopened).toContain('value="roast-pago"');
+  expect(reopened).not.toContain('role="alert"');
 });
 
 test("while a version is read, the wait stands where its roast will be", () => {

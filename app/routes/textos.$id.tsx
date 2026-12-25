@@ -175,8 +175,9 @@ function useShowWait(asked: number | undefined, failure: object | undefined) {
     if (asked !== undefined) reveal(document.querySelector(".espera"));
   }, [asked]);
   useEffect(() => {
-    if (failure) reveal(document.querySelector(".lado [role=alert]"));
-  }, [failure]);
+    // The failure arrives while the wait is still up; its message only once the request is over.
+    if (failure && asked === undefined) reveal(document.querySelector(".lado [role=alert], .recusa"));
+  }, [failure, asked]);
 }
 
 /**
@@ -454,7 +455,8 @@ export default function TextPage(props: Route.ComponentProps) {
 function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const { id, prompt, state, versions, roasts, now, credits: balance } = loaderData;
   const { reading, asked } = useReading(loaderData.reading);
-  useReopening(loaderData.paidAgainAt, now);
+  const { paidAgainAt } = loaderData;
+  useReopening(paidAgainAt, now);
   const t = useStrings();
   const lang = useLangOf(prompt.language);
   const navigate = useNavigate();
@@ -564,7 +566,10 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       />
     </>
   );
-  const alert = failure && <p role="alert">{t.errors[failure.error]}</p>;
+  // The hourly cap's refusal says when to ask again, and goes away once that time comes.
+  const capped = failure?.error === "no_paid_left";
+  const refusal =
+    failure && (capped ? paidAgainAt && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)}` : t.errors[failure.error]);
   const ask = version && latest && (
     <AskForRoast
       version={version.number}
@@ -572,7 +577,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       open={open}
       reading={reading}
       freeLeft={loaderData.freeLeft}
-      paidAgainAt={loaderData.paidAgainAt}
+      paidAgainAt={paidAgainAt}
       balance={balance}
       again={!!roast}
       shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
@@ -600,7 +605,16 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
 
   const showing = () => {
     if (version && reading === version.number) {
-      return <RoastWait title={version.title} body={version.body} seed={id * 100 + version.number} canWrite={open} />;
+      return (
+        <>
+          {refusal && asked === undefined && (
+            <p role="alert" className="recusa">
+              {refusal}
+            </p>
+          )}
+          <RoastWait title={version.title} body={version.body} seed={id * 100 + version.number} canWrite={open} />
+        </>
+      );
     }
     if (version) {
       const before = versions[version.number - 2];
@@ -609,7 +623,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
           {roast && phoneTabs(t.versions.roast)}
           <div className="leitura" data-ver={roast && side}>
             <section className={roast ? "lado critico" : "lado"} aria-label={t.versions.roastOf(version.number)}>
-              {alert}
+              {refusal && <p role="alert">{refusal}</p>}
               {roastPanel || <Unread version={version} justSent={open && version === latest} open={open} prompt={prompt} />}
               {roast && <AfterRoast text={loaderData} version={version.number} failed={notPublished} />}
               {ask}
