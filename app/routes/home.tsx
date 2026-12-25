@@ -12,7 +12,7 @@ import { refillQueueInBackground } from "~/prompts/generation.server";
 import { getTodaysPrompt } from "~/prompts/queue.server";
 import { ReminderOffer } from "~/reminder/offer";
 import { mailSettings } from "~/reminder/reminder.server";
-import { freeRoastsLeft, listRoasts } from "~/roast/roast.server";
+import { freeRoastsLeft, listRoasts, planRoastsLeft } from "~/roast/roast.server";
 import { verdictsOf } from "~/roast/roast-view";
 import { orKeepEditor } from "~/texts/editor.client-action";
 import { countPublic, hasWaived } from "~/texts/public.server";
@@ -64,18 +64,19 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     const sells = sellsCredits(env) && (context.get(countryContext) ?? "BR") === "BR";
     return { user: null, google: hasGoogle(env), sells, failed, back, today: { prompt: shown, text: null, publicCount: 0, waived: false } };
   }
-  const [text, unfinished, credits, freeLeft, publicCount, waived, signIns, mail] = await Promise.all([
+  const [text, unfinished, credits, freeLeft, planLeft, publicCount, waived, signIns, mail] = await Promise.all([
     getText(env.DB, user.id, { promptId: prompt.id }, now),
     getUnfinishedText(env.DB, user.id, prompt.id, now),
     settleCredits(env.DB, user.id, now),
     freeRoastsLeft(env.DB, user.id, now),
+    planRoastsLeft(env.DB, user.id, now),
     countPublic(env.DB, prompt.id),
     hasWaived(env.DB, user.id, prompt.id),
     signInsOf(env, user.id),
     mailSettings(env.DB, user.id, now),
   ]);
   return {
-    user: { id: user.id, credits, freeLeft },
+    user: { id: user.id, credits, freeLeft, planLeft },
     unfinished,
     mail,
     // Until the first text, a new account may be the second one of someone who signed in the other way.
@@ -287,7 +288,7 @@ function TodaysPrompt(
     <>
       {text && <p>{stateLabel(text.state, t, prompt.day)}</p>}
       {!waived && !locked && (
-        <Terms sent={!!text?.latest} freeLeft={user.freeLeft} credits={user.credits} now={prompt.day} startBy={text ? null : prompt.closesAt} />
+        <Terms sent={!!text?.latest} freeLeft={user.freeLeft} planLeft={user.planLeft} credits={user.credits} now={prompt.day} startBy={text ? null : prompt.closesAt} />
       )}
       {locked && text.latest && (
         <p>

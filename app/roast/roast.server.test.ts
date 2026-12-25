@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { ModelRefusal, ModelUnavailable } from "~/ai/model";
 import { settleCredits } from "~/credits/credits.server";
+import { addPlan } from "~/testing/plan";
 import { startPlatform } from "~/testing/platform";
 import { sendVersion } from "~/texts/texts.server";
 import { ROAST_TIMEOUT_MS, type RoastModel, roastModel } from "./model";
@@ -52,6 +53,7 @@ let textId: number;
 beforeEach(async () => {
   await db.batch([
     db.prepare("DELETE FROM credit_entry"),
+    db.prepare("DELETE FROM subscription"),
     db.prepare("DELETE FROM text"),
     db.prepare("DELETE FROM prompt"),
   ]);
@@ -373,6 +375,54 @@ test("a roast the text causes spends the credit: the model refusing it, or a lea
   expect(await settleCredits(db, "ana", at(2))).toBe(0);
   expect(await ledger("ana")).toEqual(Array(3).fill({ reason: "roast", delta: -1 }));
   log.mockRestore();
+});
+
+test("a plan's roasts come before the credits, only on their own day and while it lasts (JW-058 v1) (JW-059 v2) (JW-140 v1)", async () => {
+  const day = (n: number, minutes = 0) => new Date(at(24 * n).getTime() + minutes * 60_000);
+  await give("ana", 5);
+  await db.prepare("UPDATE text SET locks_at = ?1").bind(day(9).getTime()).run();
+  await addPlan(db, "ana", "oficina", day(2));
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const ask = async (now: Date, model = answering(ANSWER)) => {
+    await paid(model, now);
+    return [(await listRoasts(db, "ana", textId, now)).planLeft, await settleCredits(db, "ana", now)];
+  };
+
+  expect(await ask(day(0))).toEqual([2, 5]);
+  // One that fails is given back.
+  expect(await ask(day(0, 1), answering("não é JSON"))).toEqual([2, 5]);
+  expect(await ask(day(0, 2))).toEqual([1, 5]);
+  expect(await ask(day(0, 3))).toEqual([0, 5]);
+  expect(await ask(day(0, 70))).toEqual([0, 4]);
+  // Midnight brings the plan's three again, not what was left.
+  expect(await ask(day(1))).toEqual([2, 4]);
+  // Once the plan is over a refused request charges nothing for a roast it covered; the next takes a credit.
+  await db.prepare("UPDATE subscription SET active_until = ?1").bind(day(1, 1).getTime()).run();
+  await db.prepare("UPDATE text SET locks_at = 0").run();
+  expect(await ask(day(1, 2))).toEqual([0, 4]);
+  await db.prepare("UPDATE text SET locks_at = ?1").bind(day(9).getTime()).run();
+  expect(await ask(day(1, 3))).toEqual([0, 3]);
+  log.mockRestore();
+});
+
+test("a plan's roast is spent when the model refuses the text (JW-140 v1)", async () => {
+  await addPlan(db, "ana", "oficina", at(48));
+  const refusing = roastModel({
+    gateway: () => ({ run: async () => Response.json({ content: [], stop_reason: "refusal", usage: {} }) }),
+  } as unknown as Ai);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  expect(await paid(refusing)).toEqual({ error: "model_refused" });
+  expect((await listRoasts(db, "ana", textId, at(2))).planLeft).toBe(2);
+  log.mockRestore();
+});
+
+test("two requests at once cannot both take the plan's last roast", async () => {
+  await addPlan(db, "ana", "reescrita", at(48));
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const outcomes = await Promise.all([paid(answering(ANSWER)), paid(answering(ANSWER))]);
+  log.mockRestore();
+  expect(outcomes.filter((o) => o && "roasted" in o)).toHaveLength(1);
+  expect(outcomes).toContainEqual({ error: "no_credits" });
 });
 
 test("five paid attempts an hour per user, across texts and failures; the sixth waits for the first to be an hour old (JW-037 v2)", async () => {

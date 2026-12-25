@@ -2,6 +2,7 @@ import { type ActionFunctionArgs, data } from "react-router";
 
 import { envContext, executionContext } from "~/context";
 import { ACCOUNT_KEY, settleCredits } from "~/credits/credits.server";
+import { dailyOf } from "~/credits/plan.server";
 import { MAX_REASON, PAID_MAX_BODY, PAID_ROASTS_PER_HOUR } from "~/domain/limits";
 import { countCodePoints } from "~/domain/text";
 import { type ModelId, ModelRefusal, ModelUnavailable, ROAST_MODELS, SONNET } from "~/ai/model";
@@ -108,10 +109,17 @@ const freeRoastsToday = (d1: D1Database, now: Date) =>
 const lastHour = (now: Date) => now.getTime() - HOUR_MS + 1;
 
 /**
+ * The paid roasts a user's plan has covered since a São Paulo midnight: those that took no credit. One that
+ * failed is given back; one the text's fault spoiled is not, as with a credit.
+ */
+const plannedSince = (user: string, since: string, now: string, stale: string) => `(SELECT count(*) ${attemptsSince("paid", user, since)}
+  AND r.status <> 'failed' AND (r.status <> 'pending' OR r.created_at > ${now} - ${stale})
+  AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'roast'))`;
+
+/**
  * Atomic (a D1 batch is a transaction): inserts a pending paid roast only for the author's sent
- * version, while the text is unlocked, under the hourly cap, with a balance of 1, and debits 1
- * credit for it. Every paid roast gets its debit in the batch that creates it, so the newest paid
- * roast without one can only be the row just inserted.
+ * version, while the text is unlocked, under the hourly cap, with a roast left in the user's plan
+ * today or a balance of 1. It debits 1 credit when the new roast goes over what the plan brings.
  */
 async function reservePaidRoast(
   d1: D1Database,
@@ -129,7 +137,8 @@ async function reservePaidRoast(
          FROM text_version v JOIN text t ON t.id = v.text_id
          WHERE t.id = ?2 AND t.user_id = ?1 AND v.number = ?3 AND t.locks_at > ?5
            AND (SELECT count(*) ${attemptsSince("paid", "?1", "?7")}) < ?6
-           AND (SELECT coalesce(sum(delta), 0) FROM credit_entry WHERE user_id = ?1) >= 1
+           AND (${plannedSince("?1", "?8", "?5", "?9")} < ${dailyOf("?1", "?5")}
+             OR (SELECT coalesce(sum(delta), 0) FROM credit_entry WHERE user_id = ?1) >= 1)
          RETURNING id`,
       )
       .bind(
@@ -140,16 +149,20 @@ async function reservePaidRoast(
         now.getTime(),
         PAID_ROASTS_PER_HOUR,
         lastHour(now),
+        saoPauloMidnight(saoPauloDay(now)),
+        STALE_PENDING_MS,
       ),
+    // Of the row just inserted, if any: an older one without a debit was within the plan of its time.
     d1
       .prepare(
         `INSERT INTO credit_entry (user_id, delta, reason, roast_id, created_at)
          SELECT ?1, -1, 'roast', r.id, ?2
          FROM roast r JOIN text_version v ON v.id = r.text_version_id JOIN text t ON t.id = v.text_id
-         WHERE r.id = (SELECT max(id) FROM roast) AND r.tier = 'paid' AND t.user_id = ?1
-           AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'roast')`,
+         WHERE r.id = (SELECT max(id) FROM roast) AND r.tier = 'paid' AND t.user_id = ?1 AND r.created_at = ?2
+           AND NOT EXISTS (SELECT 1 FROM credit_entry e WHERE e.roast_id = r.id AND e.reason = 'roast')
+           AND ${plannedSince("?1", "?3", "?2", "?4")} > ${dailyOf("?1", "?2")}`,
       )
-      .bind(userId, now.getTime()),
+      .bind(userId, now.getTime(), saoPauloMidnight(saoPauloDay(now)), STALE_PENDING_MS),
   ]);
   return reserved.results[0]?.id;
 }
@@ -167,7 +180,7 @@ const TIERS = {
   paid: {
     reserve: reservePaidRoast,
     refusal: async (d1: D1Database, userId: string, now: Date): Promise<ErrorCode> =>
-      (await settleCredits(d1, userId, now)) < 1 ? "no_credits" : "no_paid_left",
+      (await settleCredits(d1, userId, now)) < 1 && (await planRoastsLeft(d1, userId, now)) < 1 ? "no_credits" : "no_paid_left",
     // Refunds the credit: a failed or stale paid roast gets its refund entry (refused ones do not).
     afterFailure: (d1: D1Database, userId: string, at: Date) => settleCredits(d1, userId, at),
     textFault: "model_refused" as ErrorCode,
@@ -202,7 +215,7 @@ type Version = { modelId: ModelId; outcome: Valid | "failed" | "refused" };
 
 /**
  * Roasts one sent version of the author's text in a tier: free (one a day per user) or paid
- * (1 credit, refunded on a failure the text did not cause). Undefined when the text or version is not theirs or does
+ * (within the user's plan, or 1 credit, given back on a failure the text did not cause). Undefined when the text or version is not theirs or does
  * not exist. Logs carry ids, model ids and reasons, never the user's text.
  * The first of ROAST_MODELS writes it; the others are its fallbacks, in order, in the same attempt.
  */
@@ -319,6 +332,15 @@ export async function freeRoastsLeft(d1: D1Database, userId: string, now: Date):
   return Math.max(0, Math.min(FREE_ROASTS_PER_DAY - today!.done, FREE_ATTEMPTS_PER_DAY - today!.attempts));
 }
 
+/** The roasts the user's plan still covers on the São Paulo day of `now`; 0 without a plan. */
+export async function planRoastsLeft(d1: D1Database, userId: string, now: Date): Promise<number> {
+  const left = await d1
+    .prepare(`SELECT max(0, ${dailyOf("?1", "?2")} - ${plannedSince("?1", "?3", "?2", "?4")}) AS n`)
+    .bind(userId, now.getTime(), saoPauloMidnight(saoPauloDay(now)), STALE_PENDING_MS)
+    .first<number>("n");
+  return left!;
+}
+
 /**
  * When the user may ask for a paid roast again, to the minute it is safe to try; undefined while
  * they are under the hourly cap. It is an hour after the oldest of the attempts that fill the cap.
@@ -334,11 +356,11 @@ async function paidAgainAt(d1: D1Database, userId: string, now: Date): Promise<D
 /**
  * The text's finished roasts, newest first, a duel with both versions in row order (random per
  * duel, since its models are drawn in random order); the version a roast still running is reading,
- * if any; the user's free roasts left today and, past the hourly cap, when they can ask for a paid
+ * if any; the user's free roasts left today, those their plan still covers and, past the hourly cap, when they can ask for a paid
  * one, at `now`. Never the model ids: the writer votes blind.
  */
 export async function listRoasts(d1: D1Database, userId: string, textId: number, now: Date) {
-  const freeLeft = await freeRoastsLeft(d1, userId, now);
+  const [freeLeft, planLeft] = await Promise.all([freeRoastsLeft(d1, userId, now), planRoastsLeft(d1, userId, now)]);
   const { results } = await d1
     .prepare(
       `SELECT r.id, r.duel_of AS duelOf, v.number AS versionNumber, r.tier, r.status, r.result,
@@ -378,7 +400,7 @@ export async function listRoasts(d1: D1Database, userId: string, textId: number,
       };
     });
   const running = attempts.find((r) => r.status === "pending" && r.createdAt > now.getTime() - STALE_PENDING_MS);
-  return { roasts, freeLeft, paidAgainAt: await paidAgainAt(d1, userId, now), reading: running?.versionNumber };
+  return { roasts, freeLeft, planLeft, paidAgainAt: await paidAgainAt(d1, userId, now), reading: running?.versionNumber };
 }
 
 const VERSION_NUMBER = /^[1-9]\d?$/;

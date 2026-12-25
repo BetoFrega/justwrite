@@ -157,6 +157,7 @@ function page(address: string, changes: Partial<LoaderData> = {}, error?: ErrorC
     },
     versions: [sent(1, "Choveu.")],
     freeLeft: 1,
+    planLeft: 0,
     paidAgainAt: undefined,
     credits: 2,
     sells: false,
@@ -315,6 +316,17 @@ test("who cannot wait for the free roast is told that the text closes first (JW-
   const html = page("?versao=1", { freeLeft: 0, credits: 0, sells: true, locksFirst: new Date("2026-12-21T23:19:00Z") });
   expect(html).toContain("só chega à meia-noite de Brasília, e este texto fecha antes, às 20:19.");
   expect(html).not.toContain("Se preferir esperar");
+});
+
+test("a subscriber's roasts cost no credit, and the pack is offered once they run out (JW-059 v2)", () => {
+  const plan = { freeLeft: 0, credits: 0, sells: true, planLeft: 3 };
+  const html = page("?versao=1", plan);
+  expect(html).toContain('value="roast-pago"');
+  expect(html).toContain("Usa 1 das 3 críticas que a sua assinatura ainda cobre hoje.");
+  expect(html).not.toContain("1 crédito");
+  expect(html).not.toContain("Comprar 10 críticas");
+  expect(page("?versao=1", { ...plan, freeLeft: 1 })).toContain("Usa a crítica grátis de hoje.");
+  expect(page("?versao=1", { ...plan, planLeft: 0 })).toContain("Comprar 10 críticas");
 });
 
 test("past the hourly cap, the page says when a paid roast can be asked for again; the free one still can (JW-037 v2)", () => {

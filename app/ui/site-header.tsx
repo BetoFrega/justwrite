@@ -10,7 +10,7 @@ export function SiteHeader() {
   const strings = useStrings();
   const t = strings.nav;
   const { pathname } = useLocation();
-  const balance = me && [me.freeLeft > 0 && t.free(me.freeLeft), strings.credits(me.credits)].filter(Boolean).join(" · ");
+  const balance = me && [me.freeLeft > 0 && t.free(me.freeLeft), me.planLeft > 0 && t.plan(me.planLeft), strings.credits(me.credits)].filter(Boolean).join(" · ");
   return (
     <header className="topo">
       <Link className="marca" to="/" aria-label="justwrite">
