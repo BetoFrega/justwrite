@@ -164,6 +164,17 @@ function useReopening(at: Date | undefined, now: Date) {
   useEffect(() => (at ? reloadOnReopening(at.getTime() - now.getTime(), revalidate) : undefined), [at, now, revalidate]);
 }
 
+/**
+ * An action's outcome, also after the data reloads, which drops it (as the wait for a roast does every
+ * few seconds). It lasts until the writer goes elsewhere or sends something: both change the address's key.
+ */
+function useKept<Outcome>(outcome: Outcome | undefined): Outcome | undefined {
+  const { key } = useLocation();
+  const [kept, setKept] = useState<{ outcome: Outcome; key: string }>();
+  if (outcome && (kept?.outcome !== outcome || kept.key !== key)) setKept({ outcome, key });
+  return outcome ?? (kept?.key === key ? kept.outcome : undefined);
+}
+
 // Returns nothing: scrollIntoView gives a promise in newer browsers, and an effect must not.
 const reveal = (element: Element | null): void => {
   element?.scrollIntoView({ block: "nearest" });
@@ -223,6 +234,8 @@ function AskForRoast(props: {
   paidAgainAt?: Date;
   /** The refusal on the page already gives that time. */
   told: boolean;
+  /** The refusal on the page already says there are no credits. */
+  broke: boolean;
   balance: number;
   again: boolean;
   /** Where to buy credits, when they are for sale. */
@@ -236,14 +249,14 @@ function AskForRoast(props: {
     return (
       <p>
         {t.errors.no_free_left} {!props.told && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)} `}
-        {balance < 1 && t.errors.no_credits}
+        {balance < 1 && !props.broke && t.errors.no_credits}
       </p>
     );
   }
   if (freeLeft === 0 && balance < 1) {
     return (
       <p>
-        {t.errors.no_free_left} {t.errors.no_credits}
+        {t.errors.no_free_left} {!props.broke && t.errors.no_credits}
         {props.shop && (
           <>
             {" "}
@@ -466,8 +479,13 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const address = useAddress();
   // Roast, vote and thumbs-down outcomes show beside the version; the editor's go to the editor.
   const notPublished = actionData?.intent === "publicar";
-  const roastOutcome = actionData && "outcome" in actionData && !notPublished ? actionData.outcome : undefined;
-  const failure = roastOutcome && "error" in roastOutcome ? roastOutcome : undefined;
+  const beside = actionData && "outcome" in actionData && !notPublished ? actionData : undefined;
+  const kept = useKept(beside);
+  // Past the hourly cap, a failed request stays on screen with the time of the next, up to date, until it
+  // comes. A dropped connection's does not: the reload is what tells whether the roast arrived.
+  const lasts = kept?.intent === "roast" && !!paidAgainAt && "error" in kept.outcome && kept.outcome.error !== "roast_unknown";
+  const outcome = (beside ?? (lasts ? kept : undefined))?.outcome;
+  const failure = outcome && "error" in outcome ? outcome : undefined;
   const editorOutcome = actionData && !("outcome" in actionData) ? actionData : undefined;
   const desk = useDesk({ userId: loaderData.userId, promptId: prompt.id, draft: loaderData, outcome: editorOutcome });
   const [undo, setUndo] = useState<{ version: number; draft: Draft }>();
@@ -572,7 +590,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   // Past the hourly cap, a paid request refused says when to ask again, and so does any other that failed
   // while there is no free one. The cap's own refusal is only that, so it goes away once the time comes.
   const capped = failure?.error === "no_paid_left";
-  const noneLeft = actionData?.intent === "roast" && open && loaderData.freeLeft === 0;
+  const noneLeft = kept?.intent === "roast" && open && loaderData.freeLeft === 0;
   const tellsWhen = !!failure && !!paidAgainAt && (capped || failure.error === "no_credits" || noneLeft);
   const refusal = [
     failure && !capped && t.errors[failure.error],
@@ -589,6 +607,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       freeLeft={loaderData.freeLeft}
       paidAgainAt={paidAgainAt}
       told={tellsWhen}
+      broke={failure?.error === "no_credits"}
       balance={balance}
       again={!!roast}
       shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
