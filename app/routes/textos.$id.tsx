@@ -566,10 +566,16 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       />
     </>
   );
-  // The hourly cap's refusal says when to ask again, and goes away once that time comes.
+  // A request that failed for any reason, past the hourly cap, also says when to ask again. The cap's own
+  // refusal is only that, so it goes away once the time comes.
   const capped = failure?.error === "no_paid_left";
-  const refusal =
-    failure && (capped ? paidAgainAt && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)}` : t.errors[failure.error]);
+  const tellsWhen = capped || (actionData?.intent === "roast" && open && loaderData.freeLeft === 0);
+  const refusal = [
+    failure && !capped && t.errors[failure.error],
+    failure && tellsWhen && paidAgainAt && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const ask = version && latest && (
     <AskForRoast
       version={version.number}

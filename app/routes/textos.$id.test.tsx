@@ -112,7 +112,7 @@ const OPEN = { status: "open" as const, firstSentAt: NOW, locksAt: new Date("202
 const LOCKED = { ...OPEN, status: "locked" as const };
 
 /** The page of a text at an address, as the server renders it: without any script. */
-function page(address: string, changes: Partial<LoaderData> = {}, outcome?: { error: ErrorCode }) {
+function page(address: string, changes: Partial<LoaderData> = {}, error?: ErrorCode) {
   const loaderData: LoaderData = {
     id: 5,
     userId: "bia",
@@ -146,7 +146,7 @@ function page(address: string, changes: Partial<LoaderData> = {}, outcome?: { er
   };
   const Stub = createRoutesStub([{ id: "text", path: "/", Component: TextPage as never }]);
   return renderToStaticMarkup(
-    <Stub initialEntries={[`/${address}`]} hydrationData={{ loaderData: { text: loaderData }, actionData: outcome && { text: { outcome } } }} />,
+    <Stub initialEntries={[`/${address}`]} hydrationData={{ loaderData: { text: loaderData }, actionData: error && { text: { intent: "roast", outcome: { error } } } }} />,
   );
 }
 const stops = (html: string) =>
@@ -281,7 +281,7 @@ test("past the hourly cap, the page says when a paid roast can be asked for agai
 
 test("a paid roast refused by the hourly cap says when to ask again, also while a roast is written (JW-037 v2)", () => {
   const capped = { freeLeft: 0, versions: [sent(1, "Choveu."), sent(2, "Garoou.")], paidAgainAt: new Date("2026-12-21T18:00:00Z") };
-  const refused = (reading?: number, changes = {}) => page("?versao=1", { ...capped, reading, ...changes }, { error: "no_paid_left" });
+  const refused = (reading?: number, changes = {}) => page("?versao=1", { ...capped, reading, ...changes }, "no_paid_left");
   const alert = /<p role="alert"[^>]*>Você já fez 5 pedidos de crítica paga na última hora, o máximo\. O próximo pedido fica liberado às 15:00, no horário de Brasília\.<\/p>/;
 
   expect(refused()).toMatch(alert);
@@ -289,6 +289,13 @@ test("a paid roast refused by the hourly cap says when to ask again, also while 
   expect(refused(2)).toMatch(alert);
   expect(refused(1)).toMatch(alert);
   expect(refused(1)).toContain('class="espera');
+  // The fifth request spent the last credit, or failed: both reasons, in either wait.
+  for (const reading of [1, 2]) {
+    const both = (error: ErrorCode, credits: number) => page("?versao=1", { ...capped, reading, credits }, error);
+    const cap = "Você já fez 5 pedidos de crítica paga na última hora, o máximo. O próximo pedido fica liberado às 15:00, no horário de Brasília.</p>";
+    expect(both("no_credits", 0)).toContain(`>Você não tem créditos para mais uma crítica. ${cap}`);
+    expect(both("try_again", 1)).toContain(`>Não deu para gerar a crítica agora. Tente de novo. ${cap}`);
+  }
   // Once the time comes, the button is back and the refusal is over.
   const reopened = refused(undefined, { paidAgainAt: undefined });
   expect(reopened).toContain('value="roast-pago"');
