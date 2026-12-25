@@ -306,6 +306,13 @@ test("a paid roast refused by the hourly cap says when to ask again, also while 
   const buy = page("?versao=1", { freeLeft: 0, credits: 0, sells: true }, "no_credits");
   expect(buy.match(/Você não tem créditos/g)).toHaveLength(1);
   expect(buy).toContain("Comprar créditos");
+  // The roast being written failed and gave its credit back, but still counts for the hour.
+  for (const reading of [1, 2, undefined]) {
+    const refunded = page("?versao=1", { ...capped, reading, credits: 1 }, "no_credits");
+    expect(refunded).toMatch(alert);
+    expect(refunded).not.toContain("Você não tem créditos");
+  }
+  expect(page("?versao=1", { ...capped, freeLeft: 1 }, "no_free_left")).not.toContain('role="alert"');
   // Midnight brought the free roast back: it can be asked for, and the paid refusal still gives the time.
   const midnight = page("?versao=1", { ...capped, freeLeft: 1, credits: 0 }, "no_credits");
   expect(midnight).toMatch(/<p role="alert">Você não tem créditos para mais uma crítica\. [^<]*às 15:00, no horário de Brasília\.<\/p>/);

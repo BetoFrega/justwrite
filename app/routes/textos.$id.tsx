@@ -592,8 +592,11 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const capped = failure?.error === "no_paid_left";
   const noneLeft = kept?.intent === "roast" && open && loaderData.freeLeft === 0;
   const tellsWhen = !!failure && !!paidAgainAt && (capped || failure.error === "no_credits" || noneLeft);
+  // A roast that failed meanwhile gives back its credit, or the free one, and then the reason no longer holds.
+  const broke = failure?.error === "no_credits" && balance < 1;
+  const over = failure?.error === "no_credits" ? !broke : failure?.error === "no_free_left" && loaderData.freeLeft > 0;
   const refusal = [
-    failure && !capped && t.errors[failure.error],
+    failure && !capped && !over && t.errors[failure.error],
     tellsWhen && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)}`,
   ]
     .filter(Boolean)
@@ -607,7 +610,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       freeLeft={loaderData.freeLeft}
       paidAgainAt={paidAgainAt}
       told={tellsWhen}
-      broke={failure?.error === "no_credits"}
+      broke={broke}
       balance={balance}
       again={!!roast}
       shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
