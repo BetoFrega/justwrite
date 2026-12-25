@@ -296,6 +296,16 @@ test("a paid roast refused by the hourly cap says when to ask again, also while 
     expect(both("no_credits", 0)).toContain(`>Você não tem créditos para mais uma crítica. ${cap}`);
     expect(both("try_again", 1)).toContain(`>Não deu para gerar a crítica agora. Tente de novo. ${cap}`);
   }
+  // With no roast being read, the time is given once, and the rest of the notice stays.
+  for (const [error, credits] of [["no_paid_left", 1], ["no_credits", 0]] as const) {
+    const html = page("?versao=1", { ...capped, credits }, error);
+    expect(html.match(/às 15:00/g)).toHaveLength(1);
+    expect(html).toContain("Você já usou a crítica grátis de hoje.");
+  }
+  // Midnight brought the free roast back: it can be asked for, and the paid refusal still gives the time.
+  const midnight = page("?versao=1", { ...capped, freeLeft: 1, credits: 0 }, "no_credits");
+  expect(midnight).toMatch(/<p role="alert">Você não tem créditos para mais uma crítica\. [^<]*às 15:00, no horário de Brasília\.<\/p>/);
+  expect(midnight).toContain('value="roast"');
   // Once the time comes, the button is back and the refusal is over.
   const reopened = refused(undefined, { paidAgainAt: undefined });
   expect(reopened).toContain('value="roast-pago"');

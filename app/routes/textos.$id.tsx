@@ -221,6 +221,8 @@ function AskForRoast(props: {
   freeLeft: number;
   /** When the hourly cap on paid roasts allows another; undefined while it does. */
   paidAgainAt?: Date;
+  /** The refusal on the page already gives that time. */
+  told: boolean;
   balance: number;
   again: boolean;
   /** Where to buy credits, when they are for sale. */
@@ -233,7 +235,8 @@ function AskForRoast(props: {
   if (freeLeft === 0 && paidAgainAt) {
     return (
       <p>
-        {t.errors.no_free_left} {t.errors.no_paid_left} {t.versions.paidAgain(paidAgainAt)} {balance < 1 && t.errors.no_credits}
+        {t.errors.no_free_left} {!props.told && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)} `}
+        {balance < 1 && t.errors.no_credits}
       </p>
     );
   }
@@ -566,13 +569,14 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       />
     </>
   );
-  // A request that failed for any reason, past the hourly cap, also says when to ask again. The cap's own
-  // refusal is only that, so it goes away once the time comes.
+  // Past the hourly cap, a paid request refused says when to ask again, and so does any other that failed
+  // while there is no free one. The cap's own refusal is only that, so it goes away once the time comes.
   const capped = failure?.error === "no_paid_left";
-  const tellsWhen = capped || (actionData?.intent === "roast" && open && loaderData.freeLeft === 0);
+  const noneLeft = actionData?.intent === "roast" && open && loaderData.freeLeft === 0;
+  const tellsWhen = !!failure && !!paidAgainAt && (capped || failure.error === "no_credits" || noneLeft);
   const refusal = [
     failure && !capped && t.errors[failure.error],
-    failure && tellsWhen && paidAgainAt && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)}`,
+    tellsWhen && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)}`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -584,6 +588,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       reading={reading}
       freeLeft={loaderData.freeLeft}
       paidAgainAt={paidAgainAt}
+      told={tellsWhen}
       balance={balance}
       again={!!roast}
       shop={loaderData.sells ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
