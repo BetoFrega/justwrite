@@ -85,7 +85,7 @@ test("another user's text, or a malformed id, is not found", async () => {
   expect(await Promise.all(dislikes)).toEqual([404, 400, 400, 400]);
 });
 
-test("a text that closes before São Paulo's next midnight is told apart from one that closes later", async () => {
+test("a text that closes before São Paulo's next midnight is told apart from one that closes later (JW-134 v1)", async () => {
   const db = proxy.env.DB;
   const context = new RouterContextProvider();
   context.set(envContext, proxy.env);
@@ -311,7 +311,7 @@ test("who has no roast left is offered the pack, and told when the next free one
   for (const changes of noOffer) expect(page("?versao=1", changes)).not.toContain("Comprar 10 críticas");
 });
 
-test("who cannot wait for the free roast is told that the text closes first (JW-121 v1)", () => {
+test("who cannot wait for the free roast is told that the text closes first (JW-121 v1) (JW-134 v1)", () => {
   const html = page("?versao=1", { freeLeft: 0, credits: 0, sells: true, locksFirst: new Date("2026-12-21T23:19:00Z") });
   expect(html).toContain("só chega à meia-noite de Brasília, e este texto fecha antes, às 20:19.");
   expect(html).not.toContain("Se preferir esperar");
