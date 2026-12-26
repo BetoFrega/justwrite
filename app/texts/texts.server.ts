@@ -296,13 +296,15 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
   });
 }
 
-/** The text for another theme that can still be worked on, by the soonest deadline: sent and open, or a draft its theme still takes, with no deadline until someone sends to it. */
+/** The text for another theme that can still be worked on, by the soonest deadline: sent and open, or a draft that can still be sent, with no deadline when its theme is still queued or past its 72h. */
 export async function getUnfinishedText(d1: D1Database, userId: string, exceptPromptId: number, now: Date) {
   const row = await d1
     .prepare(
-      `SELECT t.id, t.title, p.language, t.first_sent_at IS NOT NULL AS sent, coalesce(t.locks_at, p.closes_at) AS until
+      `SELECT t.id, t.title, p.language, t.first_sent_at IS NOT NULL AS sent,
+         coalesce(t.locks_at, CASE WHEN p.closes_at > ?3 THEN p.closes_at END) AS until
        FROM text t JOIN prompt p ON p.id = t.prompt_id
-       WHERE t.user_id = ?1 AND t.prompt_id <> ?2 AND t.erased_at IS NULL AND (p.closes_at IS NULL OR coalesce(t.locks_at, p.closes_at) > ?3)
+       WHERE t.user_id = ?1 AND t.prompt_id <> ?2 AND t.erased_at IS NULL AND (p.closes_at IS NULL OR coalesce(t.locks_at, p.closes_at) > ?3
+           OR (t.locks_at IS NULL AND (t.started_subscribed OR ${dailyOf("?1", "?3")} > 0)))
          AND (t.first_sent_at IS NOT NULL OR (t.title || t.body <> ''
            AND NOT EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ?1 AND w.prompt_id = t.prompt_id)))
        ORDER BY until IS NULL, until LIMIT 1`,

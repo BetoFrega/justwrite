@@ -1,5 +1,5 @@
-/** Nothing but the welcome credits: no text, waiver, report, subscription or other credit entry (user id: ?1). */
-const UNUSED = `NOT EXISTS (SELECT 1 FROM text WHERE user_id = ?1)
+/** Nothing but the welcome credits and drafts left empty: no other text, waiver, report, subscription or other credit entry (user id: ?1). */
+const UNUSED = `NOT EXISTS (SELECT 1 FROM text WHERE user_id = ?1 AND (first_sent_at IS NOT NULL OR title || body <> ''))
   AND NOT EXISTS (SELECT 1 FROM prompt_waiver WHERE user_id = ?1)
   AND NOT EXISTS (SELECT 1 FROM text_report WHERE user_id = ?1)
   AND NOT EXISTS (SELECT 1 FROM subscription WHERE user_id = ?1)

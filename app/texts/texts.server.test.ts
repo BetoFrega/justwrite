@@ -216,6 +216,7 @@ test("a subscriber writes for any theme already open; a draft started then outli
   // The draft started as a subscriber is still sent once the plan is over.
   const over = at(24 * 40);
   expect(await states(over)).toEqual(Array(2).fill({ status: "draft", closesAt: null }));
+  expect(await getUnfinishedText(db, "ana", 0, over)).toMatchObject({ id, until: null });
   expect(await send("ana", over)).toMatchObject({ sent: { number: 1 } });
   expect(await toWrite()).toEqual([]);
   // A theme still to come stays a secret.
