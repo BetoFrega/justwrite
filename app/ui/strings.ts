@@ -19,6 +19,7 @@ const ptTime = new Intl.DateTimeFormat("pt-BR", { timeStyle: "short", timeZone: 
 const enTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: TIME_ZONE });
 const ptLongDay = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: TIME_ZONE });
 const enLongDay = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: TIME_ZONE });
+type PlanName = "reescrita" | "oficina" | "maratona";
 type Price = { amount: number; currency: string };
 const priceIn = (locale: string, { amount, currency }: Price) => new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount / 100);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -235,6 +236,43 @@ const PT = {
     keepCredits: "Voltar sem pedir",
     allSpent: "Você já usou os créditos desta compra, então não há valor a devolver.",
     beforeDeleting: "Os créditos comprados também somem. Se ainda estiver no prazo, peça o reembolso antes.",
+  },
+  /** The monthly plans. */
+  plans: {
+    heading: "Assinatura",
+    names: { reescrita: "Reescrita", oficina: "Oficina", maratona: "Maratona" } as Record<PlanName, string>,
+    /** What Stripe's page, the receipt and the buyer's bank call it. */
+    product: (plan: PlanName) => `Assinatura ${{ reescrita: "Reescrita", oficina: "Oficina", maratona: "Maratona" }[plan]} do justwrite`,
+    what: (daily: number) => (daily === 1 ? "1 crítica por dia, além da grátis" : `${daily} críticas por dia, além da grátis`),
+    all: "Todos os níveis deixam escrever para qualquer tema que já passou.",
+    monthly: (price: string) => `${price} por mês`,
+    subscribe: "Assinar",
+    change: "Mudar",
+    to: (action: string, plan: string) => `${action}: ${plan}`,
+    how: "A cobrança é mensal, no cartão ou no Pix Automático, na página segura da Stripe. Você cancela aqui quando quiser.",
+    refunds: `Se desistir em até ${REFUND_DAYS} dias, recebe de volta o valor pago menos o dos dias usados. As regras estão nos`,
+    changing: "O nível novo começa na hora, e você paga o mês dele. Os dias que não usou do atual voltam para você em dinheiro.",
+    renews: (at: Date) => `Renova em ${ptLongDay.format(at)}.`,
+    unpaid: "O pagamento deste mês ainda não foi confirmado, e a assinatura está suspensa até lá. Se a cobrança foi recusada, assine de novo para pagar de outro jeito.",
+    ends: (at: Date) => `Cancelada. Vale até ${ptLongDay.format(at)}, sem nova cobrança.`,
+    onlyBrazil: "Por enquanto, a assinatura só é vendida no Brasil.",
+    started: "Pagamento confirmado. A sua assinatura já está valendo.",
+    waiting: "A Stripe ainda não confirmou o pagamento. A assinatura começa assim que ela confirmar.",
+    canceled: "Assinatura cancelada. Não haverá nova cobrança.",
+    cancel: "Cancelar assinatura",
+    keepUntilEnd: "Usar até o fim do mês pago",
+    cancelWhat: (plan: string, until: Date) =>
+      `Não haverá nova cobrança, e a ${plan} continua valendo até ${ptLongDay.format(until)}. Depois disso, você ainda envia os rascunhos que começou como assinante, mas não começa outros em temas abertos há mais de 72 horas.`,
+    cancelUnpaid: (plan: string) => `A ${plan} acaba agora, porque o mês pago já terminou. Se a cobrança em andamento passar, o dinheiro volta.`,
+    confirmCancel: "Cancelar a renovação",
+    leaveNow: "Encerrar agora e receber de volta",
+    refundWhat: (plan: string, price: string) =>
+      `A ${plan} acaba na hora e você recebe ${price} de volta, pelo mesmo meio do pagamento. É o valor pago menos o dos dias usados, contando hoje.`,
+    confirmRefund: (price: string) => `Encerrar e receber ${price}`,
+    refundChanged: "O valor mudou desde que esta página abriu. Confira o novo e confirme de novo.",
+    cancelFailed: "Não deu para cancelar agora. A assinatura continua como estava. Tente de novo.",
+    keep: "Voltar sem cancelar",
+    beforeDeleting: "A assinatura é cancelada, e os dias pagos que faltam se perdem. Se ainda estiver no prazo, peça o reembolso antes.",
   },
   /** Deleting one text. */
   erasing: {
@@ -758,6 +796,41 @@ const EN: Strings = {
     keepCredits: "Go back without asking",
     allSpent: "You’ve used the credits from this purchase, so there’s nothing to refund.",
     beforeDeleting: "Credits you bought go too. If you can still get a refund, ask for it first.",
+  },
+  plans: {
+    heading: "Plan",
+    names: { reescrita: "Rewrite", oficina: "Workshop", maratona: "Marathon" },
+    product: (plan) => `justwrite ${{ reescrita: "Rewrite", oficina: "Workshop", maratona: "Marathon" }[plan]} plan`,
+    what: (daily) => (daily === 1 ? "1 roast a day, on top of the free one" : `${daily} roasts a day, on top of the free one`),
+    all: "Every plan lets you write for any past theme.",
+    monthly: (price) => `${price} a month`,
+    subscribe: "Subscribe",
+    change: "Switch",
+    to: (action, plan) => `${action}: ${plan}`,
+    how: "You’re billed monthly, by card or Pix Automático, on Stripe’s secure page. Cancel here whenever you like.",
+    refunds: `If you change your mind within ${REFUND_DAYS} days, you get back what you paid, minus the days you used. The rules are in the`,
+    changing: "The new plan starts right away, and you pay for its month. You get money back for the days you didn’t use on your current one.",
+    renews: (at) => `Renews on ${enLongDay.format(at)}.`,
+    unpaid: "This month’s payment isn’t confirmed yet, so your plan is on hold until it is. If the charge was refused, subscribe again to pay another way.",
+    ends: (at) => `Canceled. It lasts until ${enLongDay.format(at)}, and you won’t be billed again.`,
+    onlyBrazil: "For now, plans are sold only in Brazil.",
+    started: "Payment confirmed. Your plan has started.",
+    waiting: "Stripe hasn’t confirmed your payment yet. Your plan starts as soon as it does.",
+    canceled: "Plan canceled. You won’t be billed again.",
+    cancel: "Cancel plan",
+    keepUntilEnd: "Use it until the end of the month you paid for",
+    cancelWhat: (plan, until) =>
+      `You won’t be billed again, and ${plan} lasts until ${enLongDay.format(until)}. After that, you can still send the drafts you started as a subscriber, but not start new ones for themes more than 72 hours old.`,
+    cancelUnpaid: (plan) => `${plan} ends now, because the month you paid for is over. If the payment under way goes through, you get the money back.`,
+    confirmCancel: "Cancel renewal",
+    leaveNow: "End it now and get money back",
+    refundWhat: (plan, price) =>
+      `${plan} ends right away and you get ${price} back, the way you paid. That’s what you paid minus the days you used, counting today.`,
+    confirmRefund: (price) => `End it and get ${price}`,
+    refundChanged: "The amount changed since this page opened. Check the new one and confirm again.",
+    cancelFailed: "We couldn’t cancel right now. Your plan is unchanged. Give it another try.",
+    keep: "Go back without canceling",
+    beforeDeleting: "Your plan is canceled, and the paid days left are lost. If you can still get a refund, ask for it first.",
   },
   erasing: {
     link: "Delete this piece",

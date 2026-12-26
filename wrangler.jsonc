@@ -54,6 +54,7 @@
 	"previews": {
 		"vars": {
 			"BETTER_AUTH_URL": "https://teste-justwrite.frega.workers.dev",
+			"SELLS_PLANS": "1",
 			"OWNER_GITHUB_ID": "637874"
 		},
 		"d1_databases": [

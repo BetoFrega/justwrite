@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { REFUND_DAYS } from "~/credits/pack";
+import { PAID_ROASTS_PER_HOUR } from "~/domain/limits";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
@@ -41,12 +42,13 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>O uso da conta:</strong> idioma escolhido, a sua resposta ao lembrete diário, quantos
-        lembretes você recebeu desde a última vez que entrou, créditos ganhos, comprados e gastos, textos publicados e temas de que
+        lembretes você recebeu desde a última vez que entrou, a sua assinatura, créditos ganhos, comprados e gastos, textos publicados e temas de que
         você abriu mão.
       </li>
       <li>
         <strong>As suas compras:</strong> a data e a hora, o valor, se foi por Pix ou cartão, a quantidade de créditos, o
-        número do pagamento na Stripe e os reembolsos. Os dados do cartão ou do Pix ficam só com a Stripe.
+        número do pagamento na Stripe e os reembolsos. De uma assinatura, também o nível, o período pago e o número dela na
+        Stripe. Os dados do cartão ou do Pix ficam só com a Stripe.
       </li>
       <li>
         <strong>Registros técnicos:</strong> endereço IP, navegador, página pedida e horário de cada acesso. Eles
@@ -89,7 +91,7 @@ export const Privacy = () => (
         texto público que foi denunciado, para a primeira revisão. Os dados da sua conta não vão junto.
       </li>
       <li>
-        <strong>Stripe:</strong> processa a compra de créditos. Recebe o que você preenche na página de pagamento ou o que a
+        <strong>Stripe:</strong> processa a compra de créditos e a cobrança da assinatura. Recebe o que você preenche na página de pagamento ou o que a
         sua carteira digital envia, como nome, e-mail e endereço, além do valor e do número da sua conta no justwrite, e
         segue{" "}
         <a href="https://stripe.com/br/privacy">a política de privacidade dela</a>. Os seus textos não vão junto.
@@ -251,6 +253,45 @@ export const Terms = () => (
       </li>
       <li>Excluir a conta apaga os créditos. Se quiser o reembolso, peça antes.</li>
       <li>Se o site encerrar, você recebe de volta o valor dos créditos comprados que não usou.</li>
+    </ul>
+
+    <h2>Assinatura</h2>
+    <p>
+      Quando a assinatura está à venda, o preço e o que cada nível inclui aparecem <Link to="/creditos">na página de créditos</Link> antes do pagamento, que
+      é feito na Stripe, no cartão ou no Pix Automático. Por enquanto, a venda é só no Brasil.
+    </p>
+    <ul>
+      <li>
+        A cobrança é mensal e automática até você cancelar, na página de créditos. Depois de cancelar, a assinatura vale
+        até o fim do mês já pago.
+      </li>
+      <li>
+        Você pode desistir em até {REFUND_DAYS} dias depois de assinar, sem dar motivo, na mesma página. Recebe o valor
+        pago menos o dos dias usados, contando o dia do pedido, e a assinatura acaba na hora.
+      </li>
+      <li>
+        As críticas da assinatura valem só no dia: são usadas depois da grátis e antes dos créditos, e não acumulam. Vale
+        o mesmo limite de {PAID_ROASTS_PER_HOUR} pedidos de crítica paga por hora.
+      </li>
+      <li>
+        Enquanto a assinatura vale, você pode escrever para os temas que já passaram. Quando ela acaba, você ainda envia os rascunhos
+        que começou como assinante, mas não começa outros em temas abertos há mais de 72 horas.
+      </li>
+      <li>
+        A assinatura vale até o fim do mês pago e volta quando o pagamento do mês seguinte é confirmado. No Pix Automático, o banco
+        só debita cerca de 3 dias depois do vencimento, e até 6 se precisar tentar de novo: mesmo pagando em dia, você fica
+        esses dias sem a assinatura a cada mês. Os dias sem assinatura não são somados depois: o mês
+        continua contando da data de vencimento.
+      </li>
+      <li>
+        Ao mudar de nível, você paga o mês do nível novo, que começa na hora, e recebe de volta o valor dos dias que não
+        usou do anterior.
+      </li>
+      <li>Uma mudança de preço só vale para assinaturas novas. Uma cobrança contestada ou devolvida encerra a assinatura.</li>
+      <li>
+        Excluir a conta cancela a assinatura, e os dias pagos que faltam se perdem. Se quiser o reembolso, peça antes.
+      </li>
+      <li>Se o site encerrar, as cobranças param e você recebe de volta o valor dos dias pagos que faltam.</li>
     </ul>
 
     <h2>Prazos dos temas</h2>
