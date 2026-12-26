@@ -80,7 +80,7 @@ const PT = {
     },
     levelsHeading: "Do primeiro conto ao quinto romance engavetado",
     levels:
-      "Quem está começando quer saber por que a frase não funcionou. Quem escreve há anos já desconfiava dela e só queria uma confirmação. A crítica estima, pelo próprio texto, em que ponto você está, e muda as palavras e a exigência conforme quem escreveu. Veja como ela tratou três textos de teste:",
+      "Quem está começando quer saber por que a frase não funcionou. Quem escreve há anos já desconfiava dela e só queria uma confirmação. A crítica estima, pelo próprio texto, em que ponto você está, e muda as palavras e a exigência conforme quem escreveu. Veja como ela tratou três exemplos:",
     fromRoast: "O que a crítica disse",
     /** Abridged from roasts Sonnet 5.6 wrote about test pieces: the piece, with the quoted bit apart, then the roast. */
     samples: [
@@ -597,7 +597,7 @@ const EN: Strings = {
     },
     levelsHeading: "From your first story to the fifth novel in the drawer",
     levels:
-      "If you’re new, you want to know why the sentence didn’t work. If you’ve been at it for years, you already had your doubts about the sentence and wanted a second opinion. The roast works out from the piece which one you are and changes its vocabulary and how hard it pushes. Here’s how it handled three test pieces:",
+      "If you’re new, you want to know why the sentence didn’t work. If you’ve been at it for years, you already had your doubts about the sentence and wanted a second opinion. The roast works out from the piece which one you are and changes its vocabulary and how hard it pushes. Here’s how it handled three examples:",
     fromRoast: "What the roast said",
     samples: [
       {
