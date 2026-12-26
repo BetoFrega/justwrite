@@ -176,7 +176,7 @@ export const Privacy = () => (
     <p>
       In December 2026, we started keeping your email address and offering the daily reminder. Before that, we kept
       only a code computed from the address. Yours is stored the next time you sign in or when you turn the reminder on.
-      That same month, we started selling credits and plans and keeping a record of purchases.
+      That same month, we started selling credits and keeping a record of purchases.
     </p>
   </>
 );
@@ -259,7 +259,7 @@ export const Terms = () => (
 
     <h2>Plans</h2>
     <p>
-      The <Link to="/creditos">credits page</Link> shows each plan’s price and what it includes before you pay through
+      When plans are on sale, the <Link to="/creditos">credits page</Link> shows each plan’s price and what it includes before you pay through
       Stripe, by card or Pix Automático. For now, we sell only in Brazil.
     </p>
     <ul>
