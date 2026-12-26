@@ -6,7 +6,7 @@ import { countryContext, envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { PACK } from "~/credits/pack";
 import { type Checkout, learnMethods, listPurchases, type Purchase, recordPurchase, sellsCredits, startCheckout } from "~/credits/purchases.server";
-import { freeRoastsLeft } from "~/roast/roast.server";
+import { freeRoastsLeft, planRoastsLeft } from "~/roast/roast.server";
 import { stripe } from "~/credits/stripe.server";
 import { readForm, requireFields, requireSameOrigin } from "~/texts/editor.server";
 import { requestLanguage } from "~/ui/language.server";
@@ -48,6 +48,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     back: backToText(searchParams.get("volta")),
     credits,
     freeLeft: await freeRoastsLeft(env.DB, user.id, now),
+    planLeft: await planRoastsLeft(env.DB, user.id, now),
     seller: env.SELLER!,
     // Selling abroad brings that country's taxes from the first sale.
     inBrazil: (context.get(countryContext) ?? "BR") === "BR",
@@ -90,7 +91,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function Credits({ loaderData, actionData }: Route.ComponentProps) {
-  const { paid, refunded, back, credits, freeLeft, seller, inBrazil, purchases } = loaderData;
+  const { paid, refunded, back, credits, freeLeft, planLeft, seller, inBrazil, purchases } = loaderData;
   const strings = useStrings();
   const t = strings.buying;
   const price = t.price(PACK);
@@ -114,6 +115,14 @@ export default function Credits({ loaderData, actionData }: Route.ComponentProps
               <dd>
                 <b>{t.freeToday(freeLeft)}</b> {t.freeRenews}
               </dd>
+              {planLeft > 0 && (
+                <>
+                  <dt>{t.plan}</dt>
+                  <dd>
+                    <b>{t.planToday(planLeft)}</b> {t.planExpires}
+                  </dd>
+                </>
+              )}
               <dt>{t.kept}</dt>
               <dd>
                 <b>{strings.credits(credits)}.</b> {t.keptWhat}
