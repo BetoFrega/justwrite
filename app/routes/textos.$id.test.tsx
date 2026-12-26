@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub, RouterContextProvider } from "react-router";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi, onTestFinished } from "vitest";
 
 import { envContext, executionContext } from "~/context";
 import { startPlatform } from "~/testing/platform";
@@ -99,6 +99,8 @@ test("a text that closes before São Paulo's next midnight is told apart from on
     return (await loader({ request: new Request("https://x/"), context, params: { id: "6" } } as never)).locksFirst?.getTime();
   };
 
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T14:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
   const soon = Date.now() + 5000;
   expect(await locksFirst(soon)).toBe(soon);
   expect(await locksFirst(Date.now() + 25 * HOUR)).toBeUndefined();
