@@ -85,7 +85,7 @@ const PT = {
     /** Abridged from roasts Sonnet 5.6 wrote about test pieces: the piece, with the quoted bit apart, then the roast. */
     samples: [
       {
-        level: "Texto de teste, nível iniciante",
+        level: "Exemplo, nível iniciante",
         before: "… só que ",
         quote: "a lancheira começou a pular sozinha em cima da mesa",
         after: ".\n– O que tem aí dentro? – a professora perguntou.\n– É só o meu lanche – eu falei.\nAí o Ploft fez croac.",
@@ -94,7 +94,7 @@ const PT = {
           "Estique um pouquinho o suspense antes da professora perguntar. Conte o que você e a Júlia fizeram para segurar a lancheira, como apertar a tampa ou fingir uma tosse.",
       },
       {
-        level: "Texto de teste, nível intermediário",
+        level: "Exemplo, nível intermediário",
         before: "Então o viu. Estava mais magro, com alguns fios brancos, mas ",
         quote: "os olhos eram os mesmos, profundos como o mar",
         after: ".",
@@ -103,7 +103,7 @@ const PT = {
           "Aqui o reencontro pede um detalhe que só Marina reconheceria: um jeito de piscar, de franzir a testa, uma marca perto da sobrancelha. Isso mostra intimidade antiga e faz a recusa dele doer mais.",
       },
       {
-        level: "Texto de teste, nível avançado",
+        level: "Exemplo, nível avançado",
         before: "Não bebi. Só três. E foi com cliente, então conta como trabalho. ",
         quote: "O cliente não apareceu, mas a intenção era essa.",
         after: "\nDirigi bem. O poste é que não.",
@@ -601,7 +601,7 @@ const EN: Strings = {
     fromRoast: "What the roast said",
     samples: [
       {
-        level: "Test piece, beginner",
+        level: "Example, beginner",
         before: "Then I shined my flashlight on him and ",
         quote: "he was a ghost!!!",
         after: " He had no feet.",
@@ -609,7 +609,7 @@ const EN: Strings = {
         suggestion: "Don’t say the secret word! Show us something spooky and let us guess. Maybe the flashlight beam goes right through him onto the fence.",
       },
       {
-        level: "Test piece, intermediate",
+        level: "Example, intermediate",
         before: "Instead you stand there and you feel very sad and very lonely, because ",
         quote: "you realize that the house is a symbol of everything you have lost",
         after: ".",
@@ -617,7 +617,7 @@ const EN: Strings = {
         suggestion: "Cut the explanation of the house. Show the loss through one specific thing you remember, and let the reader connect the dots.",
       },
       {
-        level: "Test piece, professional",
+        level: "Example, professional",
         before: "Then he lifts the mower over the curb, sets it down as if someone were sleeping, and walks it off toward the corner, past the last working streetlight, ",
         quote: "not hurrying",
         after: ".",
