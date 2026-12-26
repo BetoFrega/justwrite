@@ -125,7 +125,18 @@ const PT = {
   /** The credits page. Its rules are in the terms too, and must match them. */
   buying: {
     heading: "Créditos",
-    link: "Comprar créditos",
+    /** The offer beside a text, to who has no roast left: first asked of a version with no roast yet, the first one, then the later ones. */
+    isItGood: "Ficou bom ou só ficou pronto?",
+    isItBetter: "Ficou melhor ou só ficou diferente?",
+    answers: "Quem responde é a crítica, e a grátis de hoje já foi.",
+    /** Said of a version that has one. */
+    rewrite: "Reescreva. A crítica vai querer ver.",
+    freeUsed: "Só que a grátis de hoje já foi.",
+    pitch: (n: number, price: string) => `Mais ${n} custam ${price} e não vencem.`,
+    buyRoasts: (n: number) => `Comprar ${n} críticas`,
+    orWait: "Se preferir esperar, a próxima crítica grátis chega à meia-noite de Brasília.",
+    waitTooLong: (locksAt: Date) =>
+      `A próxima crítica grátis só chega à meia-noite de Brasília, e este texto fecha antes, ${/^0[01]/.test(ptTime.format(locksAt)) ? "à" : "às"} ${ptTime.format(locksAt)}.`,
     balance: "Seu saldo",
     today: "Hoje",
     freeToday: (n: number): string => (n > 0 ? "1 crítica grátis." : "Crítica grátis já usada."),
@@ -590,7 +601,15 @@ const EN: Strings = {
   },
   buying: {
     heading: "Credits",
-    link: "Buy credits",
+    isItGood: "Is it good, or just finished?",
+    isItBetter: "Is it better, or just different?",
+    answers: "A roast will tell you, but today’s free one is gone.",
+    rewrite: "Rewrite it. Then let’s see it roasted again.",
+    freeUsed: "Today’s free one is gone, though.",
+    pitch: (n, price) => `${n} more cost ${price} and never expire.`,
+    buyRoasts: (n) => `Buy ${n} roasts`,
+    orWait: "Rather wait? Your next free roast arrives at midnight, GMT-3.",
+    waitTooLong: (locksAt) => `Your next free roast arrives at midnight, GMT-3, but this piece closes before that, at ${enTime.format(locksAt)}.`,
     balance: "Your balance",
     today: "Today",
     freeToday: (n) => (n > 0 ? "1 free roast." : "Free roast already used."),

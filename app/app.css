@@ -1093,6 +1093,9 @@ del + ins {
   line-height: 1.5;
   max-width: 34em;
 }
+.oferta-creditos h3 {
+  font: 650 20px/1.25 var(--ui);
+}
 .roast ~ .pedir,
 .roast ~ p {
   margin-top: 32px;

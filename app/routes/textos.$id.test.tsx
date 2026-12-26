@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub, RouterContextProvider } from "react-router";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi, onTestFinished } from "vitest";
 
 import { envContext, executionContext } from "~/context";
 import { startPlatform } from "~/testing/platform";
@@ -85,6 +85,27 @@ test("another user's text, or a malformed id, is not found", async () => {
   expect(await Promise.all(dislikes)).toEqual([404, 400, 400, 400]);
 });
 
+test("a text that closes before São Paulo's next midnight is told apart from one that closes later (JW-134 v1)", async () => {
+  const db = proxy.env.DB;
+  const context = new RouterContextProvider();
+  context.set(envContext, proxy.env);
+  const HOUR = 60 * 60 * 1000;
+  await db.batch([
+    db.prepare("INSERT INTO user (id, name, email, email_verified, github_login, created_at, updated_at) VALUES ('bia', 'Bia', 'bia@x.invalid', 0, 'bia', 0, 0)"),
+    db.prepare("INSERT INTO text (id, user_id, prompt_id, title, body, first_sent_at, locks_at, updated_at) VALUES (6, 'bia', (SELECT min(id) FROM prompt), 'T', 'B', 0, 0, 0)"),
+  ]);
+  const locksFirst = async (locksAt: number) => {
+    await db.prepare("UPDATE text SET locks_at = ?1 WHERE id = 6").bind(locksAt).run();
+    return (await loader({ request: new Request("https://x/"), context, params: { id: "6" } } as never)).locksFirst?.getTime();
+  };
+
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T14:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
+  const soon = Date.now() + 5000;
+  expect(await locksFirst(soon)).toBe(soon);
+  expect(await locksFirst(Date.now() + 25 * HOUR)).toBeUndefined();
+});
+
 type LoaderData = Route.ComponentProps["loaderData"];
 const NOW = new Date("2026-12-22T14:00:00Z");
 const sent = (number: number, body: string, title = "Chuva") => ({
@@ -140,6 +161,7 @@ function page(address: string, changes: Partial<LoaderData> = {}, error?: ErrorC
     credits: 2,
     sells: false,
     publicCount: 0,
+    locksFirst: undefined,
     mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true, paused: false, news: false },
     roasts: [],
     ...changes,
@@ -258,12 +280,41 @@ test("a version without a roast has one button, for that version, that says what
   expect(ask({ freeLeft: 0, credits: 0 })).toBe(
     "<p>Você já usou a crítica grátis de hoje. Amanhã tem outra. Você não tem créditos para mais uma crítica.</p>",
   );
-  expect(ask({ freeLeft: 0, credits: 0, sells: true })).toMatch(/href="\/creditos\?volta=%2Ftextos%2F5%3Fversao%3D1".*>Comprar créditos<\/a>/);
   expect(ask({ state: LOCKED })).toBe("<p>O prazo para pedir a crítica deste texto terminou.</p>");
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")] })).toContain("A versão 2 é a mais nova.");
   expect(ask({ versions: [sent(1, "Choveu."), sent(2, "Mais.")], reading: 2 })).toBe(
     "<p>O professor está lendo a versão 2. Dá para pedir outra crítica depois.</p>",
   );
+});
+
+test("who has no roast left is offered the pack, and told when the next free one comes (JW-119 v1) (JW-121 v1)", () => {
+  const out = { freeLeft: 0, credits: 0, sells: true };
+  const offer = page("?versao=1", out);
+  expect(offer).toMatch(/Mais 10 custam R\$\s10,00 e não vencem\./);
+  expect(offer).toMatch(/href="\/creditos\?volta=%2Ftextos%2F5%3Fversao%3D1"[^>]*>Comprar 10 críticas<\/a>/);
+  expect(offer).toContain("a próxima crítica grátis chega à meia-noite de Brasília");
+
+  // A version with no roast is asked about; one that has it is not.
+  expect(offer).toContain("Ficou bom ou só ficou pronto?");
+  expect(page("?versao=2", { ...out, versions: [sent(1, "Choveu."), sent(2, "Garoou.")] })).toContain("Ficou melhor ou só ficou diferente?");
+
+  const noOffer = [
+    { ...out, freeLeft: 1 },
+    { ...out, credits: 1 },
+    { ...out, sells: false },
+    // Buying would not get them a roast now.
+    { ...out, paidAgainAt: new Date("2026-12-21T18:00:00Z") },
+    { ...out, state: LOCKED },
+    // Too long for a paid roast.
+    { ...out, versions: [sent(1, "a".repeat(6001))] },
+  ];
+  for (const changes of noOffer) expect(page("?versao=1", changes)).not.toContain("Comprar 10 críticas");
+});
+
+test("who cannot wait for the free roast is told that the text closes first (JW-121 v1) (JW-134 v1)", () => {
+  const html = page("?versao=1", { freeLeft: 0, credits: 0, sells: true, locksFirst: new Date("2026-12-21T23:19:00Z") });
+  expect(html).toContain("só chega à meia-noite de Brasília, e este texto fecha antes, às 20:19.");
+  expect(html).not.toContain("Se preferir esperar");
 });
 
 test("past the hourly cap, the page says when a paid roast can be asked for again; the free one still can (JW-037 v2)", () => {
@@ -274,7 +325,7 @@ test("past the hourly cap, the page says when a paid roast can be asked for agai
   expect(html).not.toContain('value="roast-pago"');
   // Buying would not get them a roast before then.
   const broke = page("?versao=1", { ...capped, freeLeft: 0, credits: 0, sells: true });
-  expect(broke).not.toContain("Comprar créditos");
+  expect(broke).not.toContain("Comprar 10 críticas");
   expect(broke).toContain("no horário de Brasília. Você não tem créditos para mais uma crítica.");
   expect(page("?versao=1", capped)).toContain('value="roast"');
 });
@@ -305,7 +356,7 @@ test("a paid roast refused by the hourly cap says when to ask again, also while 
   }
   const buy = page("?versao=1", { freeLeft: 0, credits: 0, sells: true }, "no_credits");
   expect(buy.match(/Você não tem créditos/g)).toHaveLength(1);
-  expect(buy).toContain("Comprar créditos");
+  expect(buy).toContain("Comprar 10 críticas");
   // The roast being written failed and gave its credit back, but still counts for the hour.
   for (const reading of [1, 2, undefined]) {
     const refunded = page("?versao=1", { ...capped, reading, credits: 1 }, "no_credits");
