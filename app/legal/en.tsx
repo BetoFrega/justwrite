@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { REFUND_DAYS } from "~/credits/pack";
+import { PAID_ROASTS_PER_HOUR } from "~/domain/limits";
 import { REMINDERS_BEFORE_PAUSE } from "~/reminder/pause";
 import { ContactLink, MAINTAINER } from "./contact";
 
@@ -43,12 +44,13 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>How you use your account:</strong> your language, your answer to the daily reminder, how many
-        reminders you got since your last visit, credits earned, bought, and spent, the pieces you published,
+        reminders you got since your last visit, your plan, credits earned, bought, and spent, the pieces you published,
         and the themes you gave up.
       </li>
       <li>
         <strong>What you buy:</strong> the date and time, amount, whether you used Pix or a card, number of credits, Stripe’s
-        payment number, and any refunds. Your card or Pix details stay with Stripe.
+        payment number, and any refunds. For a plan, also which one, the period paid for, and its number at Stripe. Your
+        card or Pix details stay with Stripe.
       </li>
       <li>
         <strong>Technical logs:</strong> the IP address, browser, page requested, and time of each visit. We use them to
@@ -92,7 +94,7 @@ export const Privacy = () => (
         public piece that someone reported, for a first review. Your account details aren’t included.
       </li>
       <li>
-        <strong>Stripe</strong> handles credit purchases. It receives what you fill in on the payment page or what your
+        <strong>Stripe</strong> handles credit purchases and plan billing. It receives what you fill in on the payment page or what your
         digital wallet sends, such as your name, email, and address, plus the amount and your justwrite account number,
         under <a href="https://stripe.com/privacy">its own privacy policy</a>. It
         doesn’t receive your writing.
@@ -174,7 +176,7 @@ export const Privacy = () => (
     <p>
       In December 2026, we started keeping your email address and offering the daily reminder. Before that, we kept
       only a code computed from the address. Yours is stored the next time you sign in or when you turn the reminder on.
-      That same month, we started selling credits and keeping a record of purchases.
+      That same month, we started selling credits and plans and keeping a record of purchases.
     </p>
   </>
 );
@@ -253,6 +255,41 @@ export const Terms = () => (
       </li>
       <li>Deleting your account deletes your credits. If you want a refund, ask for it first.</li>
       <li>If the site shuts down, you get back the value of the credits you bought and didn’t use.</li>
+    </ul>
+
+    <h2>Plans</h2>
+    <p>
+      The <Link to="/creditos">credits page</Link> shows each plan’s price and what it includes before you pay through
+      Stripe, by card or Pix Automático. For now, we sell only in Brazil.
+    </p>
+    <ul>
+      <li>
+        You’re billed automatically every month until you cancel, on the credits page. After you cancel, the plan lasts
+        until the end of the month you paid for.
+      </li>
+      <li>
+        You can change your mind up to {REFUND_DAYS} days after you subscribe, for any reason, on the same page. You get
+        back what you paid minus the days you used, counting the day you ask, and the plan ends right away.
+      </li>
+      <li>
+        A plan’s roasts are good only on their day: they’re used after the free one and before your credits, and they
+        don’t carry over. The same limit of {PAID_ROASTS_PER_HOUR} paid roast requests an hour applies.
+      </li>
+      <li>While your plan lasts, you can write for past themes. When it ends, you can still send the drafts you started as a subscriber, but not start new ones for themes more than 72 hours old.</li>
+      <li>
+        Your plan lasts to the end of the month you paid for and comes back once next month’s payment is confirmed.
+        With Pix Automático, your bank only
+        debits about 3 days after the due date, and up to 6 if it has to retry: even when you pay on time, you go without
+        the plan for those days each month. The days without the plan aren’t added later: the
+        month still counts from its due date.
+      </li>
+      <li>
+        When you switch plans, you pay for a month of the new one, which starts right away, and get money back for the
+        days you didn’t use on the old one.
+      </li>
+      <li>A price change applies only to new plans. A disputed or refunded payment ends the plan.</li>
+      <li>Deleting your account cancels your plan, and the paid days left are lost. If you want a refund, ask for it first.</li>
+      <li>If the site shuts down, billing stops and you get back the value of the paid days left.</li>
     </ul>
 
     <h2>Theme deadlines</h2>

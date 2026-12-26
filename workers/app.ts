@@ -2,6 +2,7 @@ import { createRequestHandler, RouterContextProvider } from "react-router";
 
 import { countryContext, envContext, executionContext, nonceContext } from "~/context";
 import { retryRefunds } from "~/credits/purchases.server";
+import { stopOwed } from "~/credits/subscriptions.server";
 import { LANGUAGES } from "~/domain/language";
 import { refillQueueInBackground } from "~/prompts/generation.server";
 import { sendReminders } from "~/reminder/reminder.server";
@@ -25,9 +26,9 @@ export default {
     context.set(nonceContext, nonce);
     return withSecurityHeaders(await requestHandler(request, context), nonce, { dev: import.meta.env.DEV });
   },
-  /** Refunds still owed and the daily reminder: the cron in wrangler.jsonc. It spends the day's themes when nobody has come yet. */
+  /** Plans still to cancel, refunds still owed and the daily reminder: the cron in wrangler.jsonc. It spends the day's themes when nobody has come yet. */
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(retryRefunds(env));
+    ctx.waitUntil(stopOwed(env).then(() => retryRefunds(env)));
     await sendReminders(env, new Date());
     for (const language of LANGUAGES) refillQueueInBackground(env, ctx, language);
   },

@@ -167,6 +167,20 @@ Uma devolução parcial feita à mão no painel da Stripe entra na conta: ela é
 
 **Desfazer:** `npx wrangler secret delete STRIPE_SECRET_KEY` esconde a compra, e o site para de receber confirmações e de reembolsar. Quem já pagou continua com os créditos.
 
+## Assinaturas (opcional)
+
+Os níveis e os preços ficam em `app/credits/plans.ts`. Eles só aparecem onde a venda de créditos está ligada **e** existe a variável `SELLS_PLANS=1`. Quem já assinou continua assinando, cancelando e sendo reembolsado sem ela.
+
+Antes de ligar, na mesma conta da Stripe:
+
+1. No destino de eventos de `https://justwrite.frega.dev/api/stripe`, acrescente `invoice.paid`, `customer.subscription.updated` e `customer.subscription.deleted`.
+2. Na chave restrita, acrescente escrita em **Subscriptions** e leitura em **Invoices** e **PaymentIntents**. Sem isso, o pagamento é cobrado e a assinatura não começa.
+3. Em https://dashboard.stripe.com/settings/billing/automatic, faça a assinatura ser **cancelada** quando todas as tentativas de cobrança falharem, e deixe o e-mail de cobrança recusada ligado.
+
+**Ligar:** ponha `"SELLS_PLANS": "1"` em `vars` no `wrangler.jsonc` e faça o merge. **Desligar:** tire a variável; as assinaturas em andamento continuam sendo cobradas.
+
+**Confira:** assine em https://justwrite.frega.dev/creditos, veja a entrega de `invoice.paid` com `200` e o saldo de críticas do dia no topo, e desista em **Cancelar assinatura** para receber de volta.
+
 ## Envio de e-mail
 
 O lembrete diário sai de `lembrete@justwrite.frega.dev` pelo Cloudflare Email Sending (Workers Paid). Sem estes passos, cada envio falha com um evento `reminder_failed` nos logs.
@@ -254,6 +268,8 @@ https://teste-justwrite.frega.workers.dev é uma cópia do site para testar uma 
 - `STRIPE_SECRET_KEY`: uma chave da área restrita de testes, que começa com `rk_test_` ou `sk_test_`.
 - `STRIPE_WEBHOOK_SECRET`: o segredo do destino de testes que aponta para `https://teste-justwrite.frega.workers.dev/api/stripe`.
 - `SELLER`: um vendedor inventado.
+
+As assinaturas já aparecem na cópia. O destino de testes precisa também de `invoice.paid`, `customer.subscription.updated` e `customer.subscription.deleted`, e a chave, das permissões da seção **Assinaturas**.
 
 **Pagar:** no Checkout de teste, use o cartão `4242 4242 4242 4242`, com validade futura e qualquer CVC. O `4000 0000 0000 0077` deixa o valor disponível na hora, para testar o reembolso. Mais em https://docs.stripe.com/testing.
 
