@@ -162,6 +162,8 @@ export const userText = sqliteTable(
     publishedAs: text("published_as", { enum: ["name", "anonymous"] }),
     moderation: text("moderation", { enum: ["pending", "hidden", "removed"] }),
     keptVersion: integer("kept_version"),
+    // Started under a plan: it can still be sent after the plan and the theme's 72h are over.
+    startedSubscribed: integer("started_subscribed", { mode: "boolean" }).notNull().default(false),
     // Why the author wants a text taken down back up, maybe empty; null until they ask, once per takedown.
     appeal: text("appeal"),
     // Set when the writer deleted a sent text: the rows stay, empty (texts/erase.server.ts).

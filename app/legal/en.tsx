@@ -38,7 +38,8 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>What you write:</strong> drafts, submitted versions, the roasts you get, your votes and comments on
-        roasts, and the reasons you give when you report a piece or ask for a review.
+        roasts, and the reasons you give when you report a piece or ask for a review. For each piece, we also keep whether the draft was
+        started with an active plan.
       </li>
       <li>
         <strong>How you use your account:</strong> your language, your answer to the daily reminder, how many

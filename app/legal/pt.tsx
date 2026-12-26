@@ -36,7 +36,8 @@ export const Privacy = () => (
       </li>
       <li>
         <strong>O que você escreve:</strong> rascunhos, versões enviadas, críticas recebidas, votos e comentários sobre
-        críticas e os motivos das denúncias e dos pedidos de revisão que fizer.
+        críticas e os motivos das denúncias e dos pedidos de revisão que fizer. Em cada texto, guardamos também se o
+        rascunho começou com uma assinatura ativa.
       </li>
       <li>
         <strong>O uso da conta:</strong> idioma escolhido, a sua resposta ao lembrete diário, quantos

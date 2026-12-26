@@ -256,6 +256,12 @@ test("connecting a login that opens an unused account joins the two, whichever i
     const google = await returnFromGoogle(await startGoogle("sign-in/social", ip), `80${n}`, ip);
     const kept = await userOf(used === "github" ? github : google);
     await use(kept.id);
+    // A draft left empty, as a theme's page creates one, is not use.
+    const spare = await userOf(used === "github" ? google : github);
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO prompt (id, theme, checks, free_constraints, source, status, created_at, language) VALUES (900, 'T', '[]', '[]', 'generated', 'queued', 0, 'pt-BR')"),
+      env.DB.prepare("INSERT INTO text (user_id, prompt_id, title, body, updated_at) VALUES (?, 900, '', '', 0)").bind(spare.id),
+    ]);
 
     const back = await returnFromGoogle(await startGoogle("link-social", ip, cookieHeader(github)), `80${n}`, ip, {}, cookieHeader(github));
     expect(back.headers.get("Location")).toBe("/conta?conectada");

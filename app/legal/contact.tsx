@@ -2,6 +2,6 @@
 export const MAINTAINER = "Beto Frega";
 export const EMAIL = "contato@frega.dev";
 /** Day of the last change to either document. */
-export const UPDATED = new Date("2026-12-24T12:00:00-03:00");
+export const UPDATED = new Date("2026-12-26T12:00:00-03:00");
 
 export const ContactLink = () => <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;

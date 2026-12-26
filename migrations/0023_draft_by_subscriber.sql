@@ -1,0 +1,1 @@
+ALTER TABLE `text` ADD `started_subscribed` integer DEFAULT false NOT NULL;

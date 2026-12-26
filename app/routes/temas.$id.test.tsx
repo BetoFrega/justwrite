@@ -23,6 +23,7 @@ const theme = (todays: boolean): LoaderData => ({
   mineId: undefined,
   hasDraft: false,
   writeAt: undefined,
+  canStart: false,
 });
 
 function render(loaderData: LoaderData) {
@@ -37,6 +38,14 @@ test("only today's theme is labelled as today's; an earlier one shows its day", 
 
 test("the page is titled with its theme, so tabs and history tell themes apart", () => {
   expect(meta({ matches: [], loaderData: theme(false) } as unknown as Route.MetaArgs)).toEqual([{ title: "Um guarda-chuva esquecido. · justwrite" }]);
+});
+
+test("a subscriber can start a past theme, with or without public texts in it (JW-007 v2)", () => {
+  const starts = (changes: Partial<LoaderData>) => render({ ...theme(false), ...changes }).includes('value="escrever"');
+  expect(starts({ canStart: true })).toBe(true);
+  expect(starts({ canStart: true, count: 2 })).toBe(true);
+  expect(render({ ...theme(false), canStart: true, count: 2 })).toContain("Ler agora ou escrever antes?");
+  expect(starts({ count: 2 })).toBe(false);
 });
 
 test("a theme the reader wrote for leads back to their text", () => {
