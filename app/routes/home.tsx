@@ -1,3 +1,4 @@
+import { type ReactNode, useState } from "react";
 import { Link, redirect, type ShouldRevalidateFunctionArgs } from "react-router";
 
 import { getUser, hasGoogle } from "~/auth/auth.server";
@@ -157,8 +158,31 @@ type Today = Route.ComponentProps["loaderData"]["today"];
 function Landing({ google, sells, failed, back, prompt }: { google: boolean; sells: boolean; failed: boolean; back?: string; prompt: Today["prompt"] }) {
   const t = useStrings();
   const provider = useProvider();
-  const { sample } = t.landing;
+  // The error of a sign-in that failed goes beside the buttons that started it.
+  const [pressed, setPressed] = useState<"top" | "end">("top");
   const lang = useLangOf(prompt.language);
+  const go = (spot: typeof pressed, name: "google" | "github") => {
+    setPressed(spot);
+    provider.go("sign-in/social", name, back);
+  };
+  const signIn = (spot: typeof pressed) => (
+    <>
+      {pressed === spot && (failed || provider.failed) && !provider.busy && <p role="alert">{t.landing.loginFailed}</p>}
+      <div className="acoes">
+        {google && (
+          <button type="button" className="btn" disabled={provider.busy} onClick={() => go(spot, "google")}>
+            {t.landing.signIn("Google")}
+          </button>
+        )}
+        <button type="button" className={google ? "btn vazado" : "btn"} disabled={provider.busy} onClick={() => go(spot, "github")}>
+          {t.landing.signIn("GitHub")}
+        </button>
+      </div>
+      <p className="privado">
+        {t.landing.agree} <Link to="/termos">{t.legal.Terms}</Link>.
+      </p>
+    </>
+  );
   return (
     <>
       <SiteHeader />
@@ -177,47 +201,49 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             <h1>{t.landing.heading}</h1>
             <p>{t.landing.pitch}</p>
             {back && <p role="status">{t.landing.signInFirst}</p>}
-            {(failed || provider.failed) && !provider.busy && <p role="alert">{t.landing.loginFailed}</p>}
-            <div className="acoes">
-              {google && (
-                <button type="button" className="btn" disabled={provider.busy} onClick={() => provider.go("sign-in/social", "google", back)}>
-                  {t.landing.signIn("Google")}
-                </button>
-              )}
-              <button type="button" className={google ? "btn vazado" : "btn"} disabled={provider.busy} onClick={() => provider.go("sign-in/social", "github", back)}>
-                {t.landing.signIn("GitHub")}
-              </button>
-            </div>
+            {signIn("top")}
             {google && <p className="privado">{t.landing.sameWay}</p>}
             <p className="privado">{t.landing.private}</p>
-            <p className="privado">
-              {t.landing.agree} <Link to="/termos">{t.legal.Terms}</Link>.
-            </p>
           </div>
         </div>
-        <section className="faixa hoje exemplo" aria-labelledby="exemplo">
-          <div>
-            <h2 id="exemplo">{t.landing.sampleHeading}</h2>
-            <blockquote>
-              {sample.before}
-              <mark>{sample.quote}</mark>
-              {sample.after}
-            </blockquote>
+        <Moment {...t.landing.machine} />
+        <Moment {...t.landing.start} />
+        <Moment {...t.landing.nerve} />
+        <section className="hoje" aria-labelledby="niveis">
+          <div className="faixa exemplo">
+            <h2 id="niveis">{t.landing.levelsHeading}</h2>
+            <div className="borda" aria-hidden="true" />
+            <div className="plano">
+              <p>{t.landing.levels}</p>
+            </div>
           </div>
-          <div className="borda" aria-hidden="true" />
-          <div className="papel">
-            <p className="fala">{sample.roast}</p>
-            <p>{sample.suggestion}</p>
-          </div>
+          {t.landing.samples.map((sample) => (
+            <div key={sample.level} className="faixa exemplo">
+              <div>
+                <h3>{sample.level}</h3>
+                <blockquote>
+                  {sample.before}
+                  <mark>{sample.quote}</mark>
+                  {sample.after}
+                </blockquote>
+              </div>
+              <div className="borda" aria-hidden="true" />
+              <div className="plano">
+                <h4>{t.landing.fromRoast}</h4>
+                <p className="fala">{sample.roast}</p>
+                <p>{sample.suggestion}</p>
+              </div>
+            </div>
+          ))}
         </section>
-        <section className="faixa hoje" aria-labelledby="restricoes">
-          <h2 id="restricoes">{t.landing.todaysConstraints}</h2>
-          <ol className="regras papel">
-            {prompt.constraints.map((constraint) => (
-              <li key={constraint} lang={lang}>{constraint}</li>
-            ))}
-          </ol>
-        </section>
+        <Moment {...t.landing.rewrite}>
+          <blockquote>
+            {t.landing.rewrite.before}
+            <del>{t.landing.rewrite.cut}</del>
+            {t.landing.rewrite.after}
+          </blockquote>
+        </Moment>
+        <Moment {...t.landing.care} />
         <section className="faixa hoje" aria-labelledby="preco">
           <h2 id="preco">{t.landing.priceHeading}</h2>
           <dl className="papel precos">
@@ -231,8 +257,36 @@ function Landing({ google, sells, failed, back, prompt }: { google: boolean; sel
             )}
           </dl>
         </section>
+        <section className="faixa hoje comece" aria-labelledby="comece">
+          <div className="convite">
+            <h2 id="comece">{t.landing.startHeading}</h2>
+            <p className="tema" lang={lang}>{prompt.theme}</p>
+            {signIn("end")}
+          </div>
+          <div className="papel">
+            <h3>{t.landing.todaysConstraints}</h3>
+            <ol className="regras">
+              {prompt.constraints.map((constraint) => (
+                <li key={constraint} lang={lang}>{constraint}</li>
+              ))}
+            </ol>
+          </div>
+        </section>
       </main>
     </>
+  );
+}
+
+/** One thing the writer feels, then what happens here. */
+function Moment({ heading, text, children }: { heading: string; text: string; children?: ReactNode }) {
+  return (
+    <section className="faixa hoje momento">
+      <h2>{heading}</h2>
+      <div className="papel">
+        {children}
+        <p>{text}</p>
+      </div>
+    </section>
   );
 }
 

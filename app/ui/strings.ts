@@ -55,9 +55,9 @@ const PT = {
   },
   landing: {
     todaysTheme: "tema de hoje",
-    heading: "Escreva um texto curto por dia.",
+    heading: "Quem lê o que você escreve?",
     pitch:
-      "Todo dia sai um tema com algumas restrições. Você escreve, envia e recebe uma crítica automática e bem-humorada, que aponta o que funcionou e o que cortar. A primeira do dia é grátis.",
+      "Os amigos dizem que ficou ótimo. A gaveta não diz nada. Aqui você escreve um texto curto e recebe uma crítica que implica com o adjetivo a mais, ri do clichê e avisa qual frase não é para mexer. Quem critica é uma máquina. A primeira crítica do dia é grátis.",
     private: "Seu texto é privado até você decidir publicar. O login só serve para guardar os textos e as críticas na sua conta.",
     /** The link to the terms comes next. */
     agree: "Ao entrar, você confirma que tem 18 anos ou mais e concorda com os",
@@ -66,15 +66,65 @@ const PT = {
     signInFirst: "Entre para abrir a página deste link.",
     signIn: (provider: string) => `Entrar com ${provider}`,
     sameWay: "Já tem conta? Entre do mesmo jeito da última vez.",
-    sampleHeading: "Como é a crítica",
-    /** Abridged from a roast Sonnet 5.6 wrote about a test piece: the piece, with the quoted bit apart, then the roast. */
-    sample: {
-      before: "Guardou de volta no bolso, com cuidado, ",
-      quote: "como quem guarda um segredo que ainda não entendeu",
-      after: ". O ônibus passou e você deixou ir.",
-      roast: "O narrador adora explicar a emoção que a cena já tinha entregado. Confie mais no leitor, ele também veio de casaco.",
-      suggestion: "A comparação com o segredo entrega a interpretação de bandeja. Pare no gesto cuidadoso e deixe o leitor entender o resto.",
+    machine: {
+      heading: "“Hoje uma máquina escreve isso em dez segundos.”",
+      text: "Escreve, e é ela quem fica com a parte boa, que é achar a frase. A gente trocou os papéis: você escreve e a máquina lê. Ela mostra onde o texto tropeça, às vezes arrisca uma sugestão, e quem decide o que muda é você. O treino é esse: escrever, ouvir, discordar de metade e mexer no resto.",
     },
+    start: {
+      heading: "“Um dia eu ainda escrevo um livro.”",
+      text: "O livro pode esperar. Hoje é só uma página, e o tema já vem com regras teimosas, do tipo “proibido usar a palavra saudade”. É essa teimosia que faz a gente largar a primeira coisa que veio à cabeça. Reserve de 20 a 40 minutos, contando o tempo de olhar para a parede.",
+    },
+    nerve: {
+      heading: "“Não repara, fiz correndo.”",
+      text: "Quase toda primeira versão chega com essa desculpa, e quase sempre é mentira: você releu umas seis vezes. Aqui pode mandar sem ela. O que você escreve é privado, e os outros só leem se você publicar.",
+    },
+    levelsHeading: "Do primeiro conto ao quinto romance engavetado",
+    levels:
+      "Quem está começando quer saber por que a frase não funcionou. Quem escreve há anos já desconfiava dela e só queria uma confirmação. A crítica estima, pelo próprio texto, em que ponto você está, e muda as palavras e a exigência conforme quem escreveu. Veja como ela tratou três exemplos:",
+    fromRoast: "O que a crítica disse",
+    /** Abridged from roasts Sonnet 5.6 wrote about test pieces: the piece, with the quoted bit apart, then the roast. */
+    samples: [
+      {
+        level: "Exemplo, nível iniciante",
+        before: "… só que ",
+        quote: "a lancheira começou a pular sozinha em cima da mesa",
+        after: ".\n– O que tem aí dentro? – a professora perguntou.\n– É só o meu lanche – eu falei.\nAí o Ploft fez croac.",
+        roast: "Dizer que o Ploft era o seu lanche foi muito arriscado: lanche que faz croac ninguém engole.",
+        suggestion:
+          "Estique um pouquinho o suspense antes da professora perguntar. Conte o que você e a Júlia fizeram para segurar a lancheira, como apertar a tampa ou fingir uma tosse.",
+      },
+      {
+        level: "Exemplo, nível intermediário",
+        before: "Então o viu. Estava mais magro, com alguns fios brancos, mas ",
+        quote: "os olhos eram os mesmos, profundos como o mar",
+        after: ".",
+        roast: "Pena dividir o ônibus com tambor, eternidade e mar, passageiros clandestinos de mil outras histórias.",
+        suggestion:
+          "Aqui o reencontro pede um detalhe que só Marina reconheceria: um jeito de piscar, de franzir a testa, uma marca perto da sobrancelha. Isso mostra intimidade antiga e faz a recusa dele doer mais.",
+      },
+      {
+        level: "Exemplo, nível avançado",
+        before: "Não bebi. Só três. E foi com cliente, então conta como trabalho. ",
+        quote: "O cliente não apareceu, mas a intenção era essa.",
+        after: "\nDirigi bem. O poste é que não.",
+        roast: "Seu herói culpa o poste, o cartão e, se bobear, o azul por não ser vermelho.",
+        suggestion:
+          "Termine a frase em “apareceu”. O furo do cliente já derruba o álibi sozinho, e sem a justificativa a piada fica mais seca e deixa o leitor fazer a conta.",
+      },
+    ],
+    rewrite: {
+      heading: "Aí você corta meia frase e a piada funciona",
+      text: "A meia frase cortada costuma ser justo aquela de que você mais gostava. Depois do primeiro envio, você tem 24 horas para cortar, se arrepender, pôr de volta e comparar as versões. Dá para mandar a nova versão com a crítica grátis do dia seguinte ou, sem esperar, com um crédito, que vale uma crítica a mais.",
+      /** The last sample with its suggestion applied. */
+      before: "E foi com cliente, então conta como trabalho. O cliente não apareceu",
+      cut: ", mas a intenção era essa",
+      after: ".\nDirigi bem. O poste é que não.",
+    },
+    care: {
+      heading: "E se a crítica implicar com o meu jeito de escrever?",
+      text: "Às vezes ela vai implicar, porque é uma máquina e erra. A gente reescreveu as instruções dela várias vezes para ela separar erro de escolha. Num dos textos de teste, o narrador era um entregador que dizia “os cara do depósito”. Um corretor automático poria o s, e ela deixou o homem falar. Se um dia ela torcer o nariz para uma palavra que você inventou, deixe a palavra lá.",
+    },
+    startHeading: "O tema de hoje é este. Falta a primeira frase.",
     todaysConstraints: "Restrições de hoje",
     priceHeading: "Quanto custa",
     freeName: "Grátis",
@@ -435,14 +485,14 @@ const PT = {
   },
   roast: {
     level: {
-      infantil: "infantil",
+      infantil: "iniciante",
       intermediario: "intermediário",
       avancado: "avançado",
       profissional: "profissional",
     },
     // The personas the roast prompt assigns to each level.
     persona: {
-      infantil: "Professor do fundamental",
+      infantil: "Professor de escrita",
       intermediario: "Professor de oficina literária",
       avancado: "Editor literário",
       profissional: "Editor literário",
@@ -536,23 +586,69 @@ const EN: Strings = {
   },
   landing: {
     todaysTheme: "today’s theme",
-    heading: "Write one short piece a day.",
+    heading: "Who reads what you write?",
     pitch:
-      "Each day brings a theme and a handful of constraints. Write your piece, submit it, and an automated roast tells you what landed and what to cut. Your first one each day is free.",
+      "Your friends say it’s great. The drawer says nothing. Here you write something short and get a roast that catches the extra adjective, laughs at the cliché and tells you which line to leave alone. A machine does the roasting. The first one each day is free.",
     private: "Your piece stays private until you choose to publish it. Signing in just keeps your writing and roasts in your account.",
     agree: "By signing in, you confirm you’re 18 or older and agree to the",
     loginFailed: "Sign-in didn’t go through. Give it another try.",
     signInFirst: "Sign in to open the page you followed a link to.",
     signIn: (provider) => `Sign in with ${provider}`,
     sameWay: "Already have an account? Sign in the way you did last time.",
-    sampleHeading: "What a roast sounds like",
-    sample: {
-      before: "Instead you stand there and you feel very sad and very lonely, because ",
-      quote: "you realize that the house is a symbol of everything you have lost",
-      after: ".",
-      roast: "Just as the hairs on my neck were standing up, your narrator stopped to explain the symbolism, like a tour guide in a haunted house.",
-      suggestion: "Cut the explanation of the house. Show the loss through one specific thing you remember, and let the reader connect the dots.",
+    machine: {
+      heading: "“A machine can write that in ten seconds now.”",
+      text: "It can, and it gets the good part too, which is finding the sentence. We swapped the jobs: you write and the machine reads. It shows you where the piece trips, sometimes risks a suggestion, and you decide what changes. That’s the practice: write, listen, disagree with half of it and fix the rest.",
     },
+    start: {
+      heading: "“I’ll write a novel someday.”",
+      text: "The novel can wait. Today it’s one page, and the theme comes with stubborn rules, the “you can’t use the word suddenly” kind. That’s usually when you stop writing the first thing that came to mind. Set aside 20 to 40 minutes, staring out the window included.",
+    },
+    nerve: {
+      heading: "“Ignore the typos, I wrote it fast.”",
+      text: "Most first drafts arrive with that line, and it’s rarely true: you reread the thing six times. You can skip it here. What you write is private, and other people only see it if you publish it.",
+    },
+    levelsHeading: "From your first story to the fifth novel in the drawer",
+    levels:
+      "If you’re new, you want to know why the sentence didn’t work. If you’ve been at it for years, you already had your doubts about the sentence and wanted a second opinion. The roast works out from the piece which one you are and changes its vocabulary and how hard it pushes. Here’s how it handled three examples:",
+    fromRoast: "What the roast said",
+    samples: [
+      {
+        level: "Example, beginner",
+        before: "Then I shined my flashlight on him and ",
+        quote: "he was a ghost!!!",
+        after: " He had no feet.",
+        roast: "That sneaky word “ghost” was on the no-no list, and it popped up more than once. He may have no feet, but he left word-prints all over your story!",
+        suggestion: "Don’t say the secret word! Show us something spooky and let us guess. Maybe the flashlight beam goes right through him onto the fence.",
+      },
+      {
+        level: "Example, intermediate",
+        before: "Instead you stand there and you feel very sad and very lonely, because ",
+        quote: "you realize that the house is a symbol of everything you have lost",
+        after: ".",
+        roast: "Just as the hairs on my neck were standing up, your narrator stopped to explain the symbolism, like a tour guide in a haunted house.",
+        suggestion: "Cut the explanation of the house. Show the loss through one specific thing you remember, and let the reader connect the dots.",
+      },
+      {
+        level: "Example, professional",
+        before: "Then he lifts the mower over the curb, sets it down as if someone were sleeping, and walks it off toward the corner, past the last working streetlight, ",
+        quote: "not hurrying",
+        after: ".",
+        roast: "This is very good, and annoyingly aware of where its bruises are. My red pen had to go looking for work.",
+        suggestion: "You already show an unhurried exit with the careful lift and the walk past the streetlight. “Not hurrying” is a label on a picture that doesn’t need one.",
+      },
+    ],
+    rewrite: {
+      heading: "Then you cut two words and the man slows down",
+      text: "The words you cut are usually the ones you liked best. After you first submit, you have 24 hours to cut them, regret it, put them back and compare versions. You can send the new version with the next day’s free roast or, without waiting, with a credit, which is good for one extra roast.",
+      before: "Then he lifts the mower over the curb, sets it down as if someone were sleeping, and walks it off toward the corner, past the last working streetlight",
+      cut: ", not hurrying",
+      after: ".",
+    },
+    care: {
+      heading: "What if the roast picks on the way I write?",
+      text: "Sometimes it will. It’s a machine, and it gets things wrong. We told it to accept whatever variety of English you write in and to tease the writing, never the writer. Then we tried it on three pieces, from a beginner’s ghost story to a polished one. If it ever turns up its nose at a word you made up, keep the word.",
+    },
+    startHeading: "Here’s today’s theme. It still needs a first line.",
     todaysConstraints: "Today’s constraints",
     priceHeading: "What it costs",
     freeName: "Free",
@@ -893,7 +989,7 @@ const EN: Strings = {
       profissional: "professional",
     },
     persona: {
-      infantil: "Grade school teacher",
+      infantil: "Writing teacher",
       intermediario: "Workshop instructor",
       avancado: "Literary editor",
       profissional: "Literary editor",
