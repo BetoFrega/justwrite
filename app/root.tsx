@@ -14,7 +14,7 @@ import { isOwner } from "./auth/owner.server";
 import { envContext, executionContext } from "./context";
 import { settleCredits } from "./credits/credits.server";
 import { sellsCredits } from "./credits/purchases.server";
-import { freeRoastsLeft } from "./roast/roast.server";
+import { freeRoastsLeft, planRoastsLeft } from "./roast/roast.server";
 import { keepsPage } from "./texts/editor.client-action";
 import { countPending } from "./texts/public.server";
 import { cookieLanguage, requestLanguage, saveLanguage } from "./ui/language.server";
@@ -47,12 +47,13 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 /** What the header shows of the user. */
 async function whoIs(env: Env, userId: string) {
   const now = new Date();
-  const [credits, freeLeft, owner] = await Promise.all([
+  const [credits, freeLeft, planLeft, owner] = await Promise.all([
     settleCredits(env.DB, userId, now),
     freeRoastsLeft(env.DB, userId, now),
+    planRoastsLeft(env.DB, userId, now),
     isOwner(env, userId),
   ]);
-  return { credits, freeLeft, sells: sellsCredits(env), owner, toReview: owner ? await countPending(env.DB) : 0 };
+  return { credits, freeLeft, planLeft, sells: sellsCredits(env), owner, toReview: owner ? await countPending(env.DB) : 0 };
 }
 /**
  * The header's balance follows the pages' own: it loads again after a form, on another page and when a page

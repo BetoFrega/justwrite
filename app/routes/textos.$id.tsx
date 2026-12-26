@@ -258,6 +258,8 @@ function AskForRoast(props: {
   open: boolean;
   reading?: number;
   freeLeft: number;
+  /** Roasts today that their plan still covers. */
+  planLeft: number;
   /** When the hourly cap on paid roasts allows another; undefined while it does. */
   paidAgainAt?: Date;
   /** The refusal on the page already gives that time. */
@@ -270,7 +272,7 @@ function AskForRoast(props: {
   shop?: string;
   locksFirst?: Date;
 }) {
-  const { version, latest, reading, freeLeft, paidAgainAt, balance } = props;
+  const { version, latest, reading, freeLeft, planLeft, paidAgainAt, balance } = props;
   const t = useStrings();
   if (!props.open) return props.again ? null : <p>{t.versions.askingClosed}</p>;
   if (reading !== undefined) return <p>{t.versions.readingOther(reading)}</p>;
@@ -278,11 +280,11 @@ function AskForRoast(props: {
     return (
       <p>
         {t.errors.no_free_left} {!props.told && `${t.errors.no_paid_left} ${t.versions.paidAgain(paidAgainAt)} `}
-        {balance < 1 && !props.broke && t.errors.no_credits}
+        {balance < 1 && planLeft < 1 && !props.broke && t.errors.no_credits}
       </p>
     );
   }
-  if (freeLeft === 0 && balance < 1) {
+  if (freeLeft === 0 && planLeft === 0 && balance < 1) {
     if (props.shop) return <Offer shop={props.shop} version={version} roasted={props.again} locksFirst={props.locksFirst} />;
     return (
       <p>
@@ -292,12 +294,12 @@ function AskForRoast(props: {
   }
   const free = freeLeft > 0;
   const label = (props.again ? t.versions.askAnother : t.versions.ask)(version);
-  const cost = free ? t.versions.usesFree : balance === 1 ? t.versions.usesLastCredit : t.versions.usesCredit(balance);
+  const cost = free ? t.versions.usesFree : planLeft > 0 ? t.versions.usesPlan(planLeft) : balance === 1 ? t.versions.usesLastCredit : t.versions.usesCredit(balance);
   return (
     <Form method="post" action={here(version, { ver: "critica" })} replace preventScrollReset className="pedir">
       <input type="hidden" name="version" value={version} />
       <button type="submit" name="intent" value={free ? "roast" : "roast-pago"} className={props.again ? "btn vazado" : "btn"}>
-        {free ? label : t.versions.askPaid(label)}
+        {free || planLeft > 0 ? label : t.versions.askPaid(label)}
       </button>
       <p>
         {cost} {version < latest && t.versions.newer(latest)}
@@ -615,7 +617,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
   const noneLeft = kept?.intent === "roast" && open && loaderData.freeLeft === 0;
   const tellsWhen = !!failure && !!paidAgainAt && (capped || failure.error === "no_credits" || noneLeft);
   // A roast that failed meanwhile gives back its credit, or the free one, and then the reason no longer holds.
-  const broke = failure?.error === "no_credits" && balance < 1;
+  const broke = failure?.error === "no_credits" && balance < 1 && loaderData.planLeft < 1;
   const over = failure?.error === "no_credits" ? !broke : failure?.error === "no_free_left" && loaderData.freeLeft > 0;
   const refusal = [
     failure && !capped && !over && t.errors[failure.error],
@@ -630,6 +632,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       open={open}
       reading={reading}
       freeLeft={loaderData.freeLeft}
+      planLeft={loaderData.planLeft}
       paidAgainAt={paidAgainAt}
       told={tellsWhen}
       broke={broke}
@@ -774,7 +777,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
           )}
           <div className="estado">
             <p>{stateLabel(state, t, now)}</p>
-            {!latest && <Terms sent={false} freeLeft={loaderData.freeLeft} credits={balance} now={now} />}
+            {!latest && <Terms sent={false} freeLeft={loaderData.freeLeft} planLeft={loaderData.planLeft} credits={balance} now={now} />}
             {open && <SavedNote desk={desk} />}
             {latest && <Publishing text={loaderData} failed={notPublished} />}
             {latest && loaderData.publicCount > 0 && (

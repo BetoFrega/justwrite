@@ -20,10 +20,10 @@ export function stateLabel(state: TextState, t: Strings, now: Date): string {
 }
 
 /** The roasts the writer has. Before the first send, the deadlines and prices wait behind a toggle. */
-export function Terms(props: { sent: boolean; freeLeft: number; credits: number; now: Date; startBy?: Date | null }) {
-  const { sent, freeLeft, credits, now, startBy } = props;
+export function Terms(props: { sent: boolean; freeLeft: number; planLeft: number; credits: number; now: Date; startBy?: Date | null }) {
+  const { sent, freeLeft, planLeft, credits, now, startBy } = props;
   const { deadline, terms: t } = useStrings();
-  const more = credits > 0 ? t.extra(credits) : t.tomorrow;
+  const more = planLeft > 0 ? t.plan(planLeft) : credits > 0 ? t.extra(credits) : t.tomorrow;
   return (
     <>
       <p>

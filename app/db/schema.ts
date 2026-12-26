@@ -4,6 +4,7 @@ import { type AnySQLiteColumn, check, index, integer, primaryKey, sqliteTable, t
 import type { Check, CheckResult } from "~/domain/checks";
 import { CATEGORIES, VERDICTS } from "../moderation/categories";
 import { DEFAULT_LANGUAGE, LANGUAGES } from "../domain/language";
+import type { Plan } from "~/credits/plans";
 import type { Roast } from "~/roast/roast";
 
 // Better Auth tables (user, session, account, verification). Rate limiting uses the
@@ -329,8 +330,32 @@ export const purchase = sqliteTable(
     // What goes back to the buyer: the price of the credits they had not spent. Null while nothing does.
     refundAmount: integer("refund_amount"),
     refundRequestedAt: integer("refund_requested_at", { mode: "timestamp_ms" }),
+    // The plan whose month it paid for, with no credits; null for a pack of credits.
+    subscriptionId: integer("subscription_id").references((): AnySQLiteColumn => subscription.id),
   },
-  (t) => [index("purchase_user_idx").on(t.userId)],
+  (t) => [index("purchase_user_idx").on(t.userId), index("purchase_subscription_idx").on(t.subscriptionId)],
+);
+
+// A monthly plan bought through Stripe, whose id it carries. It holds until active_until, never past the month
+// paid for. Kept without its user, as a purchase is.
+// ends: not charged again after the month paid for. stopping: over here, and still to be canceled at Stripe.
+export const subscription = sqliteTable(
+  "subscription",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    stripeId: text("stripe_id").notNull().unique(),
+    plan: text("plan").$type<Plan>().notNull(),
+    // Roasts a day beyond the free one, as they were sold.
+    daily: integer("daily").notNull(),
+    status: text("status", { enum: ["renews", "ends", "stopping", "ended"] }).notNull(),
+    // The last month paid for.
+    paidFrom: integer("paid_from", { mode: "timestamp_ms" }).notNull(),
+    paidUntil: integer("paid_until", { mode: "timestamp_ms" }).notNull(),
+    activeUntil: integer("active_until", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [index("subscription_user_idx").on(t.userId)],
 );
 
 // What is left of a deleted account, one row per login it had: signing up again with that login brings no

@@ -34,7 +34,7 @@ const PT = {
   /** Page. */
   title: { text: "Texto · justwrite", texts: "Meus textos · justwrite", read: "Textos públicos · justwrite", reports: "Denúncias · justwrite" },
   description: "Treino diário de escrita criativa.",
-  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", account: "conta", reports: "denúncias", signIn: "Entrar", free: (n: number) => `${n} grátis`, signOut: "Sair" },
+  nav: { label: "Principal", language: "Idioma", today: "hoje", texts: "meus textos", read: "ler", account: "conta", reports: "denúncias", signIn: "Entrar", free: (n: number) => `${n} grátis`, plan: (n: number) => `${n} da assinatura`, signOut: "Sair" },
   /** "sáb, 19 dez": the parts without Intl's abbreviation dots and "de". */
   day: (date: Date) => `${partOf(ptDay, date, "weekday")}, ${partOf(ptDay, date, "day")} ${partOf(ptDay, date, "month")}`,
   /** "hoje, 10:53", "ontem, 21:41", "amanhã, 9:12" or "19 dez, 15:43". */
@@ -191,6 +191,9 @@ const PT = {
     today: "Hoje",
     freeToday: (n: number): string => (n > 0 ? "1 crítica grátis." : "Crítica grátis já usada."),
     freeRenews: "Vem outra à meia-noite, e a de hoje não acumula.",
+    plan: "Assinatura",
+    planToday: (n: number): string => (n === 1 ? "1 crítica hoje." : `${n} críticas hoje.`),
+    planExpires: "Valem só hoje.",
     kept: "Guardados",
     keptWhat: "Não vencem. São gastos depois da grátis.",
     use: `Cada crédito paga uma crítica além da grátis do dia, em textos de até ${PAID_MAX_BODY.toLocaleString("pt-BR")} caracteres. São até ${PAID_ROASTS_PER_HOUR} pedidos por hora. Se a crítica falhar, o crédito volta.`,
@@ -311,6 +314,7 @@ const PT = {
     free: "Você tem 1 crítica grátis hoje.",
     freeUsed: "Você já usou a crítica grátis de hoje.",
     extra: (credits: number) => `Cada crítica a mais custa 1 crédito, e você tem ${credits}.`,
+    plan: (n: number) => (n === 1 ? "A sua assinatura cobre mais 1 crítica hoje." : `A sua assinatura cobre mais ${n} críticas hoje.`),
     tomorrow: "Amanhã tem outra.",
   },
   publishing: {
@@ -464,6 +468,7 @@ const PT = {
     askAnother: (n: number) => `Pedir outra crítica da versão ${n}`,
     askPaid: (label: string) => `${label} · 1 crédito`,
     usesFree: "Usa a crítica grátis de hoje.",
+    usesPlan: (n: number) => (n === 1 ? "Usa a última crítica da sua assinatura hoje." : `Usa 1 das ${n} críticas que a sua assinatura ainda cobre hoje.`),
     usesCredit: (balance: number) => `Você já usou a crítica grátis de hoje. Esta gasta 1 dos seus ${balance} créditos.`,
     usesLastCredit: "Você já usou a crítica grátis de hoje. Esta gasta o seu último crédito.",
     newer: (n: number) => `A versão ${n} é a mais nova.`,
@@ -567,7 +572,7 @@ export type ForbiddenReason = keyof Strings["forbidden"];
 const EN: Strings = {
   title: { text: "Your piece · justwrite", texts: "My writing · justwrite", read: "Public pieces · justwrite", reports: "Reports · justwrite" },
   description: "Daily creative writing practice.",
-  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", account: "account", reports: "reports", signIn: "Sign in", free: (n) => `${n} free`, signOut: "Sign out" },
+  nav: { label: "Main", language: "Language", today: "today", texts: "my writing", read: "read", account: "account", reports: "reports", signIn: "Sign in", free: (n) => `${n} free`, plan: (n) => `${n} in your plan`, signOut: "Sign out" },
   day: (date) => `${partOf(enDay, date, "weekday")}, ${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`,
   moment: (date, now) => {
     const day = ["tomorrow", "today", "yesterday"][daysAgo(date, now) + 1] ?? `${partOf(enDay, date, "month")} ${partOf(enDay, date, "day")}`;
@@ -710,6 +715,9 @@ const EN: Strings = {
     today: "Today",
     freeToday: (n) => (n > 0 ? "1 free roast." : "Free roast already used."),
     freeRenews: "You get a new one at midnight, GMT-3. Unused ones don’t carry over.",
+    plan: "Plan",
+    planToday: (n) => (n === 1 ? "1 roast today." : `${n} roasts today.`),
+    planExpires: "Today only.",
     kept: "Saved",
     keptWhat: "They don’t expire. Your free roast is used first.",
     use: `Each credit gets you one roast beyond the day’s free one, for pieces of up to ${PAID_MAX_BODY.toLocaleString("en-US")} characters. You can ask for up to ${PAID_ROASTS_PER_HOUR} an hour. If a roast fails, you get the credit back.`,
@@ -820,6 +828,7 @@ const EN: Strings = {
     free: "You have 1 free roast today.",
     freeUsed: "You’ve used today’s free roast.",
     extra: (credits) => `Each extra one takes 1 credit, and you have ${credits}.`,
+    plan: (n) => (n === 1 ? "Your plan covers 1 more roast today." : `Your plan covers ${n} more roasts today.`),
     tomorrow: "You get another one tomorrow.",
   },
   publishing: {
@@ -963,6 +972,7 @@ const EN: Strings = {
     askAnother: (n) => `Roast version ${n} again`,
     askPaid: (label) => `${label} · 1 credit`,
     usesFree: "This is today’s free roast.",
+    usesPlan: (n) => (n === 1 ? "This is the last roast your plan covers today." : `This is 1 of the ${n} roasts your plan still covers today.`),
     usesCredit: (balance) => `You’ve used today’s free roast. This one takes 1 of your ${balance} credits.`,
     usesLastCredit: "You’ve used today’s free roast. This one takes your last credit.",
     newer: (n) => `Version ${n} is your latest.`,

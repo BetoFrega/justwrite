@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { shouldRevalidate } from "~/root";
 import { SiteHeader } from "./site-header";
 
-const ME = { credits: 3, freeLeft: 1, sells: true, owner: false, toReview: 0 };
+const ME = { credits: 3, freeLeft: 1, planLeft: 0, sells: true, owner: false, toReview: 0 };
 
 function header(me: typeof ME | null, path = "/") {
   const Stub = createRoutesStub([{ id: "root", path: "*", Component: SiteHeader }]);
@@ -20,8 +20,9 @@ test("signed in, every page leads to the places of the site and says what is lef
   expect(html).not.toContain("denúncias");
 });
 
-test("the balance leaves out a used free roast, and leads nowhere while credits are not for sale", () => {
+test("the balance leaves out a used free roast, and leads nowhere while credits are not for sale (JW-141 v1)", () => {
   expect(header({ ...ME, freeLeft: 0, sells: false })).toContain("<span>3 créditos</span>");
+  expect(header({ ...ME, planLeft: 2, sells: false })).toContain("<span>1 grátis · 2 da assinatura · 3 créditos</span>");
 });
 
 test("the credits pages are part of the account", () => {

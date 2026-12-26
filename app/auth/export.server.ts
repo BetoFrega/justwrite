@@ -38,6 +38,11 @@ export async function exportData(d1: D1Database, userId: string) {
          ${date("refund_requested_at")} AS refundRequestedAt
        FROM purchase WHERE user_id = ?1 ORDER BY id`,
     ),
+    all(
+      `SELECT plan, daily AS roastsPerDay, status, stripe_id AS stripeSubscription, ${date("created_at")} AS startedAt, ${date("paid_from")} AS paidFrom,
+         ${date("paid_until")} AS paidUntil, ${date("active_until")} AS activeUntil
+       FROM subscription WHERE user_id = ?1 ORDER BY id`,
+    ),
     all(`SELECT p.theme, ${date("w.created_at")} AS at FROM prompt_waiver w JOIN prompt p ON p.id = w.prompt_id WHERE w.user_id = ?1`),
     all(`SELECT text_id AS textId, version, reason, ${date("created_at")} AS at FROM text_report WHERE user_id = ?1`),
     all(
@@ -46,7 +51,7 @@ export async function exportData(d1: D1Database, userId: string) {
     ),
     all(`SELECT ${date("created_at")} AS signedInAt, ${date("expires_at")} AS expiresAt FROM session WHERE user_id = ?1`),
   ]);
-  const [[account], logins, texts, versions, roasts, credits, purchases, themesGivenUp, reportsSent, automatedReviews, sessions] =
+  const [[account], logins, texts, versions, roasts, credits, purchases, subscriptions, themesGivenUp, reportsSent, automatedReviews, sessions] =
     results.map((r) => r.results);
   return {
     account,
@@ -56,6 +61,7 @@ export async function exportData(d1: D1Database, userId: string) {
     roasts: roasts.map((r) => ({ ...r, result: JSON.parse((r.result as string | null) ?? "null") as Roast | null })),
     credits,
     purchases,
+    subscriptions,
     themesGivenUp,
     reportsSent,
     automatedReviews,
