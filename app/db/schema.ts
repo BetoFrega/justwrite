@@ -336,8 +336,8 @@ export const purchase = sqliteTable(
   (t) => [index("purchase_user_idx").on(t.userId), index("purchase_subscription_idx").on(t.subscriptionId)],
 );
 
-// A monthly plan bought through Stripe, whose id it carries. It holds until active_until: past the month paid
-// for, by the days a renewal may take to be charged. Kept without its user, as a purchase is.
+// A monthly plan bought through Stripe, whose id it carries. It holds until active_until, never past the month
+// paid for. Kept without its user, as a purchase is.
 // ends: not charged again after the month paid for. stopping: over here, and still to be canceled at Stripe.
 export const subscription = sqliteTable(
   "subscription",
