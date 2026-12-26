@@ -14,7 +14,7 @@ export async function exportData(d1: D1Database, userId: string) {
     ),
     all(`SELECT provider_id AS provider, account_id AS accountId, ${date("created_at")} AS connectedAt FROM account WHERE user_id = ?1`),
     all(
-      `SELECT t.id, p.theme, t.title, t.body, ${date("t.first_sent_at")} AS firstSentAt, ${date("t.published_at")} AS publishedAt,
+      `SELECT t.started_subscribed AS startedAsSubscriber, t.id, p.theme, t.title, t.body, ${date("t.first_sent_at")} AS firstSentAt, ${date("t.published_at")} AS publishedAt,
          t.published_as AS publishedAs, t.moderation, t.appeal, ${date("t.erased_at")} AS erasedAt
        FROM text t JOIN prompt p ON p.id = t.prompt_id WHERE t.user_id = ?1 ORDER BY t.id`,
     ),

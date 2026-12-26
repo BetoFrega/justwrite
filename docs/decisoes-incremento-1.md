@@ -41,7 +41,7 @@ Em 2026-12-22 o dono escolheu só o Sonnet 5.6 para os roasts, com o DeepSeek V4
   - O mesmo modelo julga os candidatos numa chamada separada, com raciocínio ligado e veredito curto. Os critérios são variedade, se as restrições dá para checar, se combinam entre si, se cabe em 20 a 40 minutos, se tem pelo menos uma restrição que força uma escolha criativa e se funciona do nível infantil ao profissional.
   - Cada rodada aprova uns 5 prompts para a fila, com no máximo 2 rodadas por ciclo.
   - Custo estimado com o glm-5.3: até uns US$ 0,10 por rodada (ver `docs/deploy.md`, Custos esperados).
-- **Disponibilidade:** um prompt aceita textos novos por 72h a partir da abertura, na primeira visita do dia ou no lembrete das 8h. Podem existir vários prompts abertos ao mesmo tempo, e o de hoje aparece em destaque. Quem tem rascunho vê o prazo para enviar; depois dele, o rascunho fica só para leitura.
+- **Disponibilidade:** um prompt aceita textos novos por 72h a partir da abertura, na primeira visita do dia ou no lembrete das 8h. Podem existir vários prompts abertos ao mesmo tempo, e o de hoje aparece em destaque. Quem tem rascunho vê o prazo para enviar; depois dele, o rascunho fica só para leitura. Quem tem assinatura começa e envia textos para qualquer prompt já aberto, e um rascunho começado como assinante ainda pode ser enviado depois que ela acaba.
 
 ## Escrita
 

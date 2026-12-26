@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
+import { dailyOf, getPlan } from "~/credits/plan.server";
 import { prompt, textVersion, userText } from "~/db/schema";
 import { type CheckResult, runChecks } from "~/domain/checks";
 import { countCodePoints, type ForbiddenChar, normalizeText, validateBody, validateTitle } from "~/domain/text";
@@ -12,7 +13,7 @@ import { getPrompt, getTodaysPrompt, type Prompt } from "~/prompts/queue.server"
 
 const LOCKS_AFTER_MS = 24 * 60 * 60 * 1000;
 
-/** draft: never sent; closesAt is null while its prompt is queued. closed: a draft whose prompt stopped taking texts. waived: a draft whose writer gave the prompt up. open: sent, accepts versions until locksAt. locked: read-only. */
+/** draft: never sent; closesAt is null while its prompt is queued, and, once it has passed, for a subscriber or a draft started as one. closed: a draft whose prompt stopped taking texts, for anyone else. waived: a draft whose writer gave the prompt up. open: sent, accepts versions until locksAt. locked: read-only. */
 export type TextState =
   | { status: "draft"; closesAt: Date | null }
   | { status: "closed"; closesAt: Date }
@@ -60,14 +61,16 @@ export type SendResult = { sent: { textId: number; number: number } } | Mismatch
 type Row = typeof userText.$inferSelect;
 
 function stateOf(
-  row: Pick<Row, "firstSentAt" | "locksAt">,
+  row: Pick<Row, "firstSentAt" | "locksAt" | "startedSubscribed">,
   closesAt: Date | null,
   waived: boolean,
+  subscribed: boolean,
   now: Date,
 ): TextState {
   if (!row.firstSentAt || !row.locksAt) {
     if (waived) return { status: "waived" };
-    return closesAt && closesAt <= now ? { status: "closed", closesAt } : { status: "draft", closesAt };
+    if (!closesAt || closesAt > now) return { status: "draft", closesAt };
+    return subscribed || row.startedSubscribed ? { status: "draft", closesAt: null } : { status: "closed", closesAt };
   }
   const status = now < row.locksAt ? "open" : "locked";
   return { status, firstSentAt: row.firstSentAt, locksAt: row.locksAt };
@@ -97,12 +100,14 @@ const findRow = (d1: D1Database, userId: string, promptId: number) =>
     .get();
 
 /**
- * A prompt takes new texts for 72h from when its day spent it; a text already sent keeps its prompt.
+ * A prompt takes new texts for 72h from when its day spent it, and from subscribers for good; a draft started as a
+ * subscriber, or a text already sent, keeps its prompt.
  * A queued prompt is open only if it is today's, so far unspent: callers check that.
  */
-async function openPrompt(d1: D1Database, promptId: number, sent: boolean, now: Date) {
+async function openPrompt(d1: D1Database, userId: string, promptId: number, row: Row | undefined, now: Date) {
   const found = await getPrompt(d1, promptId);
-  const open = found?.status === "queued" || (found && (sent || found.closesAt > now));
+  const kept = Boolean(row?.firstSentAt || row?.startedSubscribed);
+  const open = found?.status === "queued" || (found && (kept || found.closesAt > now || (await getPlan(d1, userId, now)) !== null));
   return open ? found : undefined;
 }
 
@@ -112,8 +117,8 @@ const NOT_WAIVED = "NOT EXISTS (SELECT 1 FROM prompt_waiver WHERE user_id = ?1 A
 const upsertDraft = (d1: D1Database, userId: string, promptId: number, draft: Draft, now: Date) =>
   d1
     .prepare(
-      `INSERT INTO text (user_id, prompt_id, title, body, updated_at)
-       SELECT ?1, ?2, ?3, ?4, ?5 WHERE ${NOT_WAIVED}
+      `INSERT INTO text (user_id, prompt_id, title, body, updated_at, started_subscribed)
+       SELECT ?1, ?2, ?3, ?4, ?5, ${dailyOf("?1", "?5")} > 0 WHERE ${NOT_WAIVED}
        ON CONFLICT (user_id, prompt_id) DO UPDATE SET title = ?3, body = ?4, updated_at = ?5
        WHERE locks_at IS NULL OR locks_at > ?5`,
     )
@@ -130,7 +135,7 @@ export async function saveDraft(
   const valid = draftOf(input);
   if (!("ok" in valid)) return valid;
   const row = await findRow(d1, userId, promptId);
-  const open = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
+  const open = await openPrompt(d1, userId, promptId, row, now);
   if (!open) return { error: "prompt_closed" };
   // Who already started on this prompt keeps writing it, even if another one took its day.
   if (open.status === "queued" && !row) {
@@ -140,6 +145,21 @@ export async function saveDraft(
   const result = await upsertDraft(d1, userId, promptId, valid.draft, now).run();
   if (result.meta.changes === 0) return { error: row?.firstSentAt && !row.erasedAt ? "text_locked" : "prompt_waived" };
   return { saved: { textId: (await findRow(d1, userId, promptId))!.id } };
+}
+
+/** The id of the user's text for a theme already open, started empty if they have none; undefined when it takes none from them. */
+export async function startText(d1: D1Database, userId: string, promptId: number, now: Date): Promise<number | undefined> {
+  const open = await openPrompt(d1, userId, promptId, await findRow(d1, userId, promptId), now);
+  if (open?.status !== "spent") return undefined;
+  await d1
+    .prepare(
+      `INSERT INTO text (user_id, prompt_id, title, body, updated_at, started_subscribed)
+       SELECT ?1, ?2, '', '', ?3, ${dailyOf("?1", "?3")} > 0 WHERE ${NOT_WAIVED}
+       ON CONFLICT DO NOTHING`,
+    )
+    .bind(userId, promptId, now.getTime())
+    .run();
+  return (await getText(d1, userId, { promptId }, now))?.id;
 }
 
 /**
@@ -157,7 +177,7 @@ export async function sendVersion(
   if (!("ok" in valid)) return valid;
   const { title, body } = valid.draft;
   const row = await findRow(d1, userId, promptId);
-  let target = await openPrompt(d1, promptId, Boolean(row?.firstSentAt), now);
+  let target = await openPrompt(d1, userId, promptId, row, now);
   if (!target) return { error: "prompt_closed" };
   if (target.status === "queued") {
     const todays = await getTodaysPrompt(d1, target.language, now);
@@ -240,12 +260,14 @@ export async function getText(
     .orderBy(asc(textVersion.number))
     .all();
   const { id, title, body } = row;
-  const state = stateOf(row, textPrompt.closesAt, !row.firstSentAt && (await hasWaived(d1, userId, row.promptId)), now);
+  const [waived, plan] = row.firstSentAt ? [false, null] : await Promise.all([hasWaived(d1, userId, row.promptId), getPlan(d1, userId, now)]);
+  const state = stateOf(row, textPrompt.closesAt, waived, plan !== null, now);
   return { id, prompt: textPrompt, title, body, state, published: row.publishedAs, moderation: row.moderation, appealed: row.appeal !== null, versions };
 }
 
 /** The user's texts, newest activity first. A locked text goes by its last version's title, not the draft's. */
 export async function listMyTexts(d1: D1Database, userId: string, now: Date): Promise<TextSummary[]> {
+  const plan = await getPlan(d1, userId, now);
   const rows = await drizzle(d1)
     .select({
       id: userText.id,
@@ -254,6 +276,7 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
       firstSentAt: userText.firstSentAt,
       locksAt: userText.locksAt,
       closesAt: prompt.closesAt,
+      startedSubscribed: userText.startedSubscribed,
       published: sql<boolean>`(${visible})`.mapWith(Boolean),
       waived: sql<number>`EXISTS (SELECT 1 FROM prompt_waiver w WHERE w.user_id = ${userText.userId} AND w.prompt_id = ${userText.promptId})`,
       sentTitle: sql<string | null>`(SELECT title FROM text_version WHERE text_id = ${userText.id} ORDER BY number DESC LIMIT 1)`,
@@ -266,8 +289,8 @@ export async function listMyTexts(d1: D1Database, userId: string, now: Date): Pr
     .where(and(eq(userText.userId, userId), isNull(userText.erasedAt)))
     .orderBy(desc(userText.updatedAt), desc(userText.id))
     .all();
-  return rows.map(({ firstSentAt, locksAt, closesAt, waived, sentTitle, ...summary }) => {
-    const state = stateOf({ firstSentAt, locksAt }, closesAt, Boolean(waived), now);
+  return rows.map(({ firstSentAt, locksAt, closesAt, startedSubscribed, waived, sentTitle, ...summary }) => {
+    const state = stateOf({ firstSentAt, locksAt, startedSubscribed }, closesAt, Boolean(waived), plan !== null, now);
     const title = state.status === "locked" ? (sentTitle ?? summary.title) : summary.title;
     return { ...summary, title, state };
   });

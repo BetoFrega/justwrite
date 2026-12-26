@@ -2,8 +2,10 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import { MAX_VERSIONS } from "~/domain/limits";
 import { getTodaysPrompt } from "~/prompts/queue.server";
+import { addPlan } from "~/testing/plan";
 import { startPlatform } from "~/testing/platform";
-import { getText, getUnfinishedText, listMyTexts, saveDraft, sendVersion } from "./texts.server";
+import { listThemesToWrite } from "./public.server";
+import { getText, getUnfinishedText, listMyTexts, saveDraft, sendVersion, startText } from "./texts.server";
 
 let proxy: Awaited<ReturnType<typeof startPlatform>>;
 let db: D1Database;
@@ -43,7 +45,7 @@ afterAll(() => proxy?.dispose());
 
 let today: number;
 beforeEach(async () => {
-  await db.batch([db.prepare("DELETE FROM text"), db.prepare("DELETE FROM prompt")]);
+  await db.batch([db.prepare("DELETE FROM subscription"), db.prepare("DELETE FROM text"), db.prepare("DELETE FROM prompt")]);
   today = await insertPrompt("Um guarda-chuva esquecido.", "generated");
   await insertPrompt("Uma carta sem remetente.", "generated");
 });
@@ -193,6 +195,41 @@ test("a draft carries its theme's deadline and closes with it", async () => {
   expect(await states(at(72, -1))).toEqual(twice({ status: "draft", closesAt: at(72) }));
   expect(await states(at(72))).toEqual(twice({ status: "closed", closesAt: at(72) }));
   expect(await saveDraft(db, "ana", today, { ...POEM, body: "Tarde." }, at(72))).toEqual({ error: "prompt_closed" });
+});
+
+test("a subscriber writes for any theme already open; a draft started then outlives the plan (JW-005 v2) (JW-007 v2) (JW-056 v2) (JW-117 v1) (JW-118 v1)", async () => {
+  await getTodaysPrompt(db, "pt-BR", T0);
+  const late = at(24 * 30);
+  await getTodaysPrompt(db, "pt-BR", late);
+  expect(await startText(db, "ana", today, late)).toBeUndefined();
+
+  await addPlan(db, "ana", "reescrita", at(24 * 40));
+  const toWrite = () => listThemesToWrite(db, "ana", "pt-BR", "2027-01-20").then((themes) => themes.map((t) => t.id));
+  expect(await toWrite()).toEqual([today]);
+  const id = (await startText(db, "ana", today, late))!;
+  await saveDraft(db, "ana", today, POEM, late);
+  // Starting again keeps what was written.
+  expect(await startText(db, "ana", today, late)).toBe(id);
+  const states = async (now: Date) => [(await getText(db, "ana", { textId: id }, now))!.state, (await listMyTexts(db, "ana", now))[0].state];
+  expect(await states(late)).toEqual(Array(2).fill({ status: "draft", closesAt: null }));
+
+  // The draft started as a subscriber is still sent once the plan is over.
+  const over = at(24 * 40);
+  expect(await states(over)).toEqual(Array(2).fill({ status: "draft", closesAt: null }));
+  expect(await send("ana", over)).toMatchObject({ sent: { number: 1 } });
+  expect(await toWrite()).toEqual([]);
+  // A theme still to come stays a secret.
+  expect(await startText(db, "ana", await insertPrompt("Um segredo na fila.", "generated"), late)).toBeUndefined();
+});
+
+test("a draft started without a plan closes with its theme, even after a plan came and went (JW-005 v2) (JW-007 v2)", async () => {
+  await getTodaysPrompt(db, "pt-BR", T0);
+  await getTodaysPrompt(db, "pt-BR", at(24));
+  // Without a plan, a theme of the last 72h can still be started.
+  expect(await startText(db, "ana", today, at(25))).toBeDefined();
+  await saveDraft(db, "ana", today, POEM, at(25));
+  await addPlan(db, "ana", "reescrita", at(24 * 5));
+  expect(await send("ana", at(24 * 6))).toEqual({ error: "prompt_closed" });
 });
 
 test("the text of another theme that still takes work is found until its deadline, the soonest first", async () => {

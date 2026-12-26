@@ -162,6 +162,13 @@
       "when": 1798237504775,
       "tag": "0022_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798254678649,
+      "tag": "0023_draft_by_subscriber",
+      "breakpoints": true
     }
   ]
 }

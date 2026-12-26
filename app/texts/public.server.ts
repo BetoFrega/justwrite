@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import { prompt, promptWaiver, textReport, textReview, textVersion, user, userText } from "~/db/schema";
@@ -111,6 +111,16 @@ export function listPublicThemes(d1: D1Database, userId: string, language: Langu
     .groupBy(prompt.id)
     .orderBy(desc(prompt.firstSubmissionAt))
     .limit(MAX_THEMES)
+    .all();
+}
+
+/** The past themes in a language that the user neither sent a text to nor gave up, newest first. */
+export function listThemesToWrite(d1: D1Database, userId: string, language: Language, today: string) {
+  return drizzle(d1)
+    .select({ id: prompt.id, theme: prompt.theme, firstSubmissionAt: sql<Date>`${prompt.firstSubmissionAt}`.mapWith(prompt.firstSubmissionAt) })
+    .from(prompt)
+    .where(and(eq(prompt.language, language), lt(prompt.spentDay, today), isNull(accessOf(userId))))
+    .orderBy(desc(prompt.firstSubmissionAt))
     .all();
 }
 
