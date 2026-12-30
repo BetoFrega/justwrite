@@ -58,6 +58,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   const text = await getText(env.DB, user.id, { textId: Number(params.id) }, now);
   if (!text) throw data("Texto não encontrado.", { status: 404 });
   const { prompt, ...rest } = text;
+  const held = sellsPlans(env) ? await currentPlan(env.DB, user.id, now) : null;
+  const nextMidnight = saoPauloMidnight(saoPauloDay(now)) + DAY_MS;
   return {
     ...rest,
     now,
@@ -69,10 +71,10 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     // As on the credits page, only Brazil can buy.
     sells: sellsCredits(env) && (context.get(countryContext) ?? "BR") === "BR",
     sellsPlans: sellsPlans(env),
-    plan: (await currentPlan(env.DB, user.id, now))?.plan ?? null,
+    plan: held && { name: held.plan, daily: held.daily, unpaid: held.unpaid, tomorrow: held.paidUntil.getTime() > nextMidnight },
     mail: await mailSettings(env.DB, user.id, now),
     // Set when the text closes before the next free roast comes.
-    locksFirst: text.state.status === "open" && text.state.locksAt.getTime() <= saoPauloMidnight(saoPauloDay(now)) + DAY_MS ? text.state.locksAt : undefined,
+    locksFirst: text.state.status === "open" && text.state.locksAt.getTime() <= nextMidnight ? text.state.locksAt : undefined,
     publicCount: await countPublic(env.DB, prompt.id),
     prompt: shownPrompt(prompt),
   };
@@ -234,13 +236,16 @@ function useAddress(): URLSearchParams {
   return new URLSearchParams(next?.pathname === pathname && !formData ? next.search : search);
 }
 
+/** The plan the user holds. unpaid: its month is not confirmed. tomorrow: it still covers roasts after midnight. */
+type Held = { name: Plan; daily: number; unpaid: boolean; tomorrow: boolean };
+
 /**
  * Out of roasts: what another would settle about this version, the price of more, and when the next free one comes.
  * roasted: the version has a roast already, so what is left is to rewrite it. locksFirst: waiting does not help,
  * because the text closes then. plans: given while they are for sale, with the one the user has; the offer then
  * lists those above it beside the pack.
  */
-type OfferProps = { shop: string; version: number; roasted: boolean; locksFirst?: Date; plans?: { current: Plan | null } };
+type OfferProps = { shop: string; version: number; roasted: boolean; locksFirst?: Date; plans?: { current: Held | null } };
 
 function Offer({ shop, version, roasted, locksFirst, plans }: OfferProps) {
   const { buying: t } = useStrings();
@@ -261,17 +266,17 @@ function Offer({ shop, version, roasted, locksFirst, plans }: OfferProps) {
 }
 
 /** The plans above the user's and the pack, each with what it brings and what it costs. */
-function Choices({ shop, current, heading, roasted, locksFirst }: Omit<OfferProps, "version" | "plans"> & { current: Plan | null; heading: string }) {
+function Choices({ shop, current, heading, roasted, locksFirst }: Omit<OfferProps, "version" | "plans"> & { current: Held | null; heading: string }) {
   const { buying: t, plans: p } = useStrings();
   const names = Object.keys(PLANS) as Plan[];
-  const higher = names.slice(current ? names.indexOf(current) + 1 : 0);
+  const higher = names.slice(current ? names.indexOf(current.name) + 1 : 0);
   // The free one and the plan's.
-  const daily = current ? 1 + PLANS[current].daily : 1;
+  const daily = current ? 1 + current.daily : 1;
   const price = (amount: number) => <b>{t.price({ ...PACK, amount }).replace(/,00$|\.00$/, "")}</b>;
   return (
     <div className="pedir oferta-creditos">
       <h3>{heading}</h3>
-      <p>{current ? p.outAll(roasted, daily) : p.outFree(roasted)}</p>
+      <p>{!current ? p.outFree(roasted) : current.unpaid ? `${roasted ? t.freeUsed : t.answers} ${p.unpaid}` : p.outAll(roasted, daily)}</p>
       <ul className="niveis">
         {higher.map((name) => (
           <li key={name}>
@@ -279,7 +284,7 @@ function Choices({ shop, current, heading, roasted, locksFirst }: Omit<OfferProp
               <h4>{p.names[name]}</h4>
               <p>
                 {p.what(PLANS[name].daily)}
-                {current && `. ${p.replaces(p.names[current])}`}
+                {current && `. ${p.replaces(p.names[current.name])}`}
               </p>
             </div>
             <p className="preco">
@@ -303,7 +308,7 @@ function Choices({ shop, current, heading, roasted, locksFirst }: Omit<OfferProp
           </Link>
         </li>
       </ul>
-      <p>{locksFirst ? t.waitTooLong(locksFirst) : current ? p.wait(daily, p.names[current]) : t.orWait}</p>
+      <p>{locksFirst ? t.waitTooLong(locksFirst) : current?.tomorrow ? p.wait(daily, p.names[current.name]) : t.orWait}</p>
     </div>
   );
 }
@@ -327,7 +332,7 @@ function AskForRoast(props: {
   again: boolean;
   /** Where to buy credits, when they are for sale and would pay for this version. */
   shop?: string;
-  plans?: { current: Plan | null };
+  plans?: { current: Held | null };
   locksFirst?: Date;
 }) {
   const { version, latest, reading, freeLeft, planLeft, paidAgainAt, balance } = props;
