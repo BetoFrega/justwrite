@@ -15,6 +15,8 @@ import { getUser, requireUser } from "~/auth/auth.server";
 import { countryContext, envContext } from "~/context";
 import { settleCredits } from "~/credits/credits.server";
 import { PACK } from "~/credits/pack";
+import { PLANS, type Plan } from "~/credits/plans";
+import { currentPlan, sellsPlans } from "~/credits/subscriptions.server";
 import { sellsCredits } from "~/credits/purchases.server";
 import { MAX_REASON, PAID_MAX_BODY } from "~/domain/limits";
 import type { CheckResult } from "~/domain/checks";
@@ -66,6 +68,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     credits: await settleCredits(env.DB, user.id, now),
     // As on the credits page, only Brazil can buy.
     sells: sellsCredits(env) && (context.get(countryContext) ?? "BR") === "BR",
+    sellsPlans: sellsPlans(env),
+    plan: (await currentPlan(env.DB, user.id, now))?.plan ?? null,
     mail: await mailSettings(env.DB, user.id, now),
     // Set when the text closes before the next free roast comes.
     locksFirst: text.state.status === "open" && text.state.locksAt.getTime() <= saoPauloMidnight(saoPauloDay(now)) + DAY_MS ? text.state.locksAt : undefined,
@@ -233,13 +237,18 @@ function useAddress(): URLSearchParams {
 /**
  * Out of roasts: what another would settle about this version, the price of more, and when the next free one comes.
  * roasted: the version has a roast already, so what is left is to rewrite it. locksFirst: waiting does not help,
- * because the text closes then.
+ * because the text closes then. plans: given while they are for sale, with the one the user has; the offer then
+ * lists those above it beside the pack.
  */
-function Offer({ shop, version, roasted, locksFirst }: { shop: string; version: number; roasted: boolean; locksFirst?: Date }) {
+type OfferProps = { shop: string; version: number; roasted: boolean; locksFirst?: Date; plans?: { current: Plan | null } };
+
+function Offer({ shop, version, roasted, locksFirst, plans }: OfferProps) {
   const { buying: t } = useStrings();
+  const heading = roasted ? t.rewrite : version === 1 ? t.isItGood : t.isItBetter;
+  if (plans) return <Choices {...{ shop, heading, roasted, locksFirst }} current={plans.current} />;
   return (
     <div className="pedir oferta-creditos">
-      <h3>{roasted ? t.rewrite : version === 1 ? t.isItGood : t.isItBetter}</h3>
+      <h3>{heading}</h3>
       <p>
         {roasted ? t.freeUsed : t.answers} {t.pitch(PACK.credits, t.price(PACK))}
       </p>
@@ -247,6 +256,54 @@ function Offer({ shop, version, roasted, locksFirst }: { shop: string; version: 
         {t.buyRoasts(PACK.credits)}
       </Link>
       <p>{locksFirst ? t.waitTooLong(locksFirst) : t.orWait}</p>
+    </div>
+  );
+}
+
+/** The plans above the user's and the pack, each with what it brings and what it costs. */
+function Choices({ shop, current, heading, roasted, locksFirst }: Omit<OfferProps, "version" | "plans"> & { current: Plan | null; heading: string }) {
+  const { buying: t, plans: p } = useStrings();
+  const names = Object.keys(PLANS) as Plan[];
+  const higher = names.slice(current ? names.indexOf(current) + 1 : 0);
+  // The free one and the plan's.
+  const daily = current ? 1 + PLANS[current].daily : 1;
+  const price = (amount: number) => <b>{t.price({ ...PACK, amount }).replace(/,00$|\.00$/, "")}</b>;
+  return (
+    <div className="pedir oferta-creditos">
+      <h3>{heading}</h3>
+      <p>{current ? p.outAll(roasted, daily) : p.outFree(roasted)}</p>
+      <ul className="niveis">
+        {higher.map((name) => (
+          <li key={name}>
+            <div>
+              <h4>{p.names[name]}</h4>
+              <p>
+                {p.what(PLANS[name].daily)}
+                {current && `. ${p.replaces(p.names[current])}`}
+              </p>
+            </div>
+            <p className="preco">
+              {price(PLANS[name].amount)} {p.aMonth}
+            </p>
+            <Link to={shop} className="btn" aria-label={p.to(current ? p.change : p.subscribe, p.names[name])}>
+              {current ? p.change : p.subscribe}
+            </Link>
+          </li>
+        ))}
+        <li>
+          <div>
+            <h4>{p.pack}</h4>
+            <p>{p.packWhat(PACK.credits)}</p>
+          </div>
+          <p className="preco">
+            {price(PACK.amount)} {p.once}
+          </p>
+          <Link to={shop} className={higher.length ? "btn vazado" : "btn"} aria-label={t.buyRoasts(PACK.credits)}>
+            {p.buy}
+          </Link>
+        </li>
+      </ul>
+      <p>{locksFirst ? t.waitTooLong(locksFirst) : current ? p.wait(daily, p.names[current]) : t.orWait}</p>
     </div>
   );
 }
@@ -270,6 +327,7 @@ function AskForRoast(props: {
   again: boolean;
   /** Where to buy credits, when they are for sale and would pay for this version. */
   shop?: string;
+  plans?: { current: Plan | null };
   locksFirst?: Date;
 }) {
   const { version, latest, reading, freeLeft, planLeft, paidAgainAt, balance } = props;
@@ -285,7 +343,7 @@ function AskForRoast(props: {
     );
   }
   if (freeLeft === 0 && planLeft === 0 && balance < 1) {
-    if (props.shop) return <Offer shop={props.shop} version={version} roasted={props.again} locksFirst={props.locksFirst} />;
+    if (props.shop) return <Offer shop={props.shop} version={version} roasted={props.again} locksFirst={props.locksFirst} plans={props.plans} />;
     return (
       <p>
         {t.errors.no_free_left} {!props.broke && t.errors.no_credits}
@@ -638,6 +696,7 @@ function TextDesk({ loaderData, actionData }: Route.ComponentProps) {
       broke={broke}
       balance={balance}
       again={!!roast}
+      plans={loaderData.sellsPlans ? { current: loaderData.plan } : undefined}
       locksFirst={loaderData.locksFirst}
       shop={loaderData.sells && countCodePoints(version.body) <= PAID_MAX_BODY ? `/creditos?${new URLSearchParams({ volta: `/textos/${id}?versao=${version.number}` })}` : undefined}
     />
