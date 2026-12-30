@@ -273,6 +273,8 @@ As assinaturas já aparecem na cópia. O destino de testes precisa também de `i
 
 **Pagar:** no Checkout de teste, use o cartão `4242 4242 4242 4242`, com validade futura e qualquer CVC. O `4000 0000 0000 0077` deixa o valor disponível na hora, para testar o reembolso. Mais em https://docs.stripe.com/testing.
 
+**Testar a assinatura:** em `/creditos`, assine, confira o saldo do dia no topo, mude de nível, cancele e desista em até 7 dias. Na área restrita, cada evento do destino deve aparecer entregue com `200`.
+
 **Não roda na cópia:** os recibos por e-mail, que a Stripe só manda sozinha em pagamentos reais, e a rotina das 8h, porque a Cloudflare não aciona crons em Previews. Lembretes e novas tentativas de reembolso ficam de fora do teste.
 
 **Migrações:** o Wrangler lê o banco delas em `wrangler.preview-migrations.jsonc`, que precisa ter o mesmo id do bloco `previews`. Se um pull request abandonado deixar uma migração no banco, crie outro e troque o id nos dois arquivos.
