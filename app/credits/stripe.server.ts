@@ -4,10 +4,17 @@ const TIMEOUT_MS = 10_000;
 /** How old a signed event may be, as in Stripe's own libraries. */
 const TOLERANCE_S = 5 * 60;
 
-/** Calls the Stripe API: a POST when there are parameters, a GET otherwise. Two calls with one `once` key act as one. */
-export async function stripe<T>(env: Env, path: string, params?: Record<string, string>, once?: string, timeout = TIMEOUT_MS): Promise<T> {
+/** Calls the Stripe API: by default a POST when there are parameters, a GET otherwise. Two calls with one `once` key act as one. */
+export async function stripe<T>(
+  env: Env,
+  path: string,
+  params?: Record<string, string>,
+  once?: string,
+  timeout = TIMEOUT_MS,
+  method = params ? "POST" : "GET",
+): Promise<T> {
   const response = await fetch(`${API}${path}`, {
-    method: params ? "POST" : "GET",
+    method,
     headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Stripe-Version": VERSION, ...(once && { "Idempotency-Key": once }) },
     body: params && new URLSearchParams(params),
     signal: AbortSignal.timeout(timeout),

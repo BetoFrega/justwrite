@@ -2,6 +2,7 @@ import type { Language } from "~/domain/language";
 import { saoPauloDay, saoPauloMidnight } from "~/prompts/queue.server";
 import { STRINGS } from "~/ui/strings";
 import { PACK, REFUND_DAYS } from "./pack";
+import type { Plan } from "./plans";
 import { stripe } from "./stripe.server";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,13 +78,13 @@ const reverseCredits = (d1: D1Database, payment: string, now: Date) =>
       `INSERT INTO credit_entry (user_id, delta, reason, purchase_id, created_at)
        SELECT p.user_id, -min(p.credits, b.balance), 'reversal', p.id, ?2
        FROM purchase p JOIN (SELECT user_id, sum(delta) AS balance FROM credit_entry GROUP BY user_id) b ON b.user_id = p.user_id
-       WHERE p.payment_intent = ?1 AND p.status = 'paid' AND b.balance > 0
+       WHERE p.payment_intent = ?1 AND p.status = 'paid' AND p.credits > 0 AND b.balance > 0
        ON CONFLICT DO NOTHING`,
     )
     .bind(payment, now.getTime());
 
 /** Payments from this instant on can still be refunded. */
-const refundableSince = (now: Date) => saoPauloMidnight(saoPauloDay(new Date(now.getTime() - REFUND_DAYS * DAY_MS)));
+export const refundableSince = (now: Date) => saoPauloMidnight(saoPauloDay(new Date(now.getTime() - REFUND_DAYS * DAY_MS)));
 
 /**
  * The buyer wants their money back: the price of the credits they have not spent. False when there are none, the
@@ -121,7 +122,7 @@ const failed = ({ status }: Refund) => status === "failed" || status === "cancel
  * cover it days after a sale. What Stripe already returned counts, by an earlier try whose answer got lost or by hand
  * in its dashboard, so nothing is sent twice.
  */
-async function sendRefund(env: Env, payment: string): Promise<void> {
+export async function sendRefund(env: Env, payment: string): Promise<void> {
   try {
     const { data } = await stripe<{ data: Refund[] }>(env, `/refunds?payment_intent=${payment}&limit=100`);
     const returned = data.reduce((sum, refund) => sum + (failed(refund) ? 0 : refund.amount), 0);
@@ -177,6 +178,8 @@ export async function settlePayment(d1: D1Database, payment: string, news: "refu
 export interface Purchase {
   id: number;
   credits: number;
+  /** The plan it paid a month of, which has its own page to cancel; null for a pack of credits. */
+  plan: Plan | null;
   amount: number;
   currency: string;
   status: "paid" | "refund_requested" | "refunded" | "disputed";
@@ -218,15 +221,15 @@ export async function learnMethods(env: Env, userId: string): Promise<void> {
 export async function listPurchases(d1: D1Database, userId: string, balance: number, now: Date): Promise<Purchase[]> {
   const { results } = await d1
     .prepare(
-      `SELECT id, credits, amount, currency, status, paid_at AS paidAt, payment_method AS method, refund_amount AS refunded
-       FROM purchase WHERE user_id = ?1 ORDER BY id DESC`,
+      `SELECT p.id, credits, plan, amount, currency, p.status, paid_at AS paidAt, payment_method AS method, refund_amount AS refunded
+       FROM purchase p LEFT JOIN subscription s ON s.id = p.subscription_id WHERE p.user_id = ?1 ORDER BY p.id DESC`,
     )
     .bind(userId)
     .all<Omit<Purchase, "paidAt" | "refundUntil" | "refundAmount"> & { paidAt: number; refunded: number | null }>();
   return results.map(({ refunded, paidAt, ...p }) => ({
     ...p,
     paidAt: new Date(paidAt),
-    refundAmount: refunded ?? Math.floor((p.amount * Math.min(p.credits, Math.max(balance, 0))) / p.credits),
-    refundUntil: p.status === "paid" && paidAt >= refundableSince(now) ? new Date(paidAt + REFUND_DAYS * DAY_MS) : null,
+    refundAmount: refunded ?? (p.plan ? 0 : Math.floor((p.amount * Math.min(p.credits, Math.max(balance, 0))) / p.credits)),
+    refundUntil: p.status === "paid" && !p.plan && paidAt >= refundableSince(now) ? new Date(paidAt + REFUND_DAYS * DAY_MS) : null,
   }));
 }

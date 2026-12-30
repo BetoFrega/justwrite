@@ -14,6 +14,7 @@ export default [
   route("conta/dados", "routes/conta.dados.ts"),
   route("creditos", "routes/creditos.tsx"),
   route("creditos/reembolso/:id", "routes/creditos.reembolso.$id.tsx"),
+  route("creditos/cancelar", "routes/creditos.cancelar.tsx"),
   route("lembrete", "routes/lembrete.tsx"),
   route("privacidade", "routes/privacidade.tsx"),
   route("termos", "routes/termos.tsx"),

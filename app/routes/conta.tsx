@@ -3,6 +3,8 @@ import { data, Form, redirect, useRevalidator } from "react-router";
 import { getUser, requireUser } from "~/auth/auth.server";
 import { signInUrl } from "~/auth/back";
 import { signInsOf } from "~/auth/connect.server";
+import { getPlan } from "~/credits/plan.server";
+import { stopOwed } from "~/credits/subscriptions.server";
 import { deleteAccount } from "~/auth/delete-account.server";
 import { cleanName, MAX_NAME_CODE_POINTS } from "~/auth/github-profile";
 import { envContext } from "~/context";
@@ -31,6 +33,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     signIns: user ? await signInsOf(env, user.id) : [],
     mail: user ? await mailSettings(env.DB, user.id, new Date()) : null,
     sells: sellsCredits(env),
+    hasPlan: !!user && !!(await getPlan(env.DB, user.id, new Date())),
     notice: connectNotice(searchParams),
   };
 }
@@ -51,6 +54,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (fields.intent === "excluir") {
     requireFields(fields, ["intent"]);
     await deleteAccount(env.DB, user.id, new Date());
+    await stopOwed(env);
     // Drafts not saved yet wait in this browser's storage.
     return redirect("/conta?excluida", { status: 303, headers: { "Clear-Site-Data": '"storage"' } });
   }
@@ -61,8 +65,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   return { saved: true };
 }
 
-export default function Account({ loaderData: { name, signIns, mail, sells, notice }, actionData }: Route.ComponentProps) {
-  const { account: t, connect, reminder, buying } = useStrings();
+export default function Account({ loaderData: { name, signIns, mail, sells, hasPlan, notice }, actionData }: Route.ComponentProps) {
+  const { account: t, connect, reminder, buying, plans } = useStrings();
   const provider = useProvider();
   if (name === null || !mail) {
     return (
@@ -166,6 +170,7 @@ export default function Account({ loaderData: { name, signIns, mail, sells, noti
           <div>
             <p>{t.what}</p>
             {sells && <p>{buying.beforeDeleting}</p>}
+            {hasPlan && <p>{plans.beforeDeleting}</p>}
             <p>{t.stays}</p>
             <ConfirmDelete button={t.delete} />
           </div>

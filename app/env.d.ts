@@ -7,4 +7,6 @@ interface __BaseEnv_Env {
   STRIPE_WEBHOOK_SECRET?: string;
   /** Who sells, as Brazilian law has it shown to buyers: name, CPF or CNPJ, and address. */
   SELLER?: string;
+  /** "1" puts the monthly plans on sale, where credits already are. */
+  SELLS_PLANS?: string;
 }
