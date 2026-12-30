@@ -104,6 +104,6 @@ jobs:
           path: ${{ runner.temp }}/test-results
       - uses: BetoFrega/rulark/send-status@main
         with:
-          rulark-url: https://rulark.frega.workers.dev
+          rulark-url: https://rulark.frega.dev
           product: JW
           test-reports: ${{ runner.temp }}/test-results/vitest.json
