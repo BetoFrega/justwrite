@@ -317,20 +317,33 @@ test("who has no roast left is offered the pack, and told when the next free one
 
 test("with plans for sale, the offer lists those above the user's and the pack (JW-120 v1)", () => {
   const out = { freeLeft: 0, credits: 0, sells: true, sellsPlans: true };
-  const offered = (plan: Plan | null) => {
+  const held = (name: Plan, daily: number) => ({ name, daily, unpaid: false, tomorrow: true });
+  const offered = (plan: ReturnType<typeof held> | null) => {
     const html = page("?versao=1", { ...out, plan });
     return [...html.matchAll(/<h4>([^<]*)<\/h4>/g)].map((m) => m[1]);
   };
   expect(offered(null)).toEqual(["Reescrita", "Oficina", "Maratona", "Pacote avulso"]);
-  expect(offered("oficina")).toEqual(["Maratona", "Pacote avulso"]);
-  expect(offered("maratona")).toEqual(["Pacote avulso"]);
-  const oficina = page("?versao=1", { ...out, plan: "oficina" });
+  expect(offered(held("oficina", 3))).toEqual(["Maratona", "Pacote avulso"]);
+  expect(offered(held("maratona", 6))).toEqual(["Pacote avulso"]);
+  const oficina = page("?versao=1", { ...out, plan: held("oficina", 3) });
   expect(oficina).toContain("você já usou as 4 de hoje");
   expect(oficina).toContain("Substitui a Oficina.");
   expect(oficina).toContain("a grátis e as 3 da Oficina.");
   expect(oficina).toContain('aria-label="Mudar: Maratona"');
-  expect(page("?versao=1", { ...out, plan: "reescrita" })).toContain("a grátis e a da Reescrita.");
+  expect(page("?versao=1", { ...out, plan: held("reescrita", 1) })).toContain("a grátis e a da Reescrita.");
   expect(page("?versao=1", out)).toMatch(/<b>R\$\s10<\/b>/);
+});
+
+test("the offer promises no plan roasts that will not come (JW-133 v2)", () => {
+  const out = { freeLeft: 0, credits: 0, sells: true, sellsPlans: true };
+  const oficina = { name: "oficina" as const, daily: 3, unpaid: false, tomorrow: true };
+  const ending = page("?versao=1", { ...out, plan: { ...oficina, tomorrow: false } });
+  expect(ending).toContain("Se preferir esperar, a próxima crítica grátis");
+  expect(ending).not.toContain("da Oficina.");
+  const unpaid = page("?versao=1", { ...out, plan: { ...oficina, unpaid: true, tomorrow: false } });
+  expect(unpaid).toContain("O pagamento deste mês ainda não foi confirmado");
+  expect(unpaid).not.toContain("você já usou as");
+  expect(unpaid).not.toContain("da Oficina.");
 });
 
 test("a subscriber's roasts cost no credit, and the pack is offered once they run out (JW-059 v2)", () => {
