@@ -244,6 +244,18 @@ const PT = {
     /** What Stripe's page, the receipt and the buyer's bank call it. */
     product: (plan: PlanName) => `Assinatura ${{ reescrita: "Reescrita", oficina: "Oficina", maratona: "Maratona" }[plan]} do justwrite`,
     what: (daily: number) => (daily === 1 ? "1 crítica por dia, além da grátis" : `${daily} críticas por dia, além da grátis`),
+    /** The offer beside a text, to who has no roast left today: without a plan, then with one. */
+    outFree: (roasted: boolean) =>
+      `${roasted ? "Só que a" : "Quem responde é a crítica, e a"} grátis de hoje já foi. Assine para ter mais todo dia e escrever também para os temas que já passaram. Ou compre um pacote avulso.`,
+    outAll: (roasted: boolean, n: number) => `${roasted ? "Só que" : "Quem responde é a crítica, e"} você já usou as ${n} de hoje.`,
+    replaces: (plan: string) => `Substitui a ${plan}.`,
+    aMonth: "por mês",
+    pack: "Pacote avulso",
+    packWhat: (n: number) => `${n} críticas para usar quando quiser. Elas não vencem.`,
+    once: "uma vez",
+    buy: "Comprar",
+    wait: (n: number, plan: string) =>
+      `Se preferir esperar, as próximas ${n} chegam à meia-noite de Brasília: a grátis e ${n === 2 ? "a" : `as ${n - 1}`} da ${plan}.`,
     all: "Todos os níveis deixam escrever para qualquer tema que já passou.",
     monthly: (price: string) => `${price} por mês`,
     subscribe: "Assinar",
@@ -802,6 +814,16 @@ const EN: Strings = {
     names: { reescrita: "Rewrite", oficina: "Workshop", maratona: "Marathon" },
     product: (plan) => `justwrite ${{ reescrita: "Rewrite", oficina: "Workshop", maratona: "Marathon" }[plan]} plan`,
     what: (daily) => (daily === 1 ? "1 roast a day, on top of the free one" : `${daily} roasts a day, on top of the free one`),
+    outFree: (roasted) =>
+      `${roasted ? "Today’s free one is gone, though." : "A roast will tell you, but today’s free one is gone."} Subscribe to get more every day and to write for past themes too. Or buy a one-off pack.`,
+    outAll: (roasted, n) => (roasted ? `You’ve used all ${n} of today’s, though.` : `A roast will tell you, but you’ve used all ${n} of today’s.`),
+    replaces: (plan) => `Replaces ${plan}.`,
+    aMonth: "a month",
+    pack: "One-off pack",
+    packWhat: (n) => `${n} roasts to use whenever you like. They never expire.`,
+    once: "once",
+    buy: "Buy",
+    wait: (n, plan) => `Rather wait? The next ${n} arrive at midnight, GMT-3: the free one and ${n - 1} from ${plan}.`,
     all: "Every plan lets you write for any past theme.",
     monthly: (price) => `${price} a month`,
     subscribe: "Subscribe",

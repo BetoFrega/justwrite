@@ -3,6 +3,7 @@ import { createRoutesStub, RouterContextProvider } from "react-router";
 import { afterAll, beforeAll, expect, test, vi, onTestFinished } from "vitest";
 
 import { envContext, executionContext } from "~/context";
+import type { Plan } from "~/credits/plans";
 import { startPlatform } from "~/testing/platform";
 import type { ErrorCode } from "~/ui/strings";
 import TextPage, { action, loader } from "./textos.$id";
@@ -161,6 +162,8 @@ function page(address: string, changes: Partial<LoaderData> = {}, error?: ErrorC
     paidAgainAt: undefined,
     credits: 2,
     sells: false,
+    sellsPlans: false,
+    plan: null,
     publicCount: 0,
     locksFirst: undefined,
     mail: { address: "bia@x.com", provider: "github", reminder: false, answered: true, paused: false, news: false },
@@ -310,6 +313,24 @@ test("who has no roast left is offered the pack, and told when the next free one
     { ...out, versions: [sent(1, "a".repeat(6001))] },
   ];
   for (const changes of noOffer) expect(page("?versao=1", changes)).not.toContain("Comprar 10 críticas");
+});
+
+test("with plans for sale, the offer lists those above the user's and the pack (JW-120 v1)", () => {
+  const out = { freeLeft: 0, credits: 0, sells: true, sellsPlans: true };
+  const offered = (plan: Plan | null) => {
+    const html = page("?versao=1", { ...out, plan });
+    return [...html.matchAll(/<h4>([^<]*)<\/h4>/g)].map((m) => m[1]);
+  };
+  expect(offered(null)).toEqual(["Reescrita", "Oficina", "Maratona", "Pacote avulso"]);
+  expect(offered("oficina")).toEqual(["Maratona", "Pacote avulso"]);
+  expect(offered("maratona")).toEqual(["Pacote avulso"]);
+  const oficina = page("?versao=1", { ...out, plan: "oficina" });
+  expect(oficina).toContain("você já usou as 4 de hoje");
+  expect(oficina).toContain("Substitui a Oficina.");
+  expect(oficina).toContain("a grátis e as 3 da Oficina.");
+  expect(oficina).toContain('aria-label="Mudar: Maratona"');
+  expect(page("?versao=1", { ...out, plan: "reescrita" })).toContain("a grátis e a da Reescrita.");
+  expect(page("?versao=1", out)).toMatch(/<b>R\$\s10<\/b>/);
 });
 
 test("a subscriber's roasts cost no credit, and the pack is offered once they run out (JW-059 v2)", () => {
