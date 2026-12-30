@@ -24,7 +24,7 @@ Depois de mudar `app/db/schema.ts`, gere a migração com `npx drizzle-kit gener
 
 ## Regras no Rulark
 
-O [Rulark](https://rulark.frega.workers.dev) guarda as Regras do produto e mostra quais já estão na `main`, em produção e testadas. Ao implementar uma, ponha a Regra e a versão no nome do teste que a prova, como `(JW-001 v1)`, e uma linha `Implements JW-001 v1` na descrição do pull request.
+O [Rulark](https://rulark.frega.dev) guarda as Regras do produto e mostra quais já estão na `main`, em produção e testadas. Ao implementar uma, ponha a Regra e a versão no nome do teste que a prova, como `(JW-001 v1)`, e uma linha `Implements JW-001 v1` na descrição do pull request.
 
 ## Deploy
 
